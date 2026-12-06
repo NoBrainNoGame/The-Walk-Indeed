@@ -285,3 +285,37 @@ export const BULLET_MAX_PIERCE = 4
 export const BULLET_PIERCE_DAMAGE_FACTOR = 0.65
 export const HEADSHOT_BASE_CHANCE = 0.2
 export const HEADSHOT_SKILL_CHANCE = 0.4
+
+/**
+ * Vehicles: chance per chunk of a parked vehicle on its roads, of a bicycle
+ * near its houses and of a horse in its fields.
+ */
+export const ROAD_VEHICLE_CHANCE = 0.3
+export const BIKE_CHANCE = 0.12
+export const HORSE_CHANCE = 0.05
+/**
+ * Below this speed (px per frame), bumping into a wall does no harm.
+ */
+export const CRASH_MIN_SPEED = 2.5
+/**
+ * Damage to the front at full speed (the body takes half).
+ */
+export const CRASH_DAMAGE = 70
+/**
+ * Above this speed, the people inside get hurt by a crash.
+ */
+export const CRASH_INJURY_SPEED = 5
+export const CRASH_INJURY = 30
+/**
+ * Above this speed, zombies in the way are run over.
+ */
+export const RUN_OVER_MIN_SPEED = 2
+export const RUN_OVER_DAMAGE_PER_SPEED = 14
+export const VEHICLE_FRICTION = 0.06
+export const VEHICLE_BRAKE = 0.25
+export const VEHICLE_REPAIR_MS = 8000
+/**
+ * Liters poured by one jerrycan.
+ */
+export const JERRYCAN_LITERS = 10
+export const BOARD_RANGE = TILE_SIZE * 4

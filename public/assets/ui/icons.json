@@ -270,7 +270,7 @@
         "h": 16
       }
     },
-    "icons-heart": {
+    "icons-fuel": {
       "frame": {
         "x": 0,
         "y": 240,
@@ -288,7 +288,7 @@
         "h": 16
       }
     },
-    "icons-food": {
+    "icons-spareParts": {
       "frame": {
         "x": 0,
         "y": 256,
@@ -306,7 +306,7 @@
         "h": 16
       }
     },
-    "icons-clock": {
+    "icons-heart": {
       "frame": {
         "x": 0,
         "y": 272,
@@ -324,7 +324,7 @@
         "h": 16
       }
     },
-    "icons-skull": {
+    "icons-food": {
       "frame": {
         "x": 0,
         "y": 288,
@@ -342,7 +342,7 @@
         "h": 16
       }
     },
-    "icons-zombie": {
+    "icons-clock": {
       "frame": {
         "x": 0,
         "y": 304,
@@ -360,7 +360,7 @@
         "h": 16
       }
     },
-    "icons-bag": {
+    "icons-skull": {
       "frame": {
         "x": 0,
         "y": 320,
@@ -378,7 +378,7 @@
         "h": 16
       }
     },
-    "icons-bite": {
+    "icons-zombie": {
       "frame": {
         "x": 0,
         "y": 336,
@@ -396,7 +396,7 @@
         "h": 16
       }
     },
-    "icons-blood": {
+    "icons-bag": {
       "frame": {
         "x": 0,
         "y": 352,
@@ -414,7 +414,7 @@
         "h": 16
       }
     },
-    "icons-bone": {
+    "icons-bite": {
       "frame": {
         "x": 0,
         "y": 368,
@@ -432,7 +432,7 @@
         "h": 16
       }
     },
-    "icons-panic": {
+    "icons-blood": {
       "frame": {
         "x": 0,
         "y": 384,
@@ -450,7 +450,7 @@
         "h": 16
       }
     },
-    "icons-fight": {
+    "icons-bone": {
       "frame": {
         "x": 0,
         "y": 400,
@@ -468,7 +468,7 @@
         "h": 16
       }
     },
-    "icons-task": {
+    "icons-panic": {
       "frame": {
         "x": 0,
         "y": 416,
@@ -486,7 +486,7 @@
         "h": 16
       }
     },
-    "icons-watch": {
+    "icons-fight": {
       "frame": {
         "x": 0,
         "y": 432,
@@ -504,7 +504,7 @@
         "h": 16
       }
     },
-    "icons-medic": {
+    "icons-task": {
       "frame": {
         "x": 0,
         "y": 448,
@@ -522,7 +522,7 @@
         "h": 16
       }
     },
-    "icons-learn": {
+    "icons-watch": {
       "frame": {
         "x": 0,
         "y": 464,
@@ -540,7 +540,7 @@
         "h": 16
       }
     },
-    "icons-follow": {
+    "icons-medic": {
       "frame": {
         "x": 0,
         "y": 480,
@@ -558,7 +558,7 @@
         "h": 16
       }
     },
-    "icons-hold": {
+    "icons-learn": {
       "frame": {
         "x": 0,
         "y": 496,
@@ -576,7 +576,7 @@
         "h": 16
       }
     },
-    "icons-search": {
+    "icons-follow": {
       "frame": {
         "x": 0,
         "y": 512,
@@ -594,7 +594,7 @@
         "h": 16
       }
     },
-    "icons-zzz": {
+    "icons-hold": {
       "frame": {
         "x": 0,
         "y": 528,
@@ -612,7 +612,7 @@
         "h": 16
       }
     },
-    "icons-auto": {
+    "icons-search": {
       "frame": {
         "x": 0,
         "y": 544,
@@ -630,7 +630,7 @@
         "h": 16
       }
     },
-    "icons-pause": {
+    "icons-zzz": {
       "frame": {
         "x": 0,
         "y": 560,
@@ -648,7 +648,7 @@
         "h": 16
       }
     },
-    "icons-weight": {
+    "icons-auto": {
       "frame": {
         "x": 0,
         "y": 576,
@@ -666,10 +666,46 @@
         "h": 16
       }
     },
-    "icons-lesson": {
+    "icons-pause": {
       "frame": {
         "x": 0,
         "y": 592,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-weight": {
+      "frame": {
+        "x": 0,
+        "y": 608,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-lesson": {
+      "frame": {
+        "x": 0,
+        "y": 624,
         "w": 16,
         "h": 16
       },
@@ -730,6 +766,12 @@
     ],
     "scrap": [
       "icons-scrap"
+    ],
+    "fuel": [
+      "icons-fuel"
+    ],
+    "spareParts": [
+      "icons-spareParts"
     ],
     "heart": [
       "icons-heart"
@@ -806,7 +848,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 16,
-      "h": 608
+      "h": 640
     },
     "scale": "1"
   }

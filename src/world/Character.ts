@@ -270,7 +270,7 @@ export default abstract class Character extends Entity {
     this._syncContainer()
   }
 
-  private _syncContainer(): void {
+  protected _syncContainer(): void {
     if (!this.seen) return
     this.container.position.copyFrom(this.position)
     this.container.zIndex = this.position.y

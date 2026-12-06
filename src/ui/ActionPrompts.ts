@@ -169,6 +169,7 @@ export default class ActionPrompts extends Entity {
     for (const survivor of world.survivors) {
       if (
         survivor.canAct &&
+        !survivor.vehicle &&
         dist(survivor.position, { x: point.x, y: point.y + 8 }) < 20
       ) {
         return { kind: "teammate", survivor }
@@ -573,6 +574,7 @@ export default class ActionPrompts extends Entity {
     const world = this._world
 
     for (const survivor of world.survivors) {
+      if (survivor.vehicle) continue
       const { x, y } = survivor.position
       const top = Math.round(y - 34)
       if (survivor.canAct || survivor.condition === "fainted") {

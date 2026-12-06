@@ -183,6 +183,7 @@ export default class Zombie extends Character {
     for (const survivor of this._world.humans) {
       if (
         survivor.isAlive &&
+        !survivor.vehicle &&
         dist(this.position, survivor.position) < ZOMBIE_ATTACK_RANGE
       )
         return survivor

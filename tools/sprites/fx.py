@@ -344,6 +344,29 @@ bB..........
 ...dg.gmgg..
 ....d..gg...
 """,
+    "fuel": """
+....ddd.....
+...drrrrrr..
+..rrrrrrrrr.
+..rrwrrrrrr.
+..rrrwrrrrr.
+..rrrrwrrrr.
+..rrrrrwrrr.
+..rrrrrrrrr.
+..rrrrrrrrr.
+...ddddddd..
+""",
+    "spareParts": """
+....gg......
+...gmmg.....
+..gmddmg....
+..gmddmg..dd
+...gmmg..dmd
+....gg..dmd.
+.......dmd..
+......dmd...
+......dd....
+""",
     "heart": """
 ..rr...rr...
 .rwrr.rrrr..

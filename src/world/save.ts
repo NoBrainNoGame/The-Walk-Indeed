@@ -10,6 +10,7 @@ import type {
   Limb,
   SurvivorCondition,
 } from "./Survivor.ts"
+import type { VehicleSave } from "./Vehicle.ts"
 
 export const SAVE_VERSION = 1
 export const SAVE_KEY = "the-walk-indeed:save"
@@ -59,6 +60,10 @@ export type GameSave = {
    * Strangers recruited or dead: they never show up again.
    */
   metStrangers: string[]
+  /**
+   * Vehicles moved, damaged, refueled or scavenged.
+   */
+  vehicles: VehicleSave[]
 }
 
 /**
@@ -107,6 +112,7 @@ export function parseSave(json: string | null): GameSave | null {
       humanKills: save.humanKills ?? 0,
       nextRaidAt: save.nextRaidAt ?? 0,
       metStrangers: save.metStrangers ?? [],
+      vehicles: save.vehicles ?? [],
     }
   } catch {
     return null

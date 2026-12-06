@@ -32,6 +32,8 @@ export const lootTables: Record<ContainerKind, readonly LootEntry[]> = {
     { item: "machete", chance: 0.07, min: 1, max: 1 },
     { item: "axe", chance: 0.05, min: 1, max: 1 },
     { item: "pistolAmmo", chance: 0.15, min: 4, max: 10 },
+    { item: "fuel", chance: 0.12, min: 1, max: 1 },
+    { item: "spareParts", chance: 0.15, min: 1, max: 2 },
   ],
 }
 

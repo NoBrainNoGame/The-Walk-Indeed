@@ -111,6 +111,11 @@ export default class Terrain {
     isSolidTile: (tx: number, ty: number) => boolean
     isOpaqueTile: (tx: number, ty: number) => boolean
   } | null = null
+  /**
+   * Parked vehicles, in the way of everyone.
+   */
+  public vehicles: { isSolidTile: (tx: number, ty: number) => boolean } | null =
+    null
   private _sheet!: Spritesheet
   private _waterFrame = 0
   private _waterCooldownMs = WATER_FRAME_MS
@@ -222,7 +227,8 @@ export default class Terrain {
     return (
       isSolidGround(data.ground[index] ?? 0) ||
       (data.props[index] ?? 0) !== Prop.None ||
-      (withStructures && (this.structures?.isSolidTile(tx, ty) ?? false))
+      (withStructures && (this.structures?.isSolidTile(tx, ty) ?? false)) ||
+      (this.vehicles?.isSolidTile(tx, ty) ?? false)
     )
   }
 

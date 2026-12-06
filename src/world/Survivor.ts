@@ -101,6 +101,7 @@ import StrangerBrain from "./StrangerBrain.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { SurvivorSave } from "./save.ts"
 import type { ContainerSpot } from "./Terrain.ts"
+import type Vehicle from "./Vehicle.ts"
 
 const selectionFilter = new OutlineFilter({ thickness: 2, color: 0xff0000 })
 
@@ -170,6 +171,10 @@ export default class Survivor extends Character {
    * Where a raider is heading (the camp).
    */
   public raidGoal: PointData | null = null
+  /**
+   * The vehicle (or mount) this survivor sits in.
+   */
+  public vehicle: Vehicle | null = null
   public readonly knowledges: Knowledges
   public readonly inventory: Inventory
   public readonly lostLimbs: Limb[] = []
@@ -859,6 +864,14 @@ export default class Survivor extends Character {
     this._updateCondition()
     this._updateLook()
 
+    if (this.vehicle) {
+      if (this.canAct) {
+        this._ride()
+        return
+      }
+      this._world.leaveVehicle(this)
+    }
+
     if (!this.canAct) return
 
     prunePlan(
@@ -896,7 +909,12 @@ export default class Survivor extends Character {
         input.isActionJustPressed(GameAction.SwitchWeapon)
       )
         this.switchWeapon()
-      if (input.isActionJustPressed(GameAction.Interact)) this.interact()
+      if (
+        input.isActionJustPressed(GameAction.Interact) &&
+        !this._world.useVehicle(this)
+      ) {
+        this.interact()
+      }
       if (input.isActionJustPressed(GameAction.Eat)) this.eat()
       if (input.isActionJustPressed(GameAction.Care)) {
         this.care(this._nearbyPatient() ?? this)
@@ -927,6 +945,25 @@ export default class Survivor extends Character {
   public override onDestroy(): void {
     super.onDestroy()
     this._soundVisualizer.destroy()
+  }
+
+  /**
+   * Inside a vehicle: off the ground, out of reach, carried along.
+   */
+  public override get isStanding(): boolean {
+    return super.isStanding && !this.vehicle
+  }
+
+  private _ride(): void {
+    const vehicle = this.vehicle
+    if (!vehicle) return
+    this.velocity.set(0, 0)
+    this.position.copyFrom(vehicle.position)
+    this.container.visible = false
+    this._syncContainer()
+    if (this.selected && input.isActionJustPressed(GameAction.Interact)) {
+      this._world.leaveVehicle(this)
+    }
   }
 
   private _updateNeeds(ticker: Ticker): void {

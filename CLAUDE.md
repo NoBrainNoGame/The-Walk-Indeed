@@ -76,6 +76,9 @@ src/
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   ├── Camp.ts              # Camp sites/structures: placement rules, work, damage, watchtower, save
 │   ├── save.ts              # Save format (seed + world diff + troop), localStorage, start options (+ tests)
+│   ├── levels.ts            # Upper floors: level of a position, ground projection, LEVEL_OFFSET
+│   ├── driving.ts           # Seeded vehicle placement, conditions, crashes, steering (+ tests)
+│   ├── Vehicle.ts           # Car/moto/bike/horse entity: driving, crashes, running over, repair, fuel
 │   └── Zombie.ts            # Zombie AI (hearing noise, purposeful-horde following, A* chasing through the camp, biting, breaking structures)
 ├── ui/
 │   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
@@ -95,6 +98,7 @@ src/
 │   ├── orders.ts            # Order kinds, auto-mode preferences (behaviour, attitude, firearms, flee)
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
+│   ├── vehicles.ts          # Vehicle catalog (seats, speed, tank, noise, body, knowledge)
 │   ├── strangers.ts         # Parody strangers + seeded stranger generator
 │   ├── structures.ts        # Camp structures catalog (cost, health, build time, solid/opaque, knowledge)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
@@ -105,7 +109,7 @@ src/
     └── random.ts            # randomInRange/IntInRange/Entry + seeded mulberry32, hash2d, randomSeed
 ```
 
-Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
 **Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales, use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
@@ -141,3 +145,6 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Right-click menu** pins an `ActionPrompts` bubble and freezes the world (`Survival.menuOpen`), like the planner.
 - **Saves**: `Survival.save()` writes `src/world/save.ts`'s `GameSave`; the title screen passes `setStartOptions()` (scenes take no constructor args). Anything new that must survive a reload goes in the save.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.
+- **Floors**: upper floors live in the same tile grid shifted by `LEVEL_OFFSET_TILES` (`src/world/levels.ts`); stairs tiles teleport characters (`Character._takeStairs`), `PathFollower` routes through stairs across levels. Compare distances between possibly different floors with `groundDist`, and spawn things at `groundX`.
+- **Walls** are RPG Maker style autotiles: `Terrain._showWall` builds each wall/window tile from 4 quarter frames (`wq-<kind>-<corner>`) chosen from its neighbours.
+- **Vehicles**: `Survival.vehicles`; parked ones are solid through `Terrain.vehicles`. Survivors inside have `vehicle` set: hidden, not standing, not targetable. `F` goes through `Survival.useVehicle` before searching containers.

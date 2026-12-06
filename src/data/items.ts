@@ -77,6 +77,8 @@ const itemDefinitions = {
   planks: { displayName: "Planks", category: "material", weight: 2 },
   nails: { displayName: "Nails", category: "material", weight: 0.05 },
   scrap: { displayName: "Scrap metal", category: "material", weight: 1 },
+  fuel: { displayName: "Jerrycan", category: "material", weight: 4 },
+  spareParts: { displayName: "Spare parts", category: "material", weight: 1.5 },
 } satisfies Record<string, Item>
 
 export type ItemStacks = Partial<Record<ItemName, number>>

@@ -583,9 +583,20 @@ export default class SurvivalHud extends Entity {
 
   private _hintText(survivor: Survivor): string {
     if (!survivor.canAct) return ""
+    if (survivor.vehicle) {
+      const vehicle = survivor.vehicle
+      const fuel =
+        vehicle.definition.tank > 0
+          ? ` · FUEL ${Math.round(vehicle.fuel)} L`
+          : ""
+      return `F GET OFF${fuel}`
+    }
 
     const progress = survivor.searchProgress
     if (progress !== null) return `SEARCHING... ${Math.floor(progress * 100)}%`
+
+    const vehicle = this._scene.vehicleHint(survivor)
+    if (vehicle) return vehicle
 
     const terrain = this._scene.terrain
     const spot = terrain.findContainer(survivor.position, INTERACT_RANGE)

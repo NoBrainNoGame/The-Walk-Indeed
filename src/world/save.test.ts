@@ -30,6 +30,21 @@ const save: GameSave = {
   humanKills: 1,
   nextRaidAt: 360_000,
   metStrangers: ["glen"],
+  vehicles: [
+    {
+      id: "car:3,0",
+      kind: "car",
+      x: 200,
+      y: 24,
+      heading: 0,
+      fuel: 12,
+      front: 40,
+      health: 80,
+      wreck: false,
+      tint: 0xffffff,
+      scavenged: false,
+    },
+  ],
   survivors: [
     {
       preset: "rick",

@@ -29,6 +29,7 @@ import {
   structureCatalog,
   structureNames,
 } from "../data/structures.ts"
+import { vehicleCatalog } from "../data/vehicles.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
 import Dialogue from "../ui/Dialogue.ts"
@@ -37,6 +38,7 @@ import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   AUTOSAVE_MS,
+  BOARD_RANGE,
   BULLET_MAX_PIERCE,
   CHARACTER_FEET_RADIUS,
   CHUNK_SIZE,
@@ -61,6 +63,7 @@ import {
   STRANGER_MIN_START_DISTANCE,
   TALK_RANGE,
   TILE_SIZE,
+  VEHICLE_REPAIR_MS,
   WATCH_ALL_AROUND_RADIUS,
   WATCH_CONE_HALF_ANGLE,
   WATCH_CONE_RADIUS,
@@ -76,6 +79,7 @@ import Camp from "../world/Camp.ts"
 import type { Gait } from "../world/Character.ts"
 import { separation } from "../world/collision.ts"
 import { zombieWave } from "../world/difficulty.ts"
+import { rollVehicles } from "../world/driving.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
 import { groundDist, groundX, levelOf } from "../world/levels.ts"
@@ -92,6 +96,7 @@ import {
   writeSave,
 } from "../world/save.ts"
 import Terrain from "../world/Terrain.ts"
+import Vehicle, { type VehicleSave } from "../world/Vehicle.ts"
 import Zombie from "../world/Zombie.ts"
 
 export type AttackTarget = Zombie | Survivor
@@ -116,6 +121,9 @@ export default class Survival extends Scene {
   private _strangerScanMs = 0
   private _nextRaidAt = RAID_FIRST_MS
   private _groupCount = 0
+  public readonly vehicles: Vehicle[] = []
+  private readonly _vehicleIds = new Set<string>()
+  private readonly _parked = new Map<string, Vehicle>()
   public readonly zombies: Zombie[] = []
   public readonly zombieGrid = new SpatialGrid<Zombie>(SPATIAL_GRID_CELL_SIZE)
   public maxZombieSoundRadius = 0
@@ -273,6 +281,9 @@ export default class Survival extends Scene {
   }
 
   public override async onSetup(): Promise<void> {
+    this.terrain.vehicles = {
+      isSolidTile: (tx, ty) => this._parked.has(`${tx},${ty}`),
+    }
     await super.onSetup()
 
     this.container.label = "survival"
@@ -459,10 +470,19 @@ export default class Survival extends Scene {
       survivor.restore(entry)
       if (entry.selected) selected = survivor
     }
+    for (const entry of save.vehicles) this._restoreVehicle(entry)
     if (selected) this.select(selected)
     else if (save.troopAuto) this.toggleTroopAuto()
     const focus = selected ?? this.survivors[0]
     this.camera.snap(focus ? focus.position : { x: 0, y: 0 })
+  }
+
+  private _restoreVehicle(entry: VehicleSave): void {
+    if (!(entry.kind in vehicleCatalog)) return
+    const vehicle = new Vehicle(this, entry.kind, entry.id, entry)
+    vehicle.scavenged = entry.scavenged
+    vehicle.touched = true
+    this.addVehicle(vehicle)
   }
 
   /**
@@ -484,6 +504,9 @@ export default class Survival extends Scene {
       humanKills: this.humanKills,
       nextRaidAt: this._nextRaidAt,
       metStrangers: [...this._metStrangers],
+      vehicles: this.vehicles
+        .filter((vehicle) => vehicle.touched)
+        .map((vehicle) => vehicle.toSave()),
       survivors: survivors.map((survivor) => survivor.toSave()),
     })
   }
@@ -774,9 +797,235 @@ export default class Survival extends Scene {
   /**
    * Whether `attacker` (troop or stranger) may strike `target`.
    */
+  public addVehicle(vehicle: Vehicle): void {
+    this._vehicleIds.add(vehicle.id)
+    this.vehicles.push(vehicle)
+    this.addChild(vehicle)
+    this._park(vehicle)
+  }
+
+  /**
+   * The vehicle within reach of `survivor`, if any.
+   */
+  public vehicleNear(survivor: Survivor): Vehicle | null {
+    let best: Vehicle | null = null
+    let bestDistance = INTERACT_RANGE / 2
+    for (const vehicle of this.vehicles) {
+      if (vehicle.driver) continue
+      const distance = vehicle.distanceTo(survivor.position)
+      if (distance <= bestDistance) {
+        best = vehicle
+        bestDistance = distance
+      }
+    }
+    return best
+  }
+
+  /**
+   * What `F` does next to a vehicle (null when none is in reach).
+   */
+  public vehicleHint(survivor: Survivor): string | null {
+    const vehicle = this.vehicleNear(survivor)
+    if (!vehicle) return null
+    const name = vehicle.displayName.toUpperCase()
+    const definition = vehicle.definition
+    switch (vehicle.condition) {
+      case "wreck":
+        return vehicle.scavenged
+          ? `${name}: NOTHING LEFT`
+          : `F SCAVENGE THE ${name}`
+      case "broken": {
+        if (vehicle.repairer) {
+          return `REPAIRING... ${Math.floor((vehicle.repairMs / VEHICLE_REPAIR_MS) * 100)}%`
+        }
+        const knowledge = definition.repairKnowledge
+        if (knowledge && !survivor.knowledges.has(knowledge)) {
+          return `${name}: NEEDS A MECHANIC`
+        }
+        const part = knowledge ? "spareParts" : "scrap"
+        return survivor.inventory.count(part) > 0
+          ? `F REPAIR THE ${name}`
+          : `${name}: NEEDS ${knowledge ? "SPARE PARTS" : "SCRAP"}`
+      }
+      case "empty":
+        if (survivor.inventory.count("fuel") > 0) return `F REFUEL THE ${name}`
+        break
+    }
+    const verb = definition.animal || vehicle.kind !== "car" ? "RIDE" : "DRIVE"
+    if (
+      definition.knowledge &&
+      !survivor.knowledges.has(definition.knowledge)
+    ) {
+      return `${name}: CAN'T DRIVE`
+    }
+    return `F ${verb} THE ${name}`
+  }
+
+  /**
+   * `F` next to a vehicle: scavenge, repair, refuel or get in. Returns
+   * false when no vehicle is in reach.
+   */
+  public useVehicle(survivor: Survivor): boolean {
+    const vehicle = this.vehicleNear(survivor)
+    if (!vehicle || vehicle.repairer) return vehicle !== null
+    const definition = vehicle.definition
+    switch (vehicle.condition) {
+      case "wreck":
+        this._scavenge(survivor, vehicle)
+        return true
+      case "broken": {
+        const knowledge = definition.repairKnowledge
+        const part = knowledge ? "spareParts" : "scrap"
+        if (knowledge && !survivor.knowledges.has(knowledge)) {
+          survivor.notify("Needs a mechanic")
+        } else if (survivor.inventory.count(part) === 0) {
+          survivor.notify(knowledge ? "Needs spare parts" : "Needs scrap")
+        } else {
+          vehicle.startRepair(survivor)
+          survivor.lookAt(vehicle.position)
+        }
+        return true
+      }
+      case "empty":
+        if (vehicle.refuel(survivor)) {
+          survivor.notify(`Refueled: ${Math.round(vehicle.fuel)} L`)
+          return true
+        }
+        break
+    }
+    if (
+      definition.knowledge &&
+      !survivor.knowledges.has(definition.knowledge)
+    ) {
+      survivor.notify(`Can't drive (needs ${definition.knowledge})`)
+      return true
+    }
+    this.enterVehicle(survivor, vehicle)
+    return true
+  }
+
+  /**
+   * `survivor` takes the wheel (or the saddle); followers close by hop in.
+   */
+  public enterVehicle(survivor: Survivor, vehicle: Vehicle): void {
+    this._unpark(vehicle)
+    vehicle.driver = survivor
+    vehicle.touched = true
+    survivor.vehicle = vehicle
+    survivor.velocity.set(0, 0)
+    for (const member of this.survivors) {
+      if (vehicle.isFull) break
+      if (
+        member === survivor ||
+        member.vehicle ||
+        !member.canAct ||
+        member.selected ||
+        dist(member.position, vehicle.position) > BOARD_RANGE
+      ) {
+        continue
+      }
+      vehicle.passengers.push(member)
+      member.vehicle = vehicle
+    }
+    const others = vehicle.passengers.length
+    survivor.notify(
+      others > 0
+        ? `${vehicle.displayName} (+${others}) · F to get off`
+        : `${vehicle.displayName} · F to get off`,
+    )
+  }
+
+  /**
+   * Gets `survivor` out; when the driver gets off, everyone does and the
+   * vehicle stays parked there.
+   */
+  public leaveVehicle(survivor: Survivor): void {
+    const vehicle = survivor.vehicle
+    if (!vehicle) return
+    const leaving = vehicle.driver === survivor ? vehicle.occupants : [survivor]
+    if (vehicle.driver === survivor) {
+      vehicle.driver = null
+      vehicle.speed = 0
+      this._park(vehicle)
+    } else {
+      vehicle.passengers.splice(vehicle.passengers.indexOf(survivor), 1)
+    }
+    vehicle.passengers.length =
+      vehicle.driver === null ? 0 : vehicle.passengers.length
+    const half = vehicle.halfSize
+    leaving.forEach((member, index) => {
+      member.vehicle = null
+      member.container.visible = true
+      const side = index % 2 === 0 ? 1 : -1
+      const spot = this.terrain.findWalkable(
+        half.x > half.y
+          ? {
+              x: vehicle.position.x - half.x / 2 + index * 12,
+              y: vehicle.position.y + side * (half.y + TILE_SIZE / 2),
+            }
+          : {
+              x: vehicle.position.x + side * (half.x + TILE_SIZE / 2),
+              y: vehicle.position.y - half.y / 2 + index * 12,
+            },
+        4,
+      )
+      member.position.set(spot.x, spot.y)
+    })
+  }
+
+  private _scavenge(survivor: Survivor, vehicle: Vehicle): void {
+    if (vehicle.scavenged) {
+      survivor.notify("Nothing left")
+      return
+    }
+    vehicle.scavenged = true
+    vehicle.touched = true
+    const roll = (salt: number) =>
+      hash2d(this.terrain.seed, vehicle.position.x, vehicle.position.y, salt)
+    const found: string[] = []
+    const take = (name: "scrap" | "spareParts" | "fuel", count: number) => {
+      if (count <= 0) return
+      const added = survivor.inventory.add(name, count)
+      if (added > 0)
+        found.push(
+          `${added} ${name === "spareParts" ? "spare parts" : name === "fuel" ? "jerrycan" : "scrap"}`,
+        )
+    }
+    take("scrap", 1 + Math.floor(roll(1) * 3))
+    if (roll(2) < 0.5) take("spareParts", 1)
+    if (vehicle.definition.tank > 0 && roll(3) < 0.25) take("fuel", 1)
+    survivor.perform("search")
+    this.makeNoise(vehicle.position, 1.5)
+    survivor.notify(found.length > 0 ? `Found ${found.join(", ")}` : "Bag full")
+  }
+
+  private _park(vehicle: Vehicle): void {
+    for (const { tx, ty } of vehicle.tiles()) {
+      this._parked.set(`${tx},${ty}`, vehicle)
+    }
+    for (const character of [...this.humans, ...this.zombies]) {
+      if (
+        character.isDestroyed ||
+        (character instanceof Survivor && character.vehicle)
+      )
+        continue
+      if (this.terrain.isWalkable(character.position)) continue
+      const free = this.terrain.findWalkable(character.position, 3)
+      character.position.set(free.x, free.y)
+    }
+  }
+
+  private _unpark(vehicle: Vehicle): void {
+    for (const { tx, ty } of vehicle.tiles()) {
+      const key = `${tx},${ty}`
+      if (this._parked.get(key) === vehicle) this._parked.delete(key)
+    }
+  }
+
   public isValidTargetFor(attacker: Survivor, target: AttackTarget): boolean {
     if (target.isDestroyed || target === attacker) return false
     if (!(target instanceof Survivor)) return true
+    if (target.vehicle) return false
     if (target.willRise) return true
     return (
       target.isAlive &&
@@ -1452,6 +1701,10 @@ export default class Survival extends Scene {
         const key = `${cx},${cy}`
         if (this._visitedChunks.has(key)) continue
         this._visitedChunks.add(key)
+        for (const spawn of rollVehicles(this.terrain.generator, cx, cy)) {
+          if (this._vehicleIds.has(spawn.id)) continue
+          this.addVehicle(new Vehicle(this, spawn.kind, spawn.id, spawn))
+        }
         if (hash2d(seed, cx, cy, 701) >= STRANGER_CHUNK_CHANCE) continue
         const center = {
           x: (cx + 0.5) * CHUNK_SIZE,
