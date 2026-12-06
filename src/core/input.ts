@@ -9,6 +9,7 @@ const keyboardMap = new Map<string, GameAction>([
   ["q", GameAction.MoveLeft],
   ["d", GameAction.MoveRight],
   ["e", GameAction.Action],
+  ["r", GameAction.SwitchWeapon],
   ["escape", GameAction.Cancel],
   ["enter", GameAction.Select],
   ["tab", GameAction.Menu],
@@ -18,6 +19,7 @@ const gamepadMap = new Map<GamepadButton, GameAction>([
   [GamepadButton.A, GameAction.Action],
   [GamepadButton.B, GameAction.Cancel],
   [GamepadButton.X, GameAction.Select],
+  [GamepadButton.Y, GameAction.SwitchWeapon],
   [GamepadButton.Start, GameAction.Menu],
   [GamepadButton.DPadUp, GameAction.MoveUp],
   [GamepadButton.DPadDown, GameAction.MoveDown],
@@ -25,16 +27,26 @@ const gamepadMap = new Map<GamepadButton, GameAction>([
   [GamepadButton.DPadRight, GameAction.MoveRight],
 ])
 
+const allActions = Object.values(GameAction).filter(
+  (value): value is GameAction => typeof value === "number",
+)
+
 class InputManager {
   public readonly movement = new Point()
 
   private readonly _pressedKeys = new Set<string>()
+  private readonly _tappedKeys = new Set<string>()
+  private readonly _pressed = new Set<GameAction>()
+  private readonly _justPressed = new Set<GameAction>()
   private _gamepadIndex: number | null = null
   private _gamepad: Gamepad | null = null
 
   public constructor() {
     window.addEventListener("keydown", (event) => {
-      this._pressedKeys.add(event.key.toLowerCase())
+      const key = event.key.toLowerCase()
+      if (keyboardMap.has(key)) event.preventDefault()
+      this._pressedKeys.add(key)
+      this._tappedKeys.add(key)
     })
     window.addEventListener("keyup", (event) => {
       this._pressedKeys.delete(event.key.toLowerCase())
@@ -48,11 +60,26 @@ class InputManager {
     })
   }
 
+  /**
+   * Polls keyboard and gamepad; call once per frame before reading input.
+   * Keys tapped between two frames count as pressed for one frame.
+   */
   public update(): void {
     this._gamepad =
       this._gamepadIndex === null
         ? null
         : (navigator.getGamepads()[this._gamepadIndex] ?? null)
+
+    this._justPressed.clear()
+
+    for (const action of allActions) {
+      if (this._computePressed(action)) {
+        if (!this._pressed.has(action)) this._justPressed.add(action)
+        this._pressed.add(action)
+      } else {
+        this._pressed.delete(action)
+      }
+    }
 
     let x =
       this._digitalAxis(GameAction.MoveLeft, GameAction.MoveRight) +
@@ -69,9 +96,18 @@ class InputManager {
     }
 
     this.movement.set(x, y)
+    this._tappedKeys.clear()
   }
 
   public isActionPressed(action: GameAction): boolean {
+    return this._pressed.has(action)
+  }
+
+  public isActionJustPressed(action: GameAction): boolean {
+    return this._justPressed.has(action)
+  }
+
+  private _computePressed(action: GameAction): boolean {
     if (this._isDigitalPressed(action)) return true
 
     switch (action) {
@@ -90,7 +126,11 @@ class InputManager {
 
   private _isDigitalPressed(action: GameAction): boolean {
     for (const [key, mappedAction] of keyboardMap) {
-      if (mappedAction === action && this._pressedKeys.has(key)) return true
+      if (
+        mappedAction === action &&
+        (this._pressedKeys.has(key) || this._tappedKeys.has(key))
+      )
+        return true
     }
 
     if (this._gamepad) {

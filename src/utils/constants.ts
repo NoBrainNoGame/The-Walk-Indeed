@@ -5,14 +5,42 @@ export const SOUND_RADIUS_PER_VOLUME = TILE_SIZE * 5
 export const WALK_ANIMATION_SPEED = 8 / 60
 export const IDLE_FRAME = 1
 
-export const SURVIVOR_SPEED = 2
+export const ACTION_DURATION_MS = 400
+export const HIT_FLASH_MS = 120
 
-export const ZOMBIE_COUNT = 100
+export const SURVIVOR_SPEED = 2
+export const SURVIVOR_MAX_HEALTH = 100
+
+export const MELEE_ARC_DEGREES = 120
+export const SHOT_HIT_RADIUS = TILE_SIZE / 2
+export const SHOT_TRACER_MS = 80
+
+export const CAMERA_SMOOTHING = 8
+
+export const ZOMBIE_MAX_HEALTH = 100
+export const ZOMBIE_ATTACK_RANGE = TILE_SIZE * 0.75
+export const ZOMBIE_ATTACK_COOLDOWN_MS = 1500
+export const ZOMBIE_BITE_BASE_CHANCE = 0.5
+export const ZOMBIE_BITE_DAMAGE = 25
+export const ZOMBIE_DESPAWN_DISTANCE = TILE_SIZE * 40
 export const ZOMBIE_SPEED_RANGE = [0.2, 0.8] as const
 export const ZOMBIE_DETECTION_RADIUS = TILE_SIZE * 3
 export const ZOMBIE_DECISION_INTERVAL_MS = 100
 export const ZOMBIE_TARGET_REACHED_DISTANCE = TILE_SIZE / 2
 export const ZOMBIE_SPAWN_MARGIN = TILE_SIZE
+
+export const ZOMBIE_INITIAL_COUNT = 20
+export const ZOMBIES_PER_MINUTE = 15
+export const ZOMBIE_MAX_ACTIVE = 200
+export const ZOMBIE_BASE_SPAWN_INTERVAL_MS = 3000
+export const ZOMBIE_MIN_SPAWN_INTERVAL_MS = 400
+export const ZOMBIE_SPAWN_INTERVAL_DECAY_MS = 400
+
+export const BITE_ZONE_WEIGHTS = { head: 0.1, extremity: 0.45, body: 0.45 }
+export const INFECTION_ACTIVE_MS = 3 * 60 * 1000
+export const INFECTION_FAINT_MS = 60 * 1000
+export const INFECTION_FACTOR_RANGE = [0.75, 1.5] as const
+export const DEATH_RISE_DELAY_MS = 60 * 1000
 
 export const SPATIAL_GRID_CELL_SIZE = TILE_SIZE * 4
 

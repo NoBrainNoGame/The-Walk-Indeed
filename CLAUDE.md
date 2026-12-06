@@ -42,28 +42,32 @@ src/
 │   ├── App.ts               # Root Entity: Pixi init, ticker, input polling, scene switching
 │   ├── Entity.ts            # Base lifecycle node (EventEmitter, children, setup/update/destroy)
 │   ├── Scene.ts             # Base scene: owns a root Container, emits "switchScene"
-│   ├── input.ts             # `input` singleton (AZERTY ZQSD + gamepad, `input.movement`)
+│   ├── input.ts             # `input` singleton (AZERTY + gamepad, pressed/just pressed, `input.movement`)
 │   └── debug.ts             # `debug` singleton, toggled with F3
 ├── scenes/
 │   ├── index.ts             # Scene registry (name -> class), a fresh instance per switch
 │   ├── TitleScreen.ts       # Main menu, music toggle, "Start new game"
-│   └── Survival.ts          # Gameplay: stages, camera, survivors, zombies, zombie spatial grid
+│   └── Survival.ts          # Gameplay: world stages, camera, spawner, targeting, game over
 ├── world/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
 │   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
-│   ├── Character.ts         # Animated character: direction, action/sound radius, movement
-│   ├── Survivor.ts          # Selectable survivor built from a preset (outline, action bubble, lessons)
-│   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ Knowledges.test.ts)
-│   └── Zombie.ts            # Zombie AI (throttled listening, horde following)
+│   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
+│   ├── Survivor.ts          # Survivor: preset, weapons, bites/infection/death, lessons
+│   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
+│   ├── infection.ts         # Bite chance/zones and infection timeline (+ tests)
+│   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
+│   └── Zombie.ts            # Zombie AI (throttled listening, horde following, biting)
 ├── ui/
 │   ├── Button.ts            # Clickable Text
-│   └── Toggle.ts            # Two-texture toggle
+│   ├── Toggle.ts            # Two-texture toggle
+│   └── SurvivalHud.ts       # Survival HUD and game over overlay
 ├── data/                    # Static game data & persisted settings
 │   ├── actions.ts           # Character actions & soundVolume
 │   ├── characteristics.ts   # Numeric character stats (0-100, never evolve)
 │   ├── knowledges.ts        # Level-less, teachable knowledges (firstAid, medicine, ...)
 │   ├── backgrounds.ts       # Pre-outbreak jobs and the knowledges they give
-│   ├── characters.ts        # Survivor presets (background + characteristics)
+│   ├── characters.ts        # Survivor presets (background, characteristics, weapons, ammo)
+│   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
     ├── constants.ts         # Gameplay constants (tile size, radiuses, speeds, counts)
@@ -78,6 +82,7 @@ Assets live in `public/assets/` (`human.json`/`png`, `zombie.json`/`png`, `actio
 
 - **Entity lifecycle**: `setup()` awaits `onSetup()`, recursively sets up `children`, then sets `isSetup = true`. `update(ticker)` only runs when `isSetup` is true. Adding a child to an already-setup parent triggers `entity.setup()` asynchronously. `removeChild()` destroys the child; `destroy()` empties `children`.
 - **Scenes are instantiated on each switch** (`new scenes[name]()`), so scene state never leaks between runs. A scene asks for a switch with `this.switchScene(name)`.
+- **Scene time**: gameplay timers use `Survival.time` (ms, frozen on game over, will exclude pause), never `Date.now()`.
 - **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
 - **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
 - **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.

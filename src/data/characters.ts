@@ -1,5 +1,6 @@
 import type { BackgroundName } from "./backgrounds.ts"
 import type { Characteristics } from "./characteristics.ts"
+import type { WeaponName } from "./weapons.ts"
 
 export type CharacterName = keyof typeof characters
 
@@ -8,6 +9,8 @@ export type CharacterPreset = {
   description: string
   background: BackgroundName
   characteristics: Characteristics
+  weapons: readonly WeaponName[]
+  ammo?: Partial<Record<WeaponName, number>>
 }
 
 export const characters = {
@@ -15,6 +18,8 @@ export const characters = {
     displayName: "Nick Grimes",
     description: "A former police officer leading the group",
     background: "policeOfficer",
+    weapons: ["knife", "pistol"],
+    ammo: { pistol: 15 },
     characteristics: {
       mentalHealth: 10,
       charisma: 60,
@@ -29,6 +34,7 @@ export const characters = {
     displayName: "Charles Grimes",
     description: "Nick's son, a teenager who grew up too fast",
     background: "student",
+    weapons: ["knife"],
     characteristics: {
       mentalHealth: 10,
       charisma: 70,
@@ -43,6 +49,7 @@ export const characters = {
     displayName: "Larry Dixon",
     description: "A lone hunter who can fix any engine",
     background: "mechanic",
+    weapons: ["bat"],
     characteristics: {
       mentalHealth: 60,
       leadership: 60,

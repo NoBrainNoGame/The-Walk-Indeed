@@ -11,6 +11,8 @@ import Entity from "../core/Entity.ts"
 import { type ActionName, actions } from "../data/actions.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
+  ACTION_DURATION_MS,
+  HIT_FLASH_MS,
   IDLE_FRAME,
   SOUND_RADIUS_PER_VOLUME,
   WALK_ANIMATION_SPEED,
@@ -20,16 +22,28 @@ import { angleToDirection, vectorAngle } from "../utils/math.ts"
 
 export type CharacterSprite = "human" | "zombie"
 
+const HIT_TINT = 0xff4444
+
 export default abstract class Character extends Entity {
   public readonly container = new Container({ cullable: true })
   public readonly position = new Point()
   public readonly velocity = new Point()
   public direction = Direction.DOWN
+
+  /**
+   * Angle in degrees the character is facing, used to aim attacks.
+   */
+  public facingAngle = 90
+
   public abstract speed: number
+  public abstract maxHealth: number
+  public abstract health: number
 
   protected _sprite!: AnimatedSprite
   private _spritesheet!: Spritesheet
   private _currentAction: ActionName = "idle"
+  private _actionRemainingMs = 0
+  private _flashRemainingMs = 0
 
   public constructor(
     protected readonly _world: Survival,
@@ -44,14 +58,15 @@ export default abstract class Character extends Entity {
     return this._currentAction
   }
 
-  public set currentAction(value: ActionName) {
-    if (value === this._currentAction) return
-    this._currentAction = value
-    this.emit("actionChange", value)
-  }
-
   public get soundRadius(): number {
     return actions[this._currentAction].soundVolume * SOUND_RADIUS_PER_VOLUME
+  }
+
+  /**
+   * Tint applied when the character is not flashing.
+   */
+  protected get _baseTint(): number {
+    return 0xffffff
   }
 
   public override async onSetup(): Promise<void> {
@@ -66,37 +81,96 @@ export default abstract class Character extends Entity {
       anchor: 0.5,
     })
     this._sprite.currentFrame = IDLE_FRAME
+    this._sprite.tint = this._baseTint
 
     this.container.addChild(this._sprite)
-    this.container.position.copyFrom(this.position)
-    this.container.zIndex = this.position.y
+    this._syncContainer()
 
     this._world.characterStage.addChild(this.container)
   }
 
   public override onUpdate(ticker: Ticker): void {
     this._sprite.update(ticker)
+
+    if (this._actionRemainingMs > 0) this._actionRemainingMs -= ticker.deltaMS
+
+    if (this._flashRemainingMs > 0) {
+      this._flashRemainingMs -= ticker.deltaMS
+      if (this._flashRemainingMs <= 0) this.refreshTint()
+    }
   }
 
   public override onDestroy(): void {
     this.container.destroy({ children: true })
   }
 
+  /**
+   * Performs a noisy action for a short time; it overrides walk/idle.
+   */
+  public perform(action: ActionName, durationMs = ACTION_DURATION_MS): void {
+    this._actionRemainingMs = durationMs
+    this._setAction(action)
+  }
+
+  public flash(): void {
+    this._flashRemainingMs = HIT_FLASH_MS
+    if (this._sprite) this._sprite.tint = HIT_TINT
+  }
+
+  public refreshTint(): void {
+    if (this._sprite && this._flashRemainingMs <= 0)
+      this._sprite.tint = this._baseTint
+  }
+
+  public lookAt(target: PointData): void {
+    this.facingAngle = vectorAngle({
+      x: target.x - this.position.x,
+      y: target.y - this.position.y,
+    })
+    this._face(angleToDirection(this.facingAngle))
+  }
+
   protected move(ticker: Ticker): void {
     const step = this.speed * ticker.deltaTime
+    const moving = this.velocity.x !== 0 || this.velocity.y !== 0
 
     this.position.x += this.velocity.x * step
     this.position.y += this.velocity.y * step
 
-    if (this.velocity.x === 0 && this.velocity.y === 0) {
-      this._idle()
-    } else {
-      this._face(angleToDirection(vectorAngle(this.velocity)))
-      this._walk()
+    if (moving) {
+      this.facingAngle = vectorAngle(this.velocity)
+      this._face(angleToDirection(this.facingAngle))
+      if (!this._sprite.playing) this._sprite.play()
+    } else if (this._sprite.playing) {
+      this._sprite.gotoAndStop(IDLE_FRAME)
     }
 
+    if (this._actionRemainingMs <= 0) this._setAction(moving ? "walk" : "idle")
+
+    this._syncContainer()
+  }
+
+  /**
+   * Shows the character lying on the ground (fainted or dead).
+   */
+  protected lieDown(): void {
+    this.velocity.set(0, 0)
+    this._sprite.gotoAndStop(IDLE_FRAME)
+    this._sprite.rotation = Math.PI / 2
+    this._actionRemainingMs = 0
+    this._setAction("idle")
+    this._syncContainer()
+  }
+
+  private _syncContainer(): void {
     this.container.position.copyFrom(this.position)
     this.container.zIndex = this.position.y
+  }
+
+  private _setAction(action: ActionName): void {
+    if (action === this._currentAction) return
+    this._currentAction = action
+    this.emit("actionChange", action)
   }
 
   private _animation(direction: Direction) {
@@ -108,17 +182,6 @@ export default abstract class Character extends Entity {
   private _face(direction: Direction): void {
     if (direction === this.direction) return
     this.direction = direction
-    this._sprite.textures = this._animation(direction)
-  }
-
-  private _walk(): void {
-    if (!this._sprite.playing) this._sprite.play()
-    this.currentAction = "walk"
-  }
-
-  private _idle(): void {
-    if (this.currentAction === "idle") return
-    this._sprite.gotoAndStop(IDLE_FRAME)
-    this.currentAction = "idle"
+    if (this._sprite) this._sprite.textures = this._animation(direction)
   }
 }

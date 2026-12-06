@@ -11,7 +11,7 @@
 | Phase | Objectif | Sections GDD | Résultat jouable |
 |---|---|---|---|
 | 0 ✅ | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
-| 1 | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
+| 1 ✅ | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
 | 2 | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
 | 3 | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
 | 4 | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
@@ -37,27 +37,19 @@
 - [x] Consolidation : arborescence `core/`, `scenes/`, `world/`, `ui/`, `data/`, `utils/` ; fichiers vides et classes inutiles (`NPC`, `ContainerEntity`, composant `Sprite`) retirés ; scènes recréées à chaque changement ; noms de frames des spritesheets préfixés pour éviter les collisions de cache.
 - [x] Bonus : le premier survivant (Nick Grimes) est sélectionné au démarrage ; cliquer un survivant désélectionne les autres.
 
-## Phase 1 — Boucle de survie minimale (*vertical slice*)
+## Phase 1 — Boucle de survie minimale (*vertical slice*) ✅
 
-But : une partie qui commence, a un enjeu et se termine.
+- [x] **Caméra** : suit le survivant sélectionné avec lissage.
+- [x] **Points de vie** sur tous les personnages ; morsures zombies au contact, chance réduite par `closeCombatSkill`.
+- [x] **Combat** : corps-à-corps avec aide à la visée, arme à feu semi-automatique avec munitions et trace de tir, changement d'arme ; catalogue `src/data/weapons.ts` (poings, couteau, batte, pistolet).
+- [x] **Le bruit du combat attire la horde** (`fight` volume 1, `shot` volume 10, `scream` quand on est mordu).
+- [x] **Afflux continu** de zombies hors champ, plafond et cadence croissants avec le temps, disparition des zombies lointains.
+- [x] **Bulle d'action** réservée aux actions significatives.
+- [x] **Morsures & zombification** : zone de morsure, mort sans retour si la tête est touchée, infection (agit → évanoui → réveil en zombie) modulée par `metabolism`, toute autre mort mène au réveil après 1 minute, destruction du cerveau d'un corps à terre en le frappant.
+- [x] **Game Over** à la mort du dernier survivant, temps survécu et zombies tués, retour au titre.
+- [x] HUD minimal et tests unitaires (`infection.test.ts`, `difficulty.test.ts`).
 
-1. **Caméra** (GDD 4.1)
-   - Caméra qui suit le survivant sélectionné avec lissage (lerp) au lieu de la moyenne brute de tous les survivants.
-2. **Points de vie & mort** (GDD 5.2)
-   - `health`/`maxHealth` sur `Character`, événements `damage` et `death`.
-   - Morsure zombie au contact (cooldown), dégâts modulés par `closeCombatSkill`.
-3. **Combat de base** (GDD 5.2)
-   - Attaque au corps-à-corps sur `GameAction.Action` (`E` / `A` manette) dans la direction regardée.
-   - Remplir `weaponTypes.ts` (`melee`, `firearm`, `throwable`) et `weapons.ts` (ex. couteau, batte, pistolet) : dégâts, portée, cadence, `ActionName` émise (`shot` → volume 10).
-   - Un tir émet du bruit via le système d'actions existant → attire la horde (mécanique centrale du GDD).
-4. **Afflux continu** (GDD 5.1)
-   - Remplacer le batch de 100 zombies par un *spawner* : spawn hors champ autour de la caméra, plafond de zombies actifs, difficulté croissante avec le temps.
-   - Despawn des zombies très éloignés.
-5. **Bulle d'action** (GDD 5.2) : n'afficher `_actionBubble` que pour les actions significatives (pas `idle`/`walk`).
-6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre). Tête = mort sans zombification. Sinon, infection en trois étapes : infecté (peut agir) → évanoui → réveil en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. Toute mort hors blessure à la tête mène aussi au réveil en zombie. Durées en temps réel (3 min + 1 min de base, modulées par `metabolism`). L'amputation des extrémités (1 min pour agir, jet de dé selon la formation médicale, hémorragie mortelle en 3 min) arrive en phase 3 avec les outils et les connaissances des personnages.
-7. **Fin de partie** (GDD 8.1) : *Game Over* à la mort du **dernier survivant** (temps survécu, zombies tués) → retour à l'écran titre.
-
-**Définition de terminé** : on lance une partie, on se bat, le bruit attire les zombies, on finit par mourir et on voit son score.
+**Reste pour plus tard** : amputation (phase 3), se débarrasser d'un corps (phase 3), équilibrage fin des valeurs (toutes dans `src/utils/constants.ts` et `src/data/weapons.ts`).
 
 ---
 

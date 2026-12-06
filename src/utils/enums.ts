@@ -40,4 +40,5 @@ export enum GameAction {
   Cancel,
   Select,
   Menu,
+  SwitchWeapon,
 }

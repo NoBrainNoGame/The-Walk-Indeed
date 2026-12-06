@@ -1,17 +1,34 @@
-import { Container, Point, type Ticker } from "pixi.js"
+import {
+  Container,
+  Graphics,
+  Point,
+  type PointData,
+  type Ticker,
+} from "pixi.js"
 import { debug } from "../core/debug.ts"
 import Scene from "../core/Scene.ts"
 import type { CharacterName } from "../data/characters.ts"
+import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
+  MELEE_ARC_DEGREES,
+  SHOT_HIT_RADIUS,
+  SHOT_TRACER_MS,
   SPATIAL_GRID_CELL_SIZE,
-  ZOMBIE_COUNT,
+  ZOMBIE_DESPAWN_DISTANCE,
+  ZOMBIE_INITIAL_COUNT,
   ZOMBIE_SPAWN_MARGIN,
 } from "../utils/constants.ts"
+import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
+import { zombieWave } from "../world/difficulty.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor from "../world/Survivor.ts"
 import Zombie from "../world/Zombie.ts"
+
+export type AttackTarget = Zombie | Survivor
+
+const candidates: Zombie[] = []
 
 export default class Survival extends Scene {
   public readonly survivors: Survivor[] = []
@@ -20,12 +37,24 @@ export default class Survival extends Scene {
   public maxZombieSoundRadius = 0
 
   /**
+   * Scene time in ms (survival duration); stops when the game is over.
+   */
+  public time = 0
+  public kills = 0
+  public isGameOver = false
+
+  /**
+   * Moved by the camera; holds every world stage.
+   */
+  public readonly world = new Container({ label: "world" })
+
+  /**
    * For floors, flowers, lakes, etc.
    */
   public readonly floorStage = new Container({ label: "floor" })
 
   /**
-   * For sound indicators, etc.
+   * For sound indicators, shot tracers, etc.
    */
   public readonly floorEffectsStage = new Container({ label: "floor effects" })
 
@@ -47,35 +76,245 @@ export default class Survival extends Scene {
    */
   public readonly skyStage = new Container({ label: "sky" })
 
-  public readonly camera = new Camera(this.container)
+  public readonly camera = new Camera(this.world)
+
+  private readonly _hud = new SurvivalHud(this)
+  private readonly _shotTracer = new Graphics()
+  private _shotTracerRemainingMs = 0
+  private _spawnCooldownMs = 0
+
+  public get selectedSurvivor(): Survivor | null {
+    return this.survivors.find((survivor) => survivor.selected) ?? null
+  }
 
   public override async onSetup(): Promise<void> {
     await super.onSetup()
 
     this.container.label = "survival"
-    this.container.addChild(
+    this.world.addChild(
       this.floorStage,
       this.floorEffectsStage,
       this.debugStage,
       this.characterStage,
       this.skyStage,
     )
+    this.floorEffectsStage.addChild(this._shotTracer)
+    this.container.addChild(this.world)
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
 
-    this.addSurvivor("rick", { select: true })
-    this._updateCamera()
+    const leader = this.addSurvivor("rick", { select: true })
+    this.camera.snap(leader.position)
+    this.camera.update()
 
-    for (let i = 0; i < ZOMBIE_COUNT; i++) this.addZombie()
+    for (let i = 0; i < ZOMBIE_INITIAL_COUNT; i++) this.addZombie()
+
+    this.addChild(this._hud)
   }
 
   public override update(ticker: Ticker): void {
     super.update(ticker)
-    if (this.isSetup) this._updateCamera()
+    if (!this.isSetup) return
+
+    const focus = this.selectedSurvivor
+    if (focus) this.camera.follow(focus.position, ticker.deltaMS)
+    this.camera.update()
   }
 
-  public override onUpdate(): void {
+  public override onUpdate(ticker: Ticker): void {
+    if (!this.isGameOver) this.time += ticker.deltaMS
+
+    this._rebuildZombieGrid()
+    this._updateShotTracer(ticker)
+
+    if (this.isGameOver) return
+
+    this._spawnZombies(ticker)
+    this._despawnFarZombies()
+    this._ensureSelection()
+
+    if (!this.survivors.some((survivor) => survivor.isAlive)) {
+      this.isGameOver = true
+      this._hud.showGameOver()
+    }
+  }
+
+  public override onDestroy(): void {
+    debug.off("change", this._onDebugChange, this)
+    super.onDestroy()
+  }
+
+  public addSurvivor(
+    name: CharacterName,
+    options?: { select?: boolean; position?: PointData },
+  ): Survivor {
+    const survivor = new Survivor(
+      this,
+      name,
+      options?.position ?? this.camera.position,
+    )
+
+    this.survivors.push(survivor)
+    this.addChild(survivor)
+
+    if (options?.select) this.select(survivor)
+
+    return survivor
+  }
+
+  /**
+   * Spawns a zombie at `position`, or just outside of the visible area.
+   */
+  public addZombie(position?: PointData): Zombie {
+    const zombie = new Zombie(this, position ?? this._randomOffscreenPosition())
+
+    this.zombies.push(zombie)
+    this.addChild(zombie)
+
+    return zombie
+  }
+
+  public killZombie(zombie: Zombie): void {
+    if (this._removeZombie(zombie)) this.kills++
+  }
+
+  /**
+   * Replaces a dead survivor by a zombie at the same place.
+   */
+  public reanimate(survivor: Survivor): void {
+    const index = this.survivors.indexOf(survivor)
+    if (index === -1) return
+
+    this.survivors.splice(index, 1)
+    this.removeChild(survivor)
+    this.addZombie(survivor.position)
+  }
+
+  public select(...survivors: Survivor[]): void {
+    for (const survivor of this.survivors) {
+      survivor.selected = survivors.includes(survivor)
+    }
+  }
+
+  public backToTitle(): void {
+    this.switchScene("title")
+  }
+
+  /**
+   * Closest zombie or downed body in reach, preferably within the attacker's
+   * facing arc; otherwise the closest one in reach, which the attacker turns to.
+   */
+  public findMeleeTarget(
+    attacker: Survivor,
+    range: number,
+  ): AttackTarget | null {
+    const best = {
+      inArc: null as AttackTarget | null,
+      inArcDistance: Number.POSITIVE_INFINITY,
+      closest: null as AttackTarget | null,
+      closestDistance: Number.POSITIVE_INFINITY,
+    }
+
+    const consider = (target: AttackTarget) => {
+      const distance = dist(attacker.position, target.position)
+      if (distance > range) return
+
+      if (distance < best.closestDistance) {
+        best.closest = target
+        best.closestDistance = distance
+      }
+
+      const offset = Math.abs(
+        normalizeAngle(
+          angleBetween(attacker.position, target.position) -
+            attacker.facingAngle,
+        ),
+      )
+
+      if (offset <= MELEE_ARC_DEGREES / 2 && distance < best.inArcDistance) {
+        best.inArc = target
+        best.inArcDistance = distance
+      }
+    }
+
+    for (const zombie of this.zombieGrid.query(
+      attacker.position,
+      range,
+      candidates,
+    )) {
+      if (!zombie.isDestroyed) consider(zombie)
+    }
+
+    for (const survivor of this.survivors) {
+      if (survivor !== attacker && survivor.willRise) consider(survivor)
+    }
+
+    const target = best.inArc ?? best.closest
+    if (target) attacker.lookAt(target.position)
+
+    return target
+  }
+
+  /**
+   * Fires along the attacker's facing angle and returns the first target hit.
+   */
+  public shoot(attacker: Survivor, range: number): AttackTarget | null {
+    const radians = (attacker.facingAngle * Math.PI) / 180
+    const dx = Math.cos(radians)
+    const dy = Math.sin(radians)
+
+    const best = { target: null as AttackTarget | null, distance: range }
+
+    const consider = (target: AttackTarget) => {
+      const ox = target.position.x - attacker.position.x
+      const oy = target.position.y - attacker.position.y
+      const along = ox * dx + oy * dy
+
+      if (along <= 0 || along >= best.distance) return
+      if (Math.abs(ox * dy - oy * dx) > SHOT_HIT_RADIUS) return
+
+      best.target = target
+      best.distance = along
+    }
+
+    const middle = {
+      x: attacker.position.x + (dx * range) / 2,
+      y: attacker.position.y + (dy * range) / 2,
+    }
+
+    for (const zombie of this.zombieGrid.query(middle, range / 2, candidates)) {
+      if (!zombie.isDestroyed) consider(zombie)
+    }
+
+    for (const survivor of this.survivors) {
+      if (survivor !== attacker && survivor.willRise) consider(survivor)
+    }
+
+    this._showShot(attacker.position, {
+      x: attacker.position.x + dx * best.distance,
+      y: attacker.position.y + dy * best.distance,
+    })
+
+    return best.target
+  }
+
+  private _showShot(from: PointData, to: PointData): void {
+    this._shotTracer
+      .clear()
+      .moveTo(from.x, from.y)
+      .lineTo(to.x, to.y)
+      .stroke({ color: 0xffffaa, width: 2, alpha: 0.8 })
+    this._shotTracerRemainingMs = SHOT_TRACER_MS
+  }
+
+  private _updateShotTracer(ticker: Ticker): void {
+    if (this._shotTracerRemainingMs <= 0) return
+    this._shotTracerRemainingMs -= ticker.deltaMS
+    if (this._shotTracerRemainingMs <= 0) this._shotTracer.clear()
+  }
+
+  private _rebuildZombieGrid(): void {
     this.zombieGrid.clear()
     this.maxZombieSoundRadius = 0
 
@@ -88,46 +327,47 @@ export default class Survival extends Scene {
     }
   }
 
-  public override onDestroy(): void {
-    debug.off("change", this._onDebugChange, this)
-    super.onDestroy()
+  private _spawnZombies(ticker: Ticker): void {
+    const wave = zombieWave(this.time)
+
+    this._spawnCooldownMs -= ticker.deltaMS
+
+    if (this._spawnCooldownMs > 0) return
+
+    this._spawnCooldownMs = wave.spawnIntervalMs
+
+    if (this.zombies.length < wave.maxActive) this.addZombie()
   }
 
-  public addSurvivor(
-    name: CharacterName,
-    options?: { select?: boolean },
-  ): Survivor {
-    const survivor = new Survivor(this, name, this.camera.position)
-
-    this.survivors.push(survivor)
-    this.addChild(survivor)
-
-    if (options?.select) this.select(survivor)
-
-    return survivor
-  }
-
-  /**
-   * Spawns a zombie just outside of the visible area.
-   */
-  public addZombie(): Zombie {
-    const zombie = new Zombie(this, this._randomOffscreenPosition())
-
-    this.zombies.push(zombie)
-    this.addChild(zombie)
-
-    return zombie
-  }
-
-  public select(...survivors: Survivor[]): void {
-    for (const survivor of this.survivors) {
-      survivor.selected = survivors.includes(survivor)
+  private _despawnFarZombies(): void {
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const zombie = this.zombies[i]
+      if (
+        zombie &&
+        !zombie.hasTarget &&
+        dist(zombie.position, this.camera.position) > ZOMBIE_DESPAWN_DISTANCE
+      ) {
+        this._removeZombie(zombie)
+      }
     }
   }
 
-  private _updateCamera(): void {
-    this.camera.follow(this.survivors)
-    this.camera.update()
+  private _removeZombie(zombie: Zombie): boolean {
+    const index = this.zombies.indexOf(zombie)
+    if (index === -1) return false
+
+    this.zombies.splice(index, 1)
+    this.removeChild(zombie)
+
+    return true
+  }
+
+  private _ensureSelection(): void {
+    const selected = this.selectedSurvivor
+    if (selected?.canAct) return
+
+    const next = this.survivors.find((survivor) => survivor.canAct)
+    if (next) this.select(next)
   }
 
   private _randomOffscreenPosition(): Point {
@@ -152,4 +392,8 @@ export default class Survival extends Scene {
   private _onDebugChange(enabled: boolean): void {
     this.debugStage.visible = enabled
   }
+}
+
+function normalizeAngle(angle: number): number {
+  return ((((angle + 180) % 360) + 360) % 360) - 180
 }

@@ -1,5 +1,6 @@
 import { type Container, Point, type PointData, Rectangle } from "pixi.js"
 import { pixi } from "../core/pixi.ts"
+import { CAMERA_SMOOTHING } from "../utils/constants.ts"
 
 export default class Camera {
   /**
@@ -14,18 +15,18 @@ export default class Camera {
 
   public constructor(private readonly _world: Container) {}
 
-  public follow(targets: readonly { position: PointData }[]): void {
-    if (targets.length === 0) return
+  /**
+   * Moves smoothly toward `target`; the gap shrinks exponentially over time.
+   */
+  public follow(target: PointData, deltaMs: number): void {
+    const t = 1 - Math.exp((-CAMERA_SMOOTHING * deltaMs) / 1000)
 
-    let x = 0
-    let y = 0
+    this.position.x += (target.x - this.position.x) * t
+    this.position.y += (target.y - this.position.y) * t
+  }
 
-    for (const target of targets) {
-      x += target.position.x
-      y += target.position.y
-    }
-
-    this.position.set(x / targets.length, y / targets.length)
+  public snap(target: PointData): void {
+    this.position.copyFrom(target)
   }
 
   public update(): void {

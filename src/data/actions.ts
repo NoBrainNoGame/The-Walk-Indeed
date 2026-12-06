@@ -19,6 +19,11 @@ export const actions = {
     displayName: "Run",
     soundVolume: 1,
   },
+  fight: {
+    displayName: "Fight",
+    description: "Melee attack",
+    soundVolume: 1,
+  },
   shot: {
     displayName: "Shot",
     description: "Shot with a gun",

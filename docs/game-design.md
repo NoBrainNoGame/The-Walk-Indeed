@@ -32,7 +32,7 @@ Légende :
 - `[ ]` **Monde ouvert infini par graine (*seed*)** : génération déterministe autour du joueur (style *Minecraft*) sans avoir à stocker toute la map en sauvegarde.
 - `[ ]` **Persistance différentielle** : la map se régénère depuis la seed ; seules les modifications du joueur (objets posés, murs, structures de camp) et l'état de la troupe sont sauvegardés.
 - `[~]` **Couches de rendu (`Survival`)** : `[x]` les conteneurs existent (`floorStage`, `floorEffectsStage`, `debugStage`, `characterStage` avec `sortableChildren`, `skyStage`), `[ ]` le sol, les décors (lacs, routes, bâtiments, végétation) et le ciel (oiseaux, fumée) restent à peupler.
-- `[x]` **Caméra (`src/world/Camera.ts`)** : centre l'écran sur la position moyenne des survivants ; le monde est en coordonnées monde, la caméra expose le rectangle visible (`camera.view`). Culling automatique via le `CullerPlugin` de Pixi.
+- `[x]` **Caméra (`src/world/Camera.ts`)** : suit le survivant sélectionné avec un lissage exponentiel (`CAMERA_SMOOTHING`) ; le monde est en coordonnées monde, la caméra expose le rectangle visible (`camera.view`). Culling automatique via le `CullerPlugin` de Pixi.
 - `[ ]` **Événements aléatoires** : apparition dynamique d'événements sur la map (loot de matériel, rencontres de survivants, dangers).
 
 ---
@@ -77,7 +77,7 @@ Légende :
 - `[ ]` **Déclencheurs du besoin personnel** (liste extensible) :
   - **Ordre ou rôle** qui exige la connaissance : ex. assigné à l'infirmerie → besoin de `medicine` ; assigné au potager → besoin de `farming`.
   - **Événement vécu** : ex. avoir vu un proche mourir faute de soins → besoin de `firstAid` ; être resté bloqué devant une porte verrouillée → besoin de `lockpicking`.
-- `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). `[ ]` Caméra lissée.
+- `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). Si le survivant sélectionné tombe, la sélection passe au premier survivant encore capable d'agir.
 - `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
 
 ### 4.2 Recrutement, États & Diplomatie
@@ -109,25 +109,42 @@ Légende :
   - Détecte le survivant le plus proche si `dist < survivor.soundRadius + ZOMBIE_DETECTION_RADIUS` et marche vers sa position.
   - Sinon, écoute les zombies voisins (grille spatiale `src/world/SpatialGrid.ts`) dont le bruit l'atteint : s'il en entend 2 ou 3, il rejoint le plus proche ; sinon il adopte le cap du plus proche qui poursuit déjà un bruit (ou du plus proche tout court) ; s'il n'entend rien, il erre.
   - Visualiseurs debug (rayon sonore rouge des survivants, rayon de détection vert des zombies) dans `debugStage`, **masqués par défaut et affichés avec `F3`**.
-- `[~]` **Apparition des zombies** : `ZOMBIE_COUNT` (100) zombies apparaissent au démarrage juste hors du champ de la caméra. `[ ]` Afflux continu : spawn progressif et équilibré autour du viewport/camp.
+- `[x]` **Afflux continu** (`src/world/difficulty.ts`) : 20 zombies au départ, puis un zombie apparaît juste hors champ à intervalle régulier tant que le plafond n'est pas atteint. Avec le temps survécu, le plafond monte (+15 par minute, max 200) et l'intervalle baisse (3 s → 0,4 s, −0,4 s par minute).
+- `[x]` **Disparition** : un zombie sans cible à plus de 40 tuiles de la caméra disparaît (sans compter comme tué).
+- `[x]` **Attaque zombie** : un zombie au contact (`ZOMBIE_ATTACK_RANGE`, ¾ de tuile) s'arrête et tente une morsure toutes les 1,5 s.
+- `[x]` **Santé zombie** : 100 PV ; à 0 le cerveau est détruit et le zombie disparaît. Un zombie touché se dirige vers son agresseur.
 
 ### 5.2 Santé, Combat & Armes
-- `[ ]` **Catalogue d'armes** : types d'armes et armes à définir dans `src/data/` (les fichiers vides ont été retirés).
-- `[ ]` **Système de combat & dégâts** : points de vie, morsures/attaques zombie, riposte au corps-à-corps et à distance (les coups de feu ont `soundVolume: 10` et attirent la horde).
-- `[ ]` **Mort** : la mort d'un membre du groupe est **définitive**.
-- `[ ]` **Tout le monde est infecté** : **tout humain qui meurt se relève en zombie**, quelle que soit la cause (morsure, balle, chute, faim, …), **sauf s'il meurt d'une blessure à la tête**.
-- `[ ]` **Morsures localisées** : l'issue d'une morsure dépend de la zone touchée :
+- `[x]` **Catalogue d'armes** (`src/data/weapons.ts`) : types `melee`, `firearm`, `throwable` (pas encore utilisé).
+
+  | Arme | Type | Dégâts | Portée | Cadence | Action (bruit) |
+  |---|---|---|---|---|---|
+  | Poings | melee | 10 | 40 px | 500 ms | `fight` (1) |
+  | Couteau | melee | 35 | 48 px | 450 ms | `fight` (1) |
+  | Batte de baseball | melee | 55 | 64 px | 800 ms | `fight` (1) |
+  | Pistolet | firearm | 100 | 480 px | 400 ms | `shot` (10) |
+
+- `[x]` **Équipement de départ** : Nick Grimes couteau + pistolet (15 balles), Charles Grimes couteau, Larry Dixon batte. `R` / `Y` change d'arme.
+- `[x]` **Combat** :
+  - **Corps-à-corps** (maintenir `E` / `A`) : frappe la cible la plus proche dans un arc de 120° devant le survivant, sinon la plus proche à portée (le survivant se tourne vers elle). Dégâts × (0,5 + `closeCombatSkill` / 100).
+  - **Arme à feu** (un tir par appui) : tir en ligne droite dans la direction regardée, touche la première cible sur la trajectoire (tolérance ½ tuile), consomme une balle, trace visible. Le bruit (`shot`, volume 10) attire la horde.
+  - Les cibles valides sont les zombies et les corps de survivants à terre qui vont se relever (cf. destruction du cerveau).
+- `[x]` **Points de vie** : 100 PV par survivant ; une morsure en retire 25.
+- `[x]` **Chance de morsure** : à chaque attaque zombie, 50 % × (1 − 0,7 × `closeCombatSkill` / 100) ; 100 % sur un survivant évanoui. Mordu, un survivant qui peut agir **crie** (`scream`, volume 3).
+- `[x]` **Mort** : la mort d'un membre du groupe est **définitive** (survivant couché, grisé).
+- `[x]` **Tout le monde est infecté** : **tout humain qui meurt se relève en zombie**, quelle que soit la cause (morsure, balle, chute, faim, …), **sauf s'il meurt d'une blessure à la tête**.
+- `[x]` **Morsures localisées** (répartition : tête 10 %, extrémité 45 %, ailleurs 45 %) : l'issue d'une morsure dépend de la zone touchée :
   - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** dans la **1 minute** pour stopper l'infection (cf. amputation ci-dessous).
   - **Tête** : **mort immédiate, sans zombification**.
   - **Ailleurs** (torse, cou, …), ou extrémité non amputée à temps : **zombification certaine (100 %)**.
-- `[ ]` **Zombification progressive** d'un survivant infecté (durées en **temps réel de jeu**, pause exclue) :
+- `[x]` **Zombification progressive** d'un survivant infecté (durées en **temps réel de jeu**, pause exclue) :
   1. **Infecté** : il **peut encore agir** normalement (ordres, combat, déplacement) pendant **3 minutes** de base.
   2. **Évanoui** : il s'évanouit et ne peut plus rien faire pendant **1 minute** de base.
   3. **Réveil en zombie** : il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
   - Les durées dépendent du **`metabolism`** : elles sont multipliées par un facteur allant de **×0,75** (métabolisme 0, l'infection gagne vite) à **×1,5** (métabolisme 100, le corps résiste). Soit de 3 min à 6 min au total.
   - Un mort non infecté (balle, chute, faim, …) suit directement l'étape 3 après **1 minute**.
   - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps**. Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
-- `[ ]` **Amputation** : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
+- `[ ]` **Amputation** (phase 3) : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
 
   | Connaissance de l'opérateur | Chance de réussite |
   |---|---|
@@ -141,7 +158,8 @@ Légende :
   - **Côté réussite** : **perte du membre, sans autre séquelle**.
   - **Entre les deux** : par exemple une hémorragie lente (délai plus long ou soins plus simples), une fièvre passagère, ou des malus temporaires en plus de la perte du membre.
   - La perte d'un membre est permanente et pénalise le survivant (ex. vitesse pour une jambe, armes à deux mains pour un bras).
-- `[~]` **Indicateurs d'action (`_actionBubble`)** : bulle au-dessus des survivants (`action-bubble.png`) affichant l'action courante dès le premier changement d'action. `[ ]` Ne l'afficher que pour les actions significatives et la connecter aux états de troupe.
+- `[x]` **Indicateurs d'action (`_actionBubble`)** : bulle au-dessus des survivants (`action-bubble.png`) affichée seulement pendant les actions significatives (`fight`, `shot`, `scream`, … pas `idle`/`walk`). `[ ]` La connecter aux états de troupe.
+- `[x]` **Retours visuels** : flash rouge sur un personnage touché ; survivant infecté teinté de vert, évanoui bleuté et couché, mort gris et couché.
 
 ---
 
@@ -157,17 +175,18 @@ Légende :
 - `[x]` **Écran titre (`TitleScreen`)** : fond animé, titre *"The Walk, Indeed"*, bouton *Start new game*, toggle musique (`music-on.png` / `music-off.png`) persisté dans `localStorage`.
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
-  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` Action, `Escape` Cancel, `Enter` Select, `Tab` Menu).
-  - Manette XInput (stick gauche, D-Pad, A/B/X/Start).
+  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `Escape` Cancel, `Enter` Select, `Tab` Menu). Un appui plus court qu'une frame est quand même pris en compte.
+  - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, B/X/Start).
   - `F3` : affiche/masque les visualiseurs de debug.
-- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, HUD de survie (vie, inventaire, membres de la troupe, ordres/états).
+- `[x]` **HUD de survie minimal** (`src/ui/SurvivalHud.ts`) : temps survécu, zombies tués, zombies actifs ; pour le survivant sélectionné : nom, PV, arme et munitions, état (mordu et zone, compte à rebours avant évanouissement / réveil, mort). Rappel des contrôles en bas d'écran.
+- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, HUD complet (inventaire, membres de la troupe, ordres/états).
 
 ---
 
 ## 8. Fin de partie & voies de victoire
 
 ### 8.1 Défaite
-- `[ ]` La partie est perdue à la **mort du dernier survivant** du groupe (pas seulement de Nick Grimes).
+- `[x]` La partie est perdue à la **mort du dernier survivant** du groupe (un survivant évanoui compte encore comme vivant). Écran *Game Over* : temps survécu et zombies tués, retour à l'écran titre par bouton ou `Enter`.
 
 ### 8.2 Principe des victoires
 - Une victoire est un **accomplissement** : elle est annoncée et enregistrée, mais **la partie continue**.

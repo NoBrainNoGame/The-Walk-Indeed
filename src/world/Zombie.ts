@@ -7,8 +7,11 @@ import {
 } from "pixi.js"
 import type Survival from "../scenes/Survival.ts"
 import {
+  ZOMBIE_ATTACK_COOLDOWN_MS,
+  ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
   ZOMBIE_DETECTION_RADIUS,
+  ZOMBIE_MAX_HEALTH,
   ZOMBIE_SPEED_RANGE,
   ZOMBIE_TARGET_REACHED_DISTANCE,
 } from "../utils/constants.ts"
@@ -25,6 +28,8 @@ const neighbours: Zombie[] = []
 
 export default class Zombie extends Character {
   public override speed = randomInRange(...ZOMBIE_SPEED_RANGE)
+  public override maxHealth = ZOMBIE_MAX_HEALTH
+  public override health = ZOMBIE_MAX_HEALTH
 
   /**
    * Last noise position this zombie is walking to.
@@ -38,6 +43,7 @@ export default class Zombie extends Character {
   public heading = randomInRange(0, 360)
 
   private _decisionCooldown = randomInRange(0, ZOMBIE_DECISION_INTERVAL_MS)
+  private _attackCooldown = 0
   private readonly _detectionVisualizer = new Graphics({
     context: detectionShape,
     cullable: true,
@@ -45,6 +51,21 @@ export default class Zombie extends Character {
 
   public constructor(world: Survival, initialPosition: PointData) {
     super(world, "zombie", initialPosition)
+  }
+
+  /**
+   * Destroying the brain is the only way to put a zombie down for good.
+   */
+  public receiveHit(damage: number, from: PointData): void {
+    this.flash()
+    this.health -= damage
+
+    if (this.health <= 0) {
+      this._world.killZombie(this)
+      return
+    }
+
+    this._setTarget(from)
   }
 
   public override async onSetup(): Promise<void> {
@@ -66,7 +87,19 @@ export default class Zombie extends Character {
       this._listen()
     }
 
-    if (this.hasTarget) {
+    if (this._attackCooldown > 0) this._attackCooldown -= ticker.deltaMS
+
+    const prey = this._survivorInReach()
+
+    if (prey) {
+      this.velocity.set(0, 0)
+      this.lookAt(prey.position)
+
+      if (this._attackCooldown <= 0) {
+        this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
+        prey.receiveZombieAttack()
+      }
+    } else if (this.hasTarget) {
       if (dist(this.position, this.target) < ZOMBIE_TARGET_REACHED_DISTANCE) {
         this.hasTarget = false
         this.velocity.set(0, 0)
@@ -99,11 +132,25 @@ export default class Zombie extends Character {
     this._listenToHorde()
   }
 
+  private _survivorInReach(): Survivor | null {
+    for (const survivor of this._world.survivors) {
+      if (
+        survivor.isAlive &&
+        dist(this.position, survivor.position) < ZOMBIE_ATTACK_RANGE
+      )
+        return survivor
+    }
+
+    return null
+  }
+
   private _closestHeardSurvivor(): Survivor | null {
     let closest: Survivor | null = null
     let closestDistance = Number.POSITIVE_INFINITY
 
     for (const survivor of this._world.survivors) {
+      if (!survivor.isAlive) continue
+
       const distance = dist(this.position, survivor.position)
 
       if (
@@ -137,7 +184,7 @@ export default class Zombie extends Character {
     let closestChasingDistance = Number.POSITIVE_INFINITY
 
     for (const zombie of neighbours) {
-      if (zombie === this) continue
+      if (zombie === this || zombie.isDestroyed) continue
 
       const distance = dist(this.position, zombie.position)
 
@@ -165,7 +212,7 @@ export default class Zombie extends Character {
     }
   }
 
-  private _setTarget(position: Point): void {
+  private _setTarget(position: PointData): void {
     this.target.copyFrom(position)
     this.hasTarget = true
     this.heading = angleBetween(this.position, this.target)
