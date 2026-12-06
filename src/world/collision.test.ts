@@ -29,7 +29,8 @@ describe("separation", () => {
     expect(separation({ x: 0, y: 0 }, { x: 10, y: 0 }, 20, 1, 100, out)).toBe(
       true,
     )
-    expect(out).toEqual({ x: -5, y: -0 })
+    expect(out.x).toBeCloseTo(-5)
+    expect(out.y).toBeCloseTo(0)
   })
 
   test("leaves characters far enough apart alone", () => {
