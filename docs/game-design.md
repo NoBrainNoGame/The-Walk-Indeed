@@ -45,23 +45,38 @@ Légende :
   - `carl` — **Charles Grimes**, étudiant (diplomatie, charisme, leadership)
   - `daryl` — **Larry Dixon**, mécanicien (métabolisme, santé mentale, leadership)
 - `[x]` **7 caractéristiques chiffrées (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `charisma`, `metabolism`, `socialEngineering`, `mentalHealth`. Elles **n'évoluent pas**.
-- `[x]` **Connaissances** (`src/data/knowledges.ts`) : capacités **sans niveau**, on les a ou non : `firstAid` (premiers secours), `medicine` (formation médicale complète), `mechanics`, `engineering`.
+- `[x]` **Connaissances** (`src/data/knowledges.ts`) : capacités **sans niveau**, on les a ou non :
+  - `firstAid` (premiers secours), `medicine` (formation médicale complète) ;
+  - `mechanics` (moteurs, véhicules, machines), `engineering` (structures solides), `electricity` (groupes électrogènes, réseaux) ;
+  - `hunting` (chasse, pistage, dépeçage), `cooking` (cuisine et conservation), `farming` (cultures, élevage) ;
+  - `gunsmithing` (entretien et modification d'armes, munitions), `driving` (voitures, camions, engins), `lockpicking` (ouvrir une serrure sans bruit).
 - `[x]` **Métiers d'avant** (`src/data/backgrounds.ts`) : ils donnent les connaissances de départ.
 
   | Métier | Connaissances |
   |---|---|
   | Civil, étudiant | — |
-  | Policier, soldat, pompier | `firstAid` |
+  | Policier, pompier | `firstAid`, `driving` |
+  | Soldat | `firstAid`, `gunsmithing` |
   | Infirmier, médecin | `medicine` |
   | Mécanicien | `mechanics` |
   | Ingénieur | `engineering` |
+  | Chasseur | `hunting` |
+  | Cuisinier | `cooking` |
+  | Agriculteur | `farming`, `driving` |
+  | Électricien | `electricity` |
+  | Armurier | `gunsmithing` |
+  | Routier | `driving`, `mechanics` |
+  | Cambrioleur | `lockpicking` |
 
 - `[x]` **Enseignement** (`src/world/Knowledges.ts`, `Survivor.startLesson`) : une connaissance peut s'apprendre auprès d'un autre personnage **si toutes ces conditions sont réunies** :
-  1. l'élève en a **personnellement besoin** (`knowledges.needs`, alimenté plus tard par ses ordres et son rôle) ;
+  1. l'élève en a **personnellement besoin** (`knowledges.needs`, cf. déclencheurs ci-dessous) ;
   2. le professeur **la possède** ;
   3. l'élève a appris **moins de 3 connaissances** par enseignement (celles de son métier ne comptent pas) ;
   4. l'élève **suit le professeur pendant 10 minutes** (temps réel, pause exclue). Le temps ne compte que si l'élève reste à moins de `LESSON_FOLLOW_DISTANCE` (3 tuiles) du professeur ; s'éloigner suspend la leçon sans la remettre à zéro. Si le professeur meurt, la leçon est annulée.
   - `[ ]` Interface pour lancer une leçon (planificateur) et ordre « suivre le professeur » en mode auto.
+- `[ ]` **Déclencheurs du besoin personnel** (liste extensible) :
+  - **Ordre ou rôle** qui exige la connaissance : ex. assigné à l'infirmerie → besoin de `medicine` ; assigné au potager → besoin de `farming`.
+  - **Événement vécu** : ex. avoir vu un proche mourir faute de soins → besoin de `firstAid` ; être resté bloqué devant une porte verrouillée → besoin de `lockpicking`.
 - `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). `[ ]` Caméra lissée.
 - `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
 

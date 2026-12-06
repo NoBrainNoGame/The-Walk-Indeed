@@ -26,4 +26,34 @@ export const knowledges = {
     displayName: "Engineering",
     description: "Can design and build solid structures.",
   },
+  hunting: {
+    displayName: "Hunting",
+    description: "Can track, hunt and butcher game.",
+  },
+  cooking: {
+    displayName: "Cooking",
+    description:
+      "Can cook and preserve food so it feeds more and lasts longer.",
+  },
+  farming: {
+    displayName: "Farming",
+    description: "Can grow crops and raise livestock.",
+  },
+  electricity: {
+    displayName: "Electricity",
+    description: "Can wire, repair and run generators and electrical networks.",
+  },
+  gunsmithing: {
+    displayName: "Gunsmithing",
+    description:
+      "Can maintain, repair and modify firearms and craft ammunition.",
+  },
+  driving: {
+    displayName: "Driving",
+    description: "Can drive cars, trucks and heavy vehicles.",
+  },
+  lockpicking: {
+    displayName: "Lockpicking",
+    description: "Can open locks quietly, without breaking anything.",
+  },
 } satisfies Record<string, Knowledge>

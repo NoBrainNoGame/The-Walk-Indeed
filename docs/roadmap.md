@@ -96,7 +96,7 @@ But : une partie qui commence, a un enjeu et se termine.
    - *Construction* (incompatible avec la veille).
 4. **Menu de planification** (GDD 4.2) : son ouverture (`Tab` / `Start`) **met le jeu en pause** ; on y configure chaque membre (ordre + préférences de mode auto), puis on reprend. Nécessite une pause propre de la simulation (ticker du monde arrêté, UI toujours active).
 5. **Influence des caractéristiques** : `leadership` (moral/obéissance), `mentalHealth` (panique), connaissances `mechanics`/`engineering` (constructions et réparations possibles).
-6. **Enseignement** (GDD 4.1) : lancer une leçon depuis le planificateur ; l'élève en mode auto suit son professeur pendant 10 minutes.
+6. **Enseignement** (GDD 4.1) : lancer une leçon depuis le planificateur ; l'élève en mode auto suit son professeur pendant 10 minutes. Déclencheurs du besoin : ordres/rôles qui exigent une connaissance, puis événements vécus (au fil des phases suivantes).
 
 **Définition de terminé** : avec 3 survivants, on ouvre le menu (pause), on poste 2 membres en veille, on reprend et on incarne le 3ᵉ pendant que les autres agissent seuls.
 
@@ -175,10 +175,11 @@ Validées et reportées dans `game-design.md` :
 5. **Objectif** : dix voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
 6. **Menace** : les zombies d'abord, puis les humains à mesure que la **notoriété** du joueur grandit ; elle peut redescendre (GDD 8.4).
 8. **Temps** : toutes les durées de survie sont en **temps réel de jeu**, pause exclue (GDD 5.2).
-9. **Connaissances** : `firstAid`, `medicine`, `mechanics`, `engineering` sont des **connaissances sans niveau**, données par le **métier d'avant** et **transmissibles** (besoin personnel + professeur qui la possède + 3 apprentissages maximum + 10 minutes à suivre le professeur). Les 7 autres caractéristiques restent chiffrées et n'évoluent pas (GDD 4.1). Implémenté dans `src/data/knowledges.ts`, `src/data/backgrounds.ts` et `src/world/Knowledges.ts`.
+9. **Connaissances** : `firstAid`, `medicine`, `mechanics`, `engineering`, `electricity`, `hunting`, `cooking`, `farming`, `gunsmithing`, `driving`, `lockpicking` sont des **connaissances sans niveau**, données par le **métier d'avant** et **transmissibles** (besoin personnel + professeur qui la possède + 3 apprentissages maximum + 10 minutes à suivre le professeur). Les 7 autres caractéristiques restent chiffrées et n'évoluent pas (GDD 4.1). Implémenté dans `src/data/knowledges.ts`, `src/data/backgrounds.ts` et `src/world/Knowledges.ts`.
 7. **Voie commerciale** : le Réseau marchand (troc, boutiques, caravanes, monnaie) est validé (GDD 8.3).
+
+10. **Besoin personnel** : déclenché par un ordre ou un rôle qui exige la connaissance, ou par un événement vécu ; d'autres déclencheurs pourront s'ajouter (GDD 4.1).
 
 ### Nouvelles questions ouvertes
 
-1. **Liste des connaissances** : faut-il en ajouter (ex. chasse/pistage, cuisine, agriculture, électricité, armurerie, conduite, crochetage) et de nouveaux métiers d'avant pour les porter ?
-2. **Besoin personnel** : qu'est-ce qui le déclenche ? Proposition : un ordre ou un rôle qui exige la connaissance (ex. assigné à l'infirmerie → besoin de `medicine`), ou un événement vécu (ex. avoir vu un proche mourir faute de soins → besoin de `firstAid`).
+Aucune pour le moment.
