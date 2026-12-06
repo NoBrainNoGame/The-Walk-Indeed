@@ -17,3 +17,7 @@ export const ZOMBIE_SPAWN_MARGIN = TILE_SIZE
 export const SPATIAL_GRID_CELL_SIZE = TILE_SIZE * 4
 
 export const DEBUG_KEY = "F3"
+
+export const MAX_TAUGHT_KNOWLEDGES = 3
+export const LESSON_DURATION_MS = 10 * 60 * 1000
+export const LESSON_FOLLOW_DISTANCE = TILE_SIZE * 3

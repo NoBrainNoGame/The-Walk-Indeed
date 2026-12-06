@@ -78,7 +78,7 @@ But : une partie qui commence, a un enjeu et se termine.
 
 1. **Conteneurs fouillables** dans les bâtiments générés (loot déterministe par seed + position).
 2. **Inventaire** par survivant (slots / poids), ramassage, équipement d'arme.
-3. **Ressources** (GDD 6) : nourriture (faim liée à `metabolism`), soins (efficacité liée à `medicine`), matériaux de construction.
+3. **Ressources** (GDD 6) : nourriture (faim liée à `metabolism`), soins (possibles selon les connaissances `firstAid` / `medicine`), matériaux de construction.
 4. **Bruit de fouille** : fouiller émet un son (nouvelle action ou réutilisation de `build`).
 5. **HUD** (GDD 7) : barre de vie, faim, arme équipée, munitions, mini-liste de la troupe.
 
@@ -95,7 +95,8 @@ But : une partie qui commence, a un enjeu et se termine.
    - *Veille globale 360°* (rayon plus court).
    - *Construction* (incompatible avec la veille).
 4. **Menu de planification** (GDD 4.2) : son ouverture (`Tab` / `Start`) **met le jeu en pause** ; on y configure chaque membre (ordre + préférences de mode auto), puis on reprend. Nécessite une pause propre de la simulation (ticker du monde arrêté, UI toujours active).
-5. **Influence des caractéristiques** : `leadership` (moral/obéissance), `mentalHealth` (panique), `mechanics`/`engineering` (vitesse de construction).
+5. **Influence des caractéristiques** : `leadership` (moral/obéissance), `mentalHealth` (panique), connaissances `mechanics`/`engineering` (constructions et réparations possibles).
+6. **Enseignement** (GDD 4.1) : lancer une leçon depuis le planificateur ; l'élève en mode auto suit son professeur pendant 10 minutes.
 
 **Définition de terminé** : avec 3 survivants, on ouvre le menu (pause), on poste 2 membres en veille, on reprend et on incarne le 3ᵉ pendant que les autres agissent seuls.
 
@@ -174,10 +175,10 @@ Validées et reportées dans `game-design.md` :
 5. **Objectif** : dix voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
 6. **Menace** : les zombies d'abord, puis les humains à mesure que la **notoriété** du joueur grandit ; elle peut redescendre (GDD 8.4).
 8. **Temps** : toutes les durées de survie sont en **temps réel de jeu**, pause exclue (GDD 5.2).
-9. **Connaissances** : la médecine est une **connaissance issue du passé** du personnage (aucune, premiers secours, professionnel de santé), pas un niveau qui évolue (GDD 4.1).
+9. **Connaissances** : `firstAid`, `medicine`, `mechanics`, `engineering` sont des **connaissances sans niveau**, données par le **métier d'avant** et **transmissibles** (besoin personnel + professeur qui la possède + 3 apprentissages maximum + 10 minutes à suivre le professeur). Les 7 autres caractéristiques restent chiffrées et n'évoluent pas (GDD 4.1). Implémenté dans `src/data/knowledges.ts`, `src/data/backgrounds.ts` et `src/world/Knowledges.ts`.
 7. **Voie commerciale** : le Réseau marchand (troc, boutiques, caravanes, monnaie) est validé (GDD 8.3).
 
 ### Nouvelles questions ouvertes
 
-1. **Connaissances vs caractéristiques** : le code a aujourd'hui 10 caractéristiques chiffrées de 0 à 100 (`src/data/characteristics.ts`). Faut-il remplacer **toutes** les caractéristiques par des connaissances liées au passé (métier) qui n'évoluent pas, ou seulement `medicine` (et peut-être `mechanics`, `engineering`) ? Les traits comme `charisma`, `leadership` ou `mentalHealth` restent-ils chiffrés ?
-2. **Passé des personnages** : faut-il un champ « métier d'avant » sur chaque personnage (ex. Nick Grimes : policier → premiers secours) d'où découlent ses connaissances ?
+1. **Liste des connaissances** : faut-il en ajouter (ex. chasse/pistage, cuisine, agriculture, électricité, armurerie, conduite, crochetage) et de nouveaux métiers d'avant pour les porter ?
+2. **Besoin personnel** : qu'est-ce qui le déclenche ? Proposition : un ordre ou un rôle qui exige la connaissance (ex. assigné à l'infirmerie → besoin de `medicine`), ou un événement vécu (ex. avoir vu un proche mourir faute de soins → besoin de `firstAid`).

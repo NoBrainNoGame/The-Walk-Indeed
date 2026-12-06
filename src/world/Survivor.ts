@@ -11,22 +11,28 @@ import {
 import { OutlineFilter } from "pixi-filters"
 import { input } from "../core/input.ts"
 import type { ActionName } from "../data/actions.ts"
+import { backgrounds } from "../data/backgrounds.ts"
 import {
   type CharacterName,
   type CharacterPreset,
   characters,
 } from "../data/characters.ts"
+import type { KnowledgeName } from "../data/knowledges.ts"
 import type Survival from "../scenes/Survival.ts"
-import { SURVIVOR_SPEED } from "../utils/constants.ts"
+import { LESSON_FOLLOW_DISTANCE, SURVIVOR_SPEED } from "../utils/constants.ts"
+import { dist } from "../utils/math.ts"
 import Character from "./Character.ts"
+import Knowledges, { type LessonRefusal } from "./Knowledges.ts"
 
 const selectionFilter = new OutlineFilter({ thickness: 2, color: 0xff0000 })
 
 export default class Survivor extends Character {
   public override speed = SURVIVOR_SPEED
   public readonly preset: CharacterPreset
+  public readonly knowledges: Knowledges
 
   private _selected = false
+  private _teacher: Survivor | null = null
   private readonly _soundVisualizer = new Graphics({ cullable: true })
   private readonly _actionBubble = new Container({
     position: { x: 11, y: -44 },
@@ -44,6 +50,27 @@ export default class Survivor extends Character {
   ) {
     super(world, "human", initialPosition)
     this.preset = characters[presetName]
+    this.knowledges = new Knowledges(
+      backgrounds[this.preset.background].knowledges,
+    )
+  }
+
+  /**
+   * Starts learning `knowledge` from `teacher`; time only counts while the
+   * student stays close to the teacher.
+   */
+  public startLesson(
+    knowledge: KnowledgeName,
+    teacher: Survivor,
+  ): LessonRefusal | null {
+    const refusal = this.knowledges.startLesson(knowledge, teacher.knowledges)
+    if (refusal === null) this._teacher = teacher
+    return refusal
+  }
+
+  public cancelLesson(): void {
+    this.knowledges.cancelLesson()
+    this._teacher = null
   }
 
   public get selected(): boolean {
@@ -84,6 +111,7 @@ export default class Survivor extends Character {
     else this.velocity.set(0, 0)
 
     this.move(ticker)
+    this._followLesson(ticker)
 
     this._soundVisualizer.position.copyFrom(this.position)
   }
@@ -91,6 +119,25 @@ export default class Survivor extends Character {
   public override onDestroy(): void {
     super.onDestroy()
     this._soundVisualizer.destroy()
+  }
+
+  private _followLesson(ticker: Ticker): void {
+    const teacher = this._teacher
+    if (!teacher) return
+
+    if (teacher.isDestroyed) {
+      this.cancelLesson()
+      return
+    }
+
+    if (dist(this.position, teacher.position) > LESSON_FOLLOW_DISTANCE) return
+
+    const learned = this.knowledges.followLesson(ticker.deltaMS)
+
+    if (learned) {
+      this._teacher = null
+      this.emit("knowledgeLearned", learned)
+    }
   }
 
   private _onActionChange(action: ActionName): void {

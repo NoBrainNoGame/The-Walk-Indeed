@@ -14,10 +14,11 @@ Top-down 2D zombie survival game built with **PixiJS 8**, **TypeScript**, and **
 - **Dev server**: `bun run dev` (Vite)
 - **Typecheck + build**: `bun run build` (`tsc && vite build`)
 - **Typecheck only**: `bun run typecheck`
+- **Tests**: `bun test` (Bun test runner, `*.test.ts` files next to the code)
 - **Lint + format check**: `bun run lint` (`biome check .`)
 - **Format + safe fixes**: `bun run format` (`biome check --write .`)
 
-Always run `bun run typecheck` and `bun run lint` before considering a task done.
+Always run `bun run typecheck`, `bun run lint` and `bun test` before considering a task done.
 
 ## Code Style & TypeScript Rules
 
@@ -51,15 +52,18 @@ src/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
 │   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
 │   ├── Character.ts         # Animated character: direction, action/sound radius, movement
-│   ├── Survivor.ts          # Selectable survivor built from a preset (outline, action bubble)
+│   ├── Survivor.ts          # Selectable survivor built from a preset (outline, action bubble, lessons)
+│   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ Knowledges.test.ts)
 │   └── Zombie.ts            # Zombie AI (throttled listening, horde following)
 ├── ui/
 │   ├── Button.ts            # Clickable Text
 │   └── Toggle.ts            # Two-texture toggle
 ├── data/                    # Static game data & persisted settings
 │   ├── actions.ts           # Character actions & soundVolume
-│   ├── characteristics.ts   # Character stats definitions
-│   ├── characters.ts        # Survivor presets
+│   ├── characteristics.ts   # Numeric character stats (0-100, never evolve)
+│   ├── knowledges.ts        # Level-less, teachable knowledges (firstAid, medicine, ...)
+│   ├── backgrounds.ts       # Pre-outbreak jobs and the knowledges they give
+│   ├── characters.ts        # Survivor presets (background + characteristics)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
     ├── constants.ts         # Gameplay constants (tile size, radiuses, speeds, counts)

@@ -40,15 +40,28 @@ Légende :
 ## 4. Personnages, Troupe & Diplomatie
 
 ### 4.1 Survivants & Caractéristiques
-- `[x]` **Presets de survivants** (`src/data/characters.ts`) :
-  - `rick` — **Nick Grimes** (leadership, métabolisme, combat rapproché, charisme)
-  - `carl` — **Charles Grimes** (diplomatie, charisme, leadership)
-  - `daryl` — **Larry Dixon** (mécanique, métabolisme, santé mentale, leadership)
-- `[x]` **10 caractéristiques (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `engineering`, `medicine`, `charisma`, `metabolism`, `socialEngineering`, `mechanics`, `mentalHealth`.
-- `[ ]` **Connaissances issues du passé** : certaines capacités ne sont **pas des niveaux qui évoluent** mais des **connaissances** liées au passé du personnage (métier, formation). On les a ou on ne les a pas. Premier cas validé, la médecine :
-  - **Professionnel de santé** (médecin, infirmier, ambulancier, …) : formation médicale complète.
-  - **Formé aux premiers secours** (ancien soldat, policier, pompier, …) : formation partielle.
-  - **Aucune formation** : le reste.
+- `[x]` **Presets de survivants** (`src/data/characters.ts`), chacun avec un **métier d'avant** :
+  - `rick` — **Nick Grimes**, ancien policier (leadership, métabolisme, combat rapproché, charisme)
+  - `carl` — **Charles Grimes**, étudiant (diplomatie, charisme, leadership)
+  - `daryl` — **Larry Dixon**, mécanicien (métabolisme, santé mentale, leadership)
+- `[x]` **7 caractéristiques chiffrées (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `charisma`, `metabolism`, `socialEngineering`, `mentalHealth`. Elles **n'évoluent pas**.
+- `[x]` **Connaissances** (`src/data/knowledges.ts`) : capacités **sans niveau**, on les a ou non : `firstAid` (premiers secours), `medicine` (formation médicale complète), `mechanics`, `engineering`.
+- `[x]` **Métiers d'avant** (`src/data/backgrounds.ts`) : ils donnent les connaissances de départ.
+
+  | Métier | Connaissances |
+  |---|---|
+  | Civil, étudiant | — |
+  | Policier, soldat, pompier | `firstAid` |
+  | Infirmier, médecin | `medicine` |
+  | Mécanicien | `mechanics` |
+  | Ingénieur | `engineering` |
+
+- `[x]` **Enseignement** (`src/world/Knowledges.ts`, `Survivor.startLesson`) : une connaissance peut s'apprendre auprès d'un autre personnage **si toutes ces conditions sont réunies** :
+  1. l'élève en a **personnellement besoin** (`knowledges.needs`, alimenté plus tard par ses ordres et son rôle) ;
+  2. le professeur **la possède** ;
+  3. l'élève a appris **moins de 3 connaissances** par enseignement (celles de son métier ne comptent pas) ;
+  4. l'élève **suit le professeur pendant 10 minutes** (temps réel, pause exclue). Le temps ne compte que si l'élève reste à moins de `LESSON_FOLLOW_DISTANCE` (3 tuiles) du professeur ; s'éloigner suspend la leçon sans la remettre à zéro. Si le professeur meurt, la leçon est annulée.
+  - `[ ]` Interface pour lancer une leçon (planificateur) et ordre « suivre le professeur » en mode auto.
 - `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). `[ ]` Caméra lissée.
 - `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
 
@@ -99,17 +112,17 @@ Légende :
   - Les durées dépendent du **`metabolism`** : elles sont multipliées par un facteur allant de **×0,75** (métabolisme 0, l'infection gagne vite) à **×1,5** (métabolisme 100, le corps résiste). Soit de 3 min à 6 min au total.
   - Un mort non infecté (balle, chute, faim, …) suit directement l'étape 3 après **1 minute**.
   - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps**. Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
-- `[ ]` **Amputation** : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend de la **formation médicale** de celui qui opère (cf. 4.1) :
+- `[ ]` **Amputation** : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
 
-  | Formation de l'opérateur | Chance de réussite |
+  | Connaissance de l'opérateur | Chance de réussite |
   |---|---|
   | Aucune | 15 % |
-  | Premiers secours (soldat, policier, pompier, …) | 60 % |
-  | Professionnel de santé (médecin, infirmier, …) | 85 % |
+  | `firstAid` (soldat, policier, pompier, …) | 60 % |
+  | `medicine` (médecin, infirmier, …) | 85 % |
 
   Le jet donne un résultat sur un continuum : plus il est réussi, plus on se rapproche de la perte nette du membre ; plus il est raté, plus on se rapproche de l'hémorragie mortelle. Les jets moyens mélangent les deux (ex. hémorragie lente plus une fièvre).
   - **Côté échec** : le blessé **se vide de son sang ou s'infecte** et **meurt au bout de 3 minutes** (temps réel) si **aucun médecin qualifié** ne le soigne d'ici là (puis se relève en zombie, cf. règle générale).
-  - **Médecin qualifié** : un **professionnel de santé** stabilise le blessé à coup sûr s'il arrive à temps ; une personne **formée aux premiers secours** le stabilise avec **60 %** de chance (une seule tentative) ; sans formation, c'est impossible.
+  - **Médecin qualifié** : une personne ayant `medicine` stabilise le blessé à coup sûr si elle arrive à temps ; une personne ayant `firstAid` le stabilise avec **60 %** de chance (une seule tentative) ; sans ces connaissances, c'est impossible.
   - **Côté réussite** : **perte du membre, sans autre séquelle**.
   - **Entre les deux** : par exemple une hémorragie lente (délai plus long ou soins plus simples), une fièvre passagère, ou des malus temporaires en plus de la perte du membre.
   - La perte d'un membre est permanente et pénalise le survivant (ex. vitesse pour une jambe, armes à deux mains pour un bras).

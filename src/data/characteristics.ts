@@ -32,20 +32,6 @@ export const characteristics = {
     minValue: 0,
     maxValue: 100,
   },
-  engineering: {
-    displayName: "Engineering",
-    description: "Ability to repair and build things.",
-    initialValue: 0,
-    minValue: 0,
-    maxValue: 100,
-  },
-  medicine: {
-    displayName: "Medicine",
-    description: "Ability to heal people.",
-    initialValue: 0,
-    minValue: 0,
-    maxValue: 100,
-  },
   charisma: {
     displayName: "Charisma",
     description: "Ability to convince people.",
@@ -63,13 +49,6 @@ export const characteristics = {
   socialEngineering: {
     displayName: "Social engineering",
     description: "Ability to manipulate people.",
-    initialValue: 0,
-    minValue: 0,
-    maxValue: 100,
-  },
-  mechanics: {
-    displayName: "Mechanics",
-    description: "Ability to repair machines.",
     initialValue: 0,
     minValue: 0,
     maxValue: 100,
