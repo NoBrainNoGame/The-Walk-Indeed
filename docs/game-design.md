@@ -172,13 +172,17 @@ Légende :
 
 ## 7. Contrôles, Scènes & Interface
 
-- `[x]` **Écran titre (`TitleScreen`)** : fond animé, titre *"The Walk, Indeed"*, bouton *Start new game*, toggle musique (`music-on.png` / `music-off.png`) persisté dans `localStorage`.
+- `[x]` **Direction artistique : pixel art arcade rétro.** Tout est rendu sans lissage (`TextureSource.defaultOptions.scaleMode = "nearest"`, `antialias: false`, `roundPixels`, `image-rendering: pixelated`).
+  - **Planches de personnages maison** générées par `tools/sprites/generate.py` (Python/Pillow) dans `public/assets/sprites/` : grille 24×24 avec contour sombre et ombre portée, agrandie ×2 en cases de 48×48, 3 frames × 4 directions (bas, gauche, droite, haut). Survivants `nick`, `charles`, `larry` (champ `sprite` des presets), leur version zombifiée `<nom>-zombie` (utilisée quand un survivant se relève) et des civils zombies `zombie-office`, `zombie-worker`, `zombie-jogger` (tirés au hasard au spawn). Catalogue typé dans `src/data/sprites.ts`.
+  - **Police bitmap pixel 5×7** contourée (`tools/sprites/font.py` → `public/assets/fonts/pixel.fnt/png`), chargée au démarrage de l'`App`, utilisée par tous les textes (`pixelText()` dans `src/ui/pixelFont.ts`, tailles en multiples entiers de 10). Minuscules affichées en capitales, façon arcade.
+  - **Favicon** : tête de zombie pixel (`public/favicon.png` 32 px, `public/apple-touch-icon.png` 180 px), générée avec les planches.
+- `[x]` **Écran titre (`TitleScreen`)** : scène procédurale en basse résolution (≈ `TITLE_PIXEL_HEIGHT` = 200 pixels virtuels de haut, agrandie d'un facteur entier) : ciel nocturne en dégradé tramé, étoiles, pleine lune, deux skylines en parallaxe dont les fenêtres s'allument/s'éteignent (`TITLE_WINDOW_FLICKER_MS`), rue où déambulent `TITLE_ZOMBIE_COUNT` zombies animés, scanlines CRT. Titre *THE WALK, INDEED* rouge sang avec ombre, menu arcade *NEW GAME* / *MUSIC: ON/OFF* avec curseur `>` clignotant (`TITLE_BLINK_MS`), navigable au clavier (`Z`/`S`, `Enter`/`E`), à la manette (D-Pad/stick, A/X) et à la souris. La musique `main.mp3` est conservée, son réglage est persisté dans `localStorage`. Mise en page refaite au redimensionnement.
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
   - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `Escape` Cancel, `Enter` Select, `Tab` Menu). Un appui plus court qu'une frame est quand même pris en compte.
   - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, B/X/Start).
   - `F3` : affiche/masque les visualiseurs de debug.
-- `[x]` **HUD de survie minimal** (`src/ui/SurvivalHud.ts`) : temps survécu, zombies tués, zombies actifs ; pour le survivant sélectionné : nom, PV, arme et munitions, état (mordu et zone, compte à rebours avant évanouissement / réveil, mort). Rappel des contrôles en bas d'écran.
+- `[x]` **HUD de survie minimal** (`src/ui/SurvivalHud.ts`) : temps survécu, zombies tués, zombies actifs ; pour le survivant sélectionné : nom, PV, arme et munitions, état (mordu et zone, compte à rebours avant évanouissement / réveil, mort). Rappel des contrôles en bas d'écran. Textes en police pixel (×2).
 - `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, HUD complet (inventaire, membres de la troupe, ordres/états).
 
 ---

@@ -5,6 +5,7 @@ import {
   type PointData,
   type Ticker,
 } from "pixi.js"
+import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   ZOMBIE_ATTACK_COOLDOWN_MS,
@@ -16,7 +17,7 @@ import {
   ZOMBIE_TARGET_REACHED_DISTANCE,
 } from "../utils/constants.ts"
 import { angleBetween, angleToVector, dist } from "../utils/math.ts"
-import { randomInRange } from "../utils/random.ts"
+import { randomEntry, randomInRange } from "../utils/random.ts"
 import Character from "./Character.ts"
 import type Survivor from "./Survivor.ts"
 
@@ -49,8 +50,12 @@ export default class Zombie extends Character {
     cullable: true,
   })
 
-  public constructor(world: Survival, initialPosition: PointData) {
-    super(world, "zombie", initialPosition)
+  public constructor(
+    world: Survival,
+    initialPosition: PointData,
+    sprite: ZombieSprite = randomEntry(civilianZombieSprites),
+  ) {
+    super(world, sprite, initialPosition)
   }
 
   /**

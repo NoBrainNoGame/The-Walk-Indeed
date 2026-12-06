@@ -1,4 +1,5 @@
 import { type SceneName, scenes } from "../scenes/index.ts"
+import { loadPixelFont } from "../ui/pixelFont.ts"
 import Entity from "./Entity.ts"
 import { input } from "./input.ts"
 import { pixi } from "./pixi.ts"
@@ -11,8 +12,11 @@ export default class App extends Entity {
     await pixi.init({
       resizeTo: window,
       background: "#000000",
-      antialias: true,
+      antialias: false,
+      roundPixels: true,
     })
+
+    await loadPixelFont()
 
     document.getElementById("app")?.appendChild(pixi.canvas)
 

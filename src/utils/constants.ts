@@ -49,3 +49,12 @@ export const DEBUG_KEY = "F3"
 export const MAX_TAUGHT_KNOWLEDGES = 3
 export const LESSON_DURATION_MS = 10 * 60 * 1000
 export const LESSON_FOLLOW_DISTANCE = TILE_SIZE * 3
+
+/**
+ * Title screen: the scene is drawn at roughly this many virtual pixels high,
+ * then scaled up by an integer factor.
+ */
+export const TITLE_PIXEL_HEIGHT = 200
+export const TITLE_ZOMBIE_COUNT = 9
+export const TITLE_BLINK_MS = 400
+export const TITLE_WINDOW_FLICKER_MS = 500

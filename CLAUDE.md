@@ -58,15 +58,16 @@ src/
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   └── Zombie.ts            # Zombie AI (throttled listening, horde following, biting)
 ├── ui/
-│   ├── Button.ts            # Clickable Text
-│   ├── Toggle.ts            # Two-texture toggle
+│   ├── Button.ts            # Clickable pixel-font text
+│   ├── pixelFont.ts         # Pixel bitmap font loading + pixelText() helper
 │   └── SurvivalHud.ts       # Survival HUD and game over overlay
 ├── data/                    # Static game data & persisted settings
 │   ├── actions.ts           # Character actions & soundVolume
 │   ├── characteristics.ts   # Numeric character stats (0-100, never evolve)
 │   ├── knowledges.ts        # Level-less, teachable knowledges (firstAid, medicine, ...)
 │   ├── backgrounds.ts       # Pre-outbreak jobs and the knowledges they give
-│   ├── characters.ts        # Survivor presets (background, characteristics, weapons, ammo)
+│   ├── characters.ts        # Survivor presets (sprite, background, characteristics, weapons, ammo)
+│   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
@@ -76,7 +77,9 @@ src/
     └── random.ts            # randomInRange, randomIntInRange, randomEntry
 ```
 
-Assets live in `public/assets/` (`human.json`/`png`, `zombie.json`/`png`, `action-bubble.png`, `music-on/off.png`, `titlescreen-background.png`, `main.mp3`). Spritesheet frame names are prefixed with the sheet name (`zombie-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+
+**Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales, use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
 ## Key Patterns & PixiJS v8 Guardrails
 

@@ -9,6 +9,7 @@ import {
 } from "pixi.js"
 import Entity from "../core/Entity.ts"
 import { type ActionName, actions } from "../data/actions.ts"
+import { type SpriteName, spritesheetUrl } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   ACTION_DURATION_MS,
@@ -19,8 +20,6 @@ import {
 } from "../utils/constants.ts"
 import { Direction } from "../utils/enums.ts"
 import { angleToDirection, vectorAngle } from "../utils/math.ts"
-
-export type CharacterSprite = "human" | "zombie"
 
 const HIT_TINT = 0xff4444
 
@@ -47,7 +46,7 @@ export default abstract class Character extends Entity {
 
   public constructor(
     protected readonly _world: Survival,
-    private readonly _spriteName: CharacterSprite,
+    public readonly spriteName: SpriteName,
     initialPosition: PointData,
   ) {
     super()
@@ -71,7 +70,7 @@ export default abstract class Character extends Entity {
 
   public override async onSetup(): Promise<void> {
     this._spritesheet = await Assets.load<Spritesheet>(
-      `/assets/${this._spriteName}.json`,
+      spritesheetUrl(this.spriteName),
     )
 
     this._sprite = new AnimatedSprite({

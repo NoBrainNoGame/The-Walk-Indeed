@@ -86,7 +86,7 @@ export default class Survivor extends Character {
     presetName: CharacterName,
     initialPosition: PointData,
   ) {
-    super(world, "human", initialPosition)
+    super(world, characters[presetName].sprite, initialPosition)
     this.preset = characters[presetName]
     this.knowledges = new Knowledges(
       backgrounds[this.preset.background].knowledges,

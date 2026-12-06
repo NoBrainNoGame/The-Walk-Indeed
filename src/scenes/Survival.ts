@@ -8,6 +8,7 @@ import {
 import { debug } from "../core/debug.ts"
 import Scene from "../core/Scene.ts"
 import type { CharacterName } from "../data/characters.ts"
+import type { ZombieSprite } from "../data/sprites.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   MELEE_ARC_DEGREES,
@@ -166,8 +167,12 @@ export default class Survival extends Scene {
   /**
    * Spawns a zombie at `position`, or just outside of the visible area.
    */
-  public addZombie(position?: PointData): Zombie {
-    const zombie = new Zombie(this, position ?? this._randomOffscreenPosition())
+  public addZombie(position?: PointData, sprite?: ZombieSprite): Zombie {
+    const zombie = new Zombie(
+      this,
+      position ?? this._randomOffscreenPosition(),
+      sprite,
+    )
 
     this.zombies.push(zombie)
     this.addChild(zombie)
@@ -188,7 +193,7 @@ export default class Survival extends Scene {
 
     this.survivors.splice(index, 1)
     this.removeChild(survivor)
-    this.addZombie(survivor.position)
+    this.addZombie(survivor.position, `${survivor.preset.sprite}-zombie`)
   }
 
   public select(...survivors: Survivor[]): void {

@@ -1,4 +1,4 @@
-import { Container, Graphics, Text, type TextStyleOptions } from "pixi.js"
+import { Container, Graphics } from "pixi.js"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
@@ -7,26 +7,23 @@ import type Survival from "../scenes/Survival.ts"
 import { GameAction } from "../utils/enums.ts"
 import type Survivor from "../world/Survivor.ts"
 import Button from "./Button.ts"
+import { PIXEL_FONT_SIZE, pixelText } from "./pixelFont.ts"
 
-const textStyle: TextStyleOptions = {
-  fill: 0xffffff,
-  fontSize: 16,
-  fontFamily: "monospace",
-  stroke: { color: 0x000000, width: 3 },
-  lineHeight: 22,
-}
+const HUD_SCALE = 2
 
 const CONTROLS = "ZQSD move · E attack · R switch weapon · F3 debug"
 
 export default class SurvivalHud extends Entity {
   private readonly _container = new Container({ label: "hud" })
-  private readonly _status = new Text({
+  private readonly _status = pixelText({
     position: { x: 16, y: 16 },
-    style: textStyle,
+    scale: HUD_SCALE,
+    style: { lineHeight: PIXEL_FONT_SIZE * HUD_SCALE + 4 },
   })
-  private readonly _controls = new Text({
+  private readonly _controls = pixelText({
     text: CONTROLS,
-    style: { ...textStyle, fontSize: 13, fill: 0xbbbbbb },
+    scale: HUD_SCALE,
+    tint: 0xa89cb8,
   })
   private readonly _gameOver = new Container({
     label: "game over",
@@ -43,7 +40,7 @@ export default class SurvivalHud extends Entity {
   }
 
   public override onUpdate(): void {
-    this._controls.position.set(16, pixi.screen.height - 32)
+    this._controls.position.set(16, pixi.screen.height - 36)
 
     const text = this._statusText()
     if (text !== this._status.text) this._status.text = text
@@ -66,17 +63,18 @@ export default class SurvivalHud extends Entity {
     this._gameOver.removeChildren()
     this._gameOver.addChild(
       new Graphics().rect(0, 0, width, height).fill({ color: 0, alpha: 0.7 }),
-      new Text({
+      pixelText({
         text: "Game Over",
         anchor: 0.5,
         position: { x: width / 2, y: height / 2 - 80 },
-        style: { fontFamily: "Impact", fontSize: 72, fill: 0xaa0000 },
+        scale: 6,
+        tint: 0xc0182a,
       }),
-      new Text({
+      pixelText({
         text: `Survived ${formatTime(this._scene.time)} · ${this._scene.kills} zombies killed`,
         anchor: 0.5,
         position: { x: width / 2, y: height / 2 },
-        style: { ...textStyle, fontSize: 22 },
+        scale: HUD_SCALE,
       }),
     )
     this._gameOver.visible = true
@@ -88,11 +86,7 @@ export default class SurvivalHud extends Entity {
           text: "Back to title (Enter)",
           anchor: 0.5,
           position: { x: width / 2, y: height / 2 + 80 },
-          style: {
-            fill: 0xffffff,
-            fontSize: 28,
-            stroke: { color: 0x330000, width: 5 },
-          },
+          scale: 3,
         },
         () => this._scene.backToTitle(),
       ),

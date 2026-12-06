@@ -60,7 +60,7 @@
 3. **Rendu des couches** : `floorStage` (sol), décors dans `characterStage` (triés en `zIndex` avec les personnages), `skyStage` (oiseaux, fumée — cosmétique).
 4. **Collisions** : tuiles bloquantes (eau, murs, arbres) pour joueurs et zombies ; glissement le long des obstacles.
 5. **Structures** : routes et bâtiments placés par règles déterministes (préparation de la fouille en phase 3).
-6. **Assets** : tileset sol/décor à produire ou sourcer (ton sombre, cohérent avec `human.png`/`zombie.png`).
+6. **Assets** : tileset sol/décor à produire ou sourcer (pixel art arcade rétro, cohérent avec les planches générées par `tools/sprites/generate.py`).
 
 **Définition de terminé** : même seed → même monde ; on peut marcher indéfiniment sans chute de performance.
 

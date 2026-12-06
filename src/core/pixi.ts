@@ -1,6 +1,8 @@
-import { Application, CullerPlugin, extensions } from "pixi.js"
+import { Application, CullerPlugin, extensions, TextureSource } from "pixi.js"
 
 extensions.add(CullerPlugin)
+
+TextureSource.defaultOptions.scaleMode = "nearest"
 
 export const pixi = new Application()
 
