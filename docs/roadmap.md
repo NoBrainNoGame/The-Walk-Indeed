@@ -54,7 +54,7 @@ But : une partie qui commence, a un enjeu et se termine.
    - Remplacer le batch de 100 zombies par un *spawner* : spawn hors champ autour de la caméra, plafond de zombies actifs, difficulté croissante avec le temps.
    - Despawn des zombies très éloignés.
 5. **Bulle d'action** (GDD 5.2) : n'afficher `_actionBubble` que pour les actions significatives (pas `idle`/`walk`).
-6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre) ; tête = mort sans zombification ; autre = infection avec un minuteur de zombification, puis le survivant se relève en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. L'amputation des extrémités arrive en phase 3 (outils et `medicine`).
+6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre). Tête = mort sans zombification. Sinon, infection en trois étapes : infecté (peut agir) → évanoui → réveil en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. Toute mort hors blessure à la tête mène aussi au réveil en zombie. L'amputation des extrémités arrive en phase 3 (outils et `medicine`).
 7. **Fin de partie** (GDD 8.1) : *Game Over* à la mort du **dernier survivant** (temps survécu, zombies tués) → retour à l'écran titre.
 
 **Définition de terminé** : on lance une partie, on se bat, le bruit attire les zombies, on finit par mourir et on voit son score.
@@ -141,7 +141,7 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 2. **Lois & ordre** : définir des lois, désigner des agents, conséquences sur la tension.
 3. **Factions** : camps ennemis et **escouades itinérantes** générés par seed, avec relations et réputation.
 4. **Zones** : zones protégées vs **zones dangereuses** (plaines, villes fantômes, ruines, souterrains) et contrôle territorial.
-5. **Évolution de la menace** (GDD 8.4) : les factions humaines grossissent et s'organisent avec le temps de jeu ; elles deviennent la menace principale.
+5. **Évolution de la menace** (GDD 8.4) : jauge de **notoriété** (humains connus, renommée de la communauté, groupes croisés) ; plus elle monte, plus les factions humaines grossissent et s'organisent jusqu'à devenir la menace principale.
 6. **Simulation hors champ** : les communautés lointaines évoluent de façon simplifiée (sans simuler chaque personnage) pour tenir l'échelle de 1 000 habitants.
 
 **Définition de terminé** : le monde contient plusieurs communautés vivantes ; on peut en fonder, en rejoindre, en piller.
@@ -168,16 +168,16 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 Validées et reportées dans `game-design.md` :
 
 1. **Défaite** : à la mort du **dernier survivant** (GDD 8.1).
-2. **Mort** : **définitive**. L'issue d'une morsure dépend de la zone : extrémité amputable, tête = mort sans zombification, ailleurs = zombification certaine mais progressive ; il faut détruire le cerveau ou se débarrasser du corps avant la fin (GDD 5.2).
+2. **Mort** : **définitive**. Tout humain mort se relève en zombie, sauf blessure à la tête. Morsure : extrémité amputable dans les 5 minutes (jet de dé modulé par `medicine`, de la mort en 30 minutes sans médecin qualifié à la simple perte du membre), tête = mort sans zombification, ailleurs = zombification certaine. Un infecté peut agir, puis s'évanouit, puis se réveille en zombie ; détruire le cerveau ou le corps l'en empêche (GDD 5.2).
 3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto**, selon leur ordre et leurs préférences configurées dans le planificateur (GDD 4.1, 4.2).
 4. **Temps** : temps réel, avec un **menu de planification qui met le jeu en pause** (GDD 4.2).
 5. **Objectif** : dix voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
-6. **Menace** : les zombies d'abord, puis les humains avec le temps de jeu (GDD 8.4).
+6. **Menace** : les zombies d'abord, puis les humains à mesure que la **notoriété** du joueur grandit (GDD 8.4).
+7. **Voie commerciale** : le Réseau marchand (troc, boutiques, caravanes, monnaie) est validé (GDD 8.3).
 
 ### Nouvelles questions ouvertes
 
-1. **Réseau marchand** : la nouvelle version de la voie commerciale (GDD 8.3) est-elle claire et te convient-elle ?
-2. **Mort sans morsure** (balle, chute, faim) : le survivant se relève-t-il aussi en zombie, comme dans la série où tout le monde est infecté ?
-3. **Zombification en cours** : le survivant infecté peut-il encore agir (avec des malus) jusqu'à sa mort, ou est-il immobilisé ?
-4. **Délai d'amputation** : combien de temps a-t-on pour amputer une extrémité mordue, et qui peut le faire (n'importe qui, ou seulement avec `medicine` élevée) ?
-5. **Bascule de la menace** : déclenchée par le temps de jeu, par la taille du groupe, ou par la notoriété du joueur ?
+1. **Durées de la zombification** : combien de temps avant l'évanouissement, puis avant le réveil en zombie ? Fixes, ou variables selon la zone de morsure et `metabolism` ?
+2. **Unité de temps** : les « 5 minutes » d'amputation et les « 30 minutes » d'hémorragie sont-elles en temps réel de jeu (hors pause) ou en temps du monde (avec un cycle jour/nuit accéléré) ?
+3. **Médecin qualifié** : à partir de quel niveau de `medicine` (proposition : 60) ? Le soin est-il lui aussi un jet de dé ?
+4. **Notoriété** : peut-elle baisser (se faire oublier, déménager, rester discret), ou ne fait-elle que monter ?

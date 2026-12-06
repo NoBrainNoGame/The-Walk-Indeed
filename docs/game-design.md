@@ -83,11 +83,21 @@ Légende :
 - `[ ]` **Catalogue d'armes** : types d'armes et armes à définir dans `src/data/` (les fichiers vides ont été retirés).
 - `[ ]` **Système de combat & dégâts** : points de vie, morsures/attaques zombie, riposte au corps-à-corps et à distance (les coups de feu ont `soundVolume: 10` et attirent la horde).
 - `[ ]` **Mort** : la mort d'un membre du groupe est **définitive**.
+- `[ ]` **Tout le monde est infecté** : **tout humain qui meurt se relève en zombie**, quelle que soit la cause (morsure, balle, chute, faim, …), **sauf s'il meurt d'une blessure à la tête**.
 - `[ ]` **Morsures localisées** : l'issue d'une morsure dépend de la zone touchée :
-  - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** pour stopper l'infection, à condition d'agir avant que l'infection ne se propage. Le survivant garde un handicap.
+  - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** dans les **5 minutes** pour stopper l'infection (cf. amputation ci-dessous).
   - **Tête** : **mort immédiate, sans zombification**.
   - **Ailleurs** (torse, cou, …), ou extrémité non amputée à temps : **zombification certaine (100 %)**.
-- `[ ]` **Zombification progressive** : elle prend du temps. Avant la fin, il faut **détruire le cerveau** ou **se débarrasser du corps** ; sinon il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
+- `[ ]` **Zombification progressive** d'un survivant infecté :
+  1. **Infecté** : il **peut encore agir** normalement (ordres, combat, déplacement).
+  2. **Évanoui** : au bout d'un certain temps, il s'évanouit et ne peut plus rien faire.
+  3. **Réveil en zombie** : après un second délai, il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
+  - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps**. Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
+- `[ ]` **Amputation** : possible dans les **5 minutes** suivant la morsure d'une extrémité. Sa qualité dépend d'un **jet de dé modulé par la stat `medicine`** de celui qui opère. Le résultat est un continuum entre deux extrêmes, avec des situations intermédiaires qui mélangent les deux :
+  - **Côté échec** : le blessé **se vide de son sang ou s'infecte** et **meurt au bout de 30 minutes** si **aucun médecin qualifié** ne le soigne d'ici là (puis se relève en zombie, cf. règle générale).
+  - **Côté réussite** : **perte du membre, sans autre séquelle**.
+  - **Entre les deux** : par exemple une hémorragie lente (délai plus long ou soins plus simples), une fièvre passagère, ou des malus temporaires en plus de la perte du membre.
+  - La perte d'un membre est permanente et pénalise le survivant (ex. vitesse pour une jambe, armes à deux mains pour un bras).
 - `[~]` **Indicateurs d'action (`_actionBubble`)** : bulle au-dessus des survivants (`action-bubble.png`) affichant l'action courante dès le premier changement d'action. `[ ]` Ne l'afficher que pour les actions significatives et la connecter aux états de troupe.
 
 ---
@@ -147,7 +157,11 @@ Légende :
 - `[ ]` **Voie du loup solitaire** (défi) : survivre **100 jours** sans jamais avoir plus d'un membre dans son groupe.
 
 ### 8.4 Évolution de la menace
-- `[ ]` En début de partie, la menace principale vient des **zombies**. Avec le temps de jeu (et la taille du groupe), elle bascule : ce sont **les humains** qui deviennent dangereux (factions rivales plus grosses et organisées, raids, infiltrations, chefs ennemis), tandis que les zombies deviennent un problème maîtrisable.
+- `[ ]` En début de partie, la menace principale vient des **zombies**. Plus le joueur est **entouré d'humains ou populaire**, plus ce sont **les humains** qui deviennent dangereux (factions rivales plus grosses et organisées, raids, infiltrations, chefs ennemis), tandis que les zombies deviennent un problème maîtrisable.
+- `[ ]` **Notoriété** : une jauge qui pilote cette bascule. Elle monte avec :
+  - le **nombre d'humains connus** (rencontrés, recrutés, avec qui on a échangé) ;
+  - la **renommée de la communauté** (taille, rayonnement, commerce, actes marquants) ;
+  - les **rencontres avec d'autres groupes** humains (escouades, camps).
 
 ### 8.5 Systèmes requis par les voies de victoire
 - **Population & communautés** : habitants, besoins, moral et **tension interne**.
