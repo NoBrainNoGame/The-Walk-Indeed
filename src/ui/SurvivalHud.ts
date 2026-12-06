@@ -1,9 +1,18 @@
-import { type BitmapText, Container, Graphics, type Ticker } from "pixi.js"
+import {
+  Assets,
+  type BitmapText,
+  Container,
+  Graphics,
+  Rectangle,
+  Sprite,
+  type Spritesheet,
+  Texture,
+  type Ticker,
+} from "pixi.js"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import { backgrounds } from "../data/backgrounds.ts"
-import { items } from "../data/items.ts"
 import { knowledges } from "../data/knowledges.ts"
 import { orderKinds } from "../data/orders.ts"
 import { weapons } from "../data/weapons.ts"
@@ -15,97 +24,122 @@ import {
   TOAST_DURATION_MS,
 } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
-import { amputationChance } from "../world/medical.ts"
+import { memberColor } from "../world/PlanMarkers.ts"
 import type Survivor from "../world/Survivor.ts"
 import Button from "./Button.ts"
+import { palette } from "./palette.ts"
 import { PIXEL_FONT_SIZE, pixelText } from "./pixelFont.ts"
 
 const SCALE = 2
 const LINE = PIXEL_FONT_SIZE * SCALE + 4
-const MARGIN = 16
-const BAR_WIDTH = 160
-const BAR_HEIGHT = 14
+const MARGIN = 12
+const CARD_WIDTH = 380
+const CARD_HEIGHT = 132
+const BAR_WIDTH = 200
+const BAR_HEIGHT = 10
+const TROOP_WIDTH = 300
+const TROOP_ROW = 40
+const CELL = 40
+const INVENTORY_COLUMNS = 6
 const MAX_TOASTS = 5
-
-const WHITE = 0xffffff
-const MUTED = 0xa89cb8
-const WARNING = 0xffd23c
-const DANGER = 0xe0404a
-const HEALTH_COLOR = 0xc0182a
 const FOOD_COLOR = 0xd89a3a
-const DARK = 0x140a10
 
-const CONTROLS =
-  "ZQSD move · E/click attack · R weapon · F search · A eat · C care · W/X switch · V auto · Tab plan"
+const CONTROLS: [string, string][] = [
+  ["ZQSD", "move"],
+  ["E", "attack"],
+  ["R", "weapon"],
+  ["F", "search"],
+  ["A", "eat"],
+  ["C", "care"],
+  ["W X", "switch"],
+  ["V", "auto"],
+  ["TAB", "plan"],
+]
 
-type Toast = { text: BitmapText; remainingMs: number }
+type Toast = { container: Container; remainingMs: number }
 
+/**
+ * Title-screen styled HUD: framed plum panels with red accents, the
+ * incarnated survivor's card (portrait, health, food, weapon), troop cards,
+ * an inventory grid, key caps, toasts and scanlines.
+ */
 export default class SurvivalHud extends Entity {
   private readonly _container = new Container({ label: "hud" })
+  private readonly _frames = new Graphics()
   private readonly _bars = new Graphics()
-  private readonly _name = this._text({ x: MARGIN, y: MARGIN })
-  private readonly _healthLabel = this._text({
-    x: MARGIN,
-    y: MARGIN + LINE,
-    text: "HP",
-  })
-  private readonly _foodLabel = this._text({
-    x: MARGIN,
-    y: MARGIN + LINE * 2,
-    text: "Food",
-  })
-  private readonly _healthValue = this._text({
-    x: MARGIN + 80 + BAR_WIDTH + 8,
-    y: MARGIN + LINE,
-  })
-  private readonly _foodValue = this._text({
-    x: MARGIN + 80 + BAR_WIDTH + 8,
-    y: MARGIN + LINE * 2,
-  })
-  private readonly _weapon = this._text({ x: MARGIN, y: MARGIN + LINE * 3 })
-  private readonly _status = this._text({ x: MARGIN, y: MARGIN + LINE * 4 })
-  private readonly _stats = this._text({ x: 0, y: MARGIN, anchorX: 1 })
-  private readonly _troop = this._text({ x: 0, y: MARGIN + LINE, anchorX: 1 })
-  private readonly _inventory = this._text({ x: 0, y: 0, anchorX: 1 })
-  private readonly _hint = this._text({ x: 0, y: 0, anchorX: 0.5 })
-  private readonly _controls = this._text({ x: MARGIN, y: 0 })
+  private readonly _portrait = new Sprite()
+  private readonly _name = this._text(0, 0)
+  private readonly _nameShadow = this._text(0, 0)
+  private readonly _background = this._text(0, 0)
+  private readonly _healthValue = this._text(0, 0)
+  private readonly _foodValue = this._text(0, 0)
+  private readonly _weapon = this._text(0, 0)
+  private readonly _status = this._text(0, 0)
+  private readonly _statTexts = [0, 1, 2, 3].map(() => this._text(0, 0))
+  private readonly _statsFrame = new Graphics()
+  private readonly _troop = new Container({ label: "troop" })
+  private readonly _inventory = new Container({ label: "inventory" })
+  private readonly _hint = this._text(0, 0, 0.5)
+  private readonly _hintFrame = new Graphics()
+  private readonly _controls = new Container({ label: "controls" })
   private readonly _toastLayer = new Container({ label: "toasts" })
   private readonly _toasts: Toast[] = []
+  private readonly _scanlines = new Graphics({ label: "scanlines" })
   private readonly _gameOver = new Container({
     label: "game over",
     visible: false,
   })
+  private readonly _iconSprites: Record<string, Sprite> = {}
+  private _icons!: Spritesheet
   private _barsKey = ""
+  private _inventoryKey = ""
+  private _troopKey = ""
+  private _layoutKey = ""
+  private _blinkMs = 0
 
   public constructor(private readonly _scene: Survival) {
     super()
   }
 
   public override async onSetup(): Promise<void> {
-    this._controls.text = CONTROLS
-    this._controls.tint = MUTED
-    this._healthLabel.tint = MUTED
-    this._foodLabel.tint = MUTED
-    this._stats.tint = MUTED
-    this._hint.tint = WARNING
+    this._icons = await Assets.load<Spritesheet>("/assets/ui/icons.json")
+
+    this._nameShadow.tint = palette.titleShadow
+    this._name.tint = palette.title
+    this._background.tint = palette.muted
+    for (const text of this._statTexts) text.tint = palette.idle
+    const seed = this._statTexts[3]
+    if (seed) seed.tint = palette.muted
+    this._hint.tint = palette.active
+    this._status.tint = palette.title
+    this._portrait.scale.set(2)
 
     this._container.addChild(
+      this._frames,
       this._bars,
+      this._portrait,
+      this._nameShadow,
       this._name,
-      this._healthLabel,
-      this._foodLabel,
+      this._background,
       this._healthValue,
       this._foodValue,
       this._weapon,
       this._status,
-      this._stats,
+      this._statsFrame,
+      ...this._statTexts,
       this._troop,
       this._inventory,
+      this._hintFrame,
       this._hint,
       this._controls,
       this._toastLayer,
+      this._scanlines,
       this._gameOver,
     )
+    for (const name of ["heart", "food", "clock", "skull", "zombie"]) {
+      this._iconSprites[name] = this._iconSprite(name)
+    }
+    this._buildControls()
     this._scene.container.addChild(this._container)
   }
 
@@ -114,22 +148,13 @@ export default class SurvivalHud extends Entity {
     const scene = this._scene
     const survivor = scene.selectedSurvivor
 
-    this._controls.position.set(MARGIN, height - MARGIN - LINE + 4)
-    this._stats.position.x = width - MARGIN
-    this._troop.position.x = width - MARGIN
-    this._inventory.position.set(
-      width - MARGIN,
-      MARGIN + LINE * (scene.survivors.length + 2),
-    )
-    this._hint.position.set(width / 2, height / 2 + 48)
+    this._layout(width, height)
+    this._blinkMs = (this._blinkMs + ticker.deltaMS) % 1000
 
-    setText(
-      this._stats,
-      `Time ${formatTime(scene.time)}   Kills ${scene.kills}   Zombies ${scene.zombies.length}   Seed ${scene.terrain.seed}`,
-    )
-    setText(this._troop, scene.survivors.map(troopLine).join("\n"))
+    this._showStats(width)
 
-    this._showSurvivor(survivor)
+    this._showTroop(width)
+    this._showSurvivor(survivor, width, height)
     this._updateToasts(ticker.deltaMS, height)
 
     if (
@@ -146,12 +171,23 @@ export default class SurvivalHud extends Entity {
   }
 
   public toast(message: string): void {
-    const text = this._text({ x: MARGIN, y: 0, text: message })
-    this._toasts.push({ text, remainingMs: TOAST_DURATION_MS })
-    this._toastLayer.addChild(text)
+    const container = new Container()
+    const text = pixelText({ text: `> ${message}`, scale: SCALE })
+    text.tint = palette.idle
+    text.position.set(8, 3)
+    const frame = new Graphics()
+      .rect(0, 0, text.width + 16, LINE + 4)
+      .fill({ color: palette.panel, alpha: 0.85 })
+      .rect(0, 0, 3, LINE + 4)
+      .fill(palette.title)
+    container.addChild(frame, text)
+    container.x = MARGIN
+    this._toasts.push({ container, remainingMs: TOAST_DURATION_MS })
+    this._toastLayer.addChild(container)
 
-    while (this._toasts.length > MAX_TOASTS)
-      this._toasts.shift()?.text.destroy()
+    while (this._toasts.length > MAX_TOASTS) {
+      this._toasts.shift()?.container.destroy({ children: true })
+    }
   }
 
   public showGameOver(): void {
@@ -160,19 +196,29 @@ export default class SurvivalHud extends Entity {
 
     this._gameOver.removeChildren()
     this._gameOver.addChild(
-      new Graphics().rect(0, 0, width, height).fill({ color: 0, alpha: 0.7 }),
+      new Graphics()
+        .rect(0, 0, width, height)
+        .fill({ color: palette.outline, alpha: 0.8 }),
       pixelText({
-        text: "Game Over",
+        text: "GAME OVER",
         anchor: 0.5,
-        position: { x: width / 2, y: height / 2 - 80 },
-        scale: 6,
-        tint: HEALTH_COLOR,
+        position: { x: width / 2 + 6, y: height / 2 - 74 },
+        scale: 8,
+        tint: palette.titleShadow,
       }),
       pixelText({
-        text: `Survived ${formatTime(scene.time)} · ${scene.kills} zombies killed · Seed ${scene.terrain.seed}`,
+        text: "GAME OVER",
         anchor: 0.5,
-        position: { x: width / 2, y: height / 2 },
+        position: { x: width / 2, y: height / 2 - 80 },
+        scale: 8,
+        tint: palette.title,
+      }),
+      pixelText({
+        text: `SURVIVED ${formatTime(scene.time)} · ${scene.kills} ZOMBIES KILLED · SEED ${scene.terrain.seed}`,
+        anchor: 0.5,
+        position: { x: width / 2, y: height / 2 + 4 },
         scale: SCALE,
+        tint: palette.idle,
       }),
     )
     this._gameOver.visible = true
@@ -181,7 +227,7 @@ export default class SurvivalHud extends Entity {
       new Button(
         this._gameOver,
         {
-          text: "Back to title (Enter)",
+          text: "> BACK TO TITLE",
           anchor: 0.5,
           position: { x: width / 2, y: height / 2 + 80 },
           scale: 3,
@@ -191,158 +237,487 @@ export default class SurvivalHud extends Entity {
     )
   }
 
-  private _showSurvivor(survivor: Survivor | null): void {
-    const visible = survivor !== null
-    for (const text of [
+  private _showStats(width: number): void {
+    const scene = this._scene
+    const values = [
+      formatTime(scene.time),
+      String(scene.kills),
+      String(scene.zombies.length),
+      `SEED ${scene.terrain.seed}`,
+    ]
+    const icons = ["clock", "skull", "zombie", null]
+    let x = width - MARGIN
+    for (let i = values.length - 1; i >= 0; i--) {
+      const text = this._statTexts[i]
+      if (!text) continue
+      setText(text, values[i] ?? "")
+      x -= text.width
+      text.position.set(x, MARGIN + 10)
+      const icon = icons[i] ? this._iconSprites[icons[i] ?? ""] : null
+      if (icon) {
+        x -= 22
+        icon.position.set(x, MARGIN + 8)
+      }
+      x -= 18
+    }
+    this._statsFrame
+      .clear()
+      .rect(x + 4, MARGIN, width - MARGIN - x - 4 + 8, 36)
+      .fill({ color: palette.panel, alpha: 0.85 })
+      .rect(x + 4, MARGIN + 34, width - MARGIN - x - 4 + 8, 2)
+      .fill(palette.title)
+  }
+
+  private _layout(width: number, height: number): void {
+    const key = `${width}x${height}`
+    if (key === this._layoutKey) return
+    this._layoutKey = key
+
+    this._scanlines.clear()
+    for (let y = 0; y < height; y += 4) this._scanlines.rect(0, y + 2, width, 2)
+    this._scanlines.fill({ color: 0x000000, alpha: 0.12 })
+
+    this._controls.position.set(
+      Math.round((width - this._controls.width) / 2),
+      height - MARGIN - 26,
+    )
+    this._barsKey = ""
+    this._troopKey = ""
+    this._inventoryKey = ""
+  }
+
+  private _showTroop(width: number): void {
+    const scene = this._scene
+    const lines = scene.survivors.map(troopLine)
+    const key = `${width}|${lines.join("|")}|${scene.survivors
+      .map((s) => `${Math.ceil(s.health)}${s.selected}`)
+      .join(",")}`
+    if (key === this._troopKey) return
+    this._troopKey = key
+
+    for (const child of this._troop.removeChildren()) {
+      child.destroy({ children: true })
+    }
+    const x = width - MARGIN - TROOP_WIDTH
+    const top = MARGIN + 44
+
+    scene.survivors.forEach((survivor, index) => {
+      const row = new Container()
+      row.position.set(x, top + index * (TROOP_ROW + 4))
+      const color = memberColor(index)
+      const frame = new Graphics()
+        .rect(0, 0, TROOP_WIDTH, TROOP_ROW)
+        .fill({ color: palette.panel, alpha: 0.85 })
+        .rect(0, 0, TROOP_WIDTH, TROOP_ROW)
+        .stroke({
+          color: survivor.selected ? palette.active : palette.plum,
+          width: 2,
+          alignment: 1,
+        })
+        .rect(0, 0, 4, TROOP_ROW)
+        .fill(color)
+      row.addChild(frame)
+      const face = this._face(survivor)
+      if (face) {
+        const portrait = new Sprite(face)
+        portrait.position.set(8, 6)
+        if (!survivor.isAlive) portrait.tint = palette.muted
+        row.addChild(portrait)
+      }
+      const name = pixelText({
+        text: `${survivor.selected ? "> " : ""}${lines[index] ?? ""}`,
+        scale: SCALE,
+      })
+      name.tint = survivor.canAct ? color : palette.muted
+      name.position.set(48, 4)
+      const bar = new Graphics()
+      segmentBar(
+        bar,
+        48,
+        26,
+        TROOP_WIDTH - 60,
+        6,
+        survivor.health / survivor.maxHealth,
+        healthColor(survivor.health / survivor.maxHealth),
+      )
+      row.addChild(name, bar)
+      this._troop.addChild(row)
+    })
+  }
+
+  private _showSurvivor(
+    survivor: Survivor | null,
+    width: number,
+    height: number,
+  ): void {
+    const paused = this._scene.paused
+    const visible = survivor !== null && !paused
+    this._controls.visible = !paused
+    for (const display of [
+      this._frames,
+      this._bars,
+      this._portrait,
       this._name,
-      this._healthLabel,
-      this._foodLabel,
+      this._nameShadow,
+      this._background,
       this._healthValue,
       this._foodValue,
       this._weapon,
       this._status,
       this._inventory,
     ]) {
-      text.visible = visible
+      display.visible = visible
     }
-    this._bars.visible = visible
+    if (this._weaponIcon) this._weaponIcon.visible = visible
+    for (const name of ["heart", "food"]) {
+      const icon = this._iconSprites[name]
+      if (icon) icon.visible = visible
+    }
 
-    if (!survivor) {
-      setText(
-        this._hint,
-        this._scene.troopAuto
-          ? "Troop in auto mode · V: take control · Tab: plan"
-          : "",
-      )
-      return
-    }
+    const hint = paused
+      ? ""
+      : survivor
+        ? this._hintText(survivor)
+        : this._scene.troopAuto
+          ? "TROOP IN AUTO MODE · V TAKE CONTROL · TAB PLAN"
+          : ""
+    this._showHint(hint, width, height)
+
+    if (!survivor) return
 
     const background = backgrounds[survivor.preset.background].displayName
-    setText(this._name, `${survivor.preset.displayName} · ${background}`)
+    const name = survivor.preset.displayName.toUpperCase()
+    setText(this._name, name)
+    setText(this._nameShadow, name)
+    setText(this._background, background.toUpperCase())
     setText(this._healthValue, String(Math.ceil(survivor.health)))
     setText(this._foodValue, String(Math.ceil(survivor.satiety)))
-    this._foodValue.tint = survivor.satiety <= HUNGRY_THRESHOLD ? DANGER : WHITE
+    this._foodValue.tint =
+      survivor.satiety <= HUNGRY_THRESHOLD ? palette.title : palette.idle
 
     const weapon = weapons[survivor.weapon]
     const ammo = survivor.ammo
     setText(
       this._weapon,
-      `${weapon.displayName}${ammo === null ? "" : ` · ${ammo} ammo`}`,
+      `${weapon.displayName.toUpperCase()}${ammo === null ? "" : ` x${ammo}`}`,
     )
 
     const status = statusLines(survivor, this._scene.time)
-    setText(this._status, status.join("\n"))
-    this._status.tint = status.length > 0 ? DANGER : WHITE
+    setText(this._status, status.map((line) => `! ${line}`).join("\n"))
 
-    const inventory = survivor.inventory
-    setText(
-      this._inventory,
-      [
-        `Bag ${inventory.weight.toFixed(1)}/${inventory.maxWeight} kg`,
-        ...inventory
-          .entries()
-          .map(
-            ([name, count]) =>
-              `${items[name].displayName}${count > 1 ? ` x${count}` : ""}`,
-          ),
-      ].join("\n"),
+    const face = this._face(survivor, true)
+    if (face) this._portrait.texture = face
+    this._portrait.tint = survivor.isAlive ? 0xffffff : palette.muted
+
+    this._drawCard(survivor)
+    this._showInventory(survivor, width, height)
+  }
+
+  private _drawCard(survivor: Survivor): void {
+    const health = Math.ceil((survivor.health / survivor.maxHealth) * 20)
+    const food = Math.ceil(survivor.satiety / 5)
+    const weapon = survivor.weapon
+    const key = `${health}|${food}|${weapon}`
+    if (key === this._barsKey) return
+    this._barsKey = key
+
+    const x = MARGIN
+    const y = MARGIN
+    const frames = this._frames.clear()
+    panel(frames, x, y, CARD_WIDTH, CARD_HEIGHT)
+    frames
+      .rect(x + 10, y + 10, 72, 72)
+      .fill(palette.outline)
+      .rect(x + 10, y + 10, 72, 72)
+      .stroke({ color: palette.title, width: 2, alignment: 1 })
+
+    this._portrait.position.set(x + 10 + 4, y + 10 + 6)
+    this._nameShadow.position.set(x + 96 + 2, y + 10 + 2)
+    this._name.position.set(x + 96, y + 10)
+    this._background.position.set(x + 96, y + 10 + LINE)
+
+    const barX = x + 120
+    const heart = this._iconSprites.heart
+    const foodIcon = this._iconSprites.food
+    heart?.position.set(x + 96, y + 62)
+    foodIcon?.position.set(x + 96, y + 84)
+    this._healthValue.position.set(barX + BAR_WIDTH + 10, y + 60)
+    this._foodValue.position.set(barX + BAR_WIDTH + 10, y + 82)
+
+    const bars = this._bars.clear()
+    segmentBar(
+      bars,
+      barX,
+      y + 66,
+      BAR_WIDTH,
+      BAR_HEIGHT,
+      health / 20,
+      healthColor(health / 20),
     )
+    segmentBar(bars, barX, y + 88, BAR_WIDTH, BAR_HEIGHT, food / 20, FOOD_COLOR)
 
-    setText(this._hint, this._hintText(survivor))
-    this._drawBars(survivor)
+    const weaponIcon = this._icon(weapon)
+    if (weaponIcon) {
+      this._weaponIcon?.destroy()
+      this._weaponIcon = new Sprite(weaponIcon)
+      this._weaponIcon.position.set(x + 10, y + 92)
+      this._weaponIcon.scale.set(2)
+      this._container.addChildAt(
+        this._weaponIcon,
+        this._container.getChildIndex(this._weapon),
+      )
+    }
+    this._weapon.position.set(x + 48, y + 104)
+    this._weapon.tint = palette.active
+    this._status.position.set(x + 4, y + CARD_HEIGHT + 10)
+  }
+
+  private _weaponIcon: Sprite | null = null
+
+  private _showInventory(
+    survivor: Survivor,
+    width: number,
+    height: number,
+  ): void {
+    const inventory = survivor.inventory
+    const entries = inventory.entries()
+    const key = `${width}x${height}|${survivor.weapon}|${inventory.weight}|${entries
+      .map(([name, count]) => `${name}${count}`)
+      .join(",")}`
+    if (key === this._inventoryKey) return
+    this._inventoryKey = key
+
+    for (const child of this._inventory.removeChildren()) {
+      child.destroy({ children: true })
+    }
+
+    const rows = Math.max(1, Math.ceil(entries.length / INVENTORY_COLUMNS))
+    const panelWidth = INVENTORY_COLUMNS * CELL + 16
+    const panelHeight = rows * CELL + 52
+    const x = width - MARGIN - panelWidth
+    const y = height - MARGIN - 40 - panelHeight
+
+    const frame = new Graphics()
+    panel(frame, 0, 0, panelWidth, panelHeight)
+    this._inventory.position.set(x, y)
+    this._inventory.addChild(frame)
+
+    const title = pixelText({ text: "BAG", scale: SCALE })
+    title.tint = palette.title
+    title.position.set(8, 6)
+    const weight = pixelText({
+      text: `${inventory.weight.toFixed(1)}/${inventory.maxWeight} KG`,
+      scale: SCALE,
+      anchor: { x: 1, y: 0 },
+    })
+    weight.tint = palette.muted
+    weight.position.set(panelWidth - 8, 6)
+    const load = new Graphics()
+    segmentBar(
+      load,
+      8,
+      30,
+      panelWidth - 16,
+      4,
+      inventory.weight / inventory.maxWeight,
+      inventory.weight / inventory.maxWeight > 0.85
+        ? palette.title
+        : palette.muted,
+    )
+    this._inventory.addChild(title, weight, load)
+
+    entries.forEach(([name, count], index) => {
+      const cellX = 8 + (index % INVENTORY_COLUMNS) * CELL
+      const cellY = 42 + Math.floor(index / INVENTORY_COLUMNS) * CELL
+      const cell = new Graphics()
+        .rect(cellX, cellY, CELL - 4, CELL - 4)
+        .fill(palette.outline)
+        .rect(cellX, cellY, CELL - 4, CELL - 4)
+        .stroke({
+          color: survivor.weapon === name ? palette.active : palette.plum,
+          width: 2,
+          alignment: 1,
+        })
+      this._inventory.addChild(cell)
+      const texture = this._icon(name)
+      if (texture) {
+        const icon = new Sprite(texture)
+        icon.scale.set(2)
+        icon.position.set(cellX + 2, cellY + 2)
+        this._inventory.addChild(icon)
+      }
+      if (count > 1) {
+        const label = pixelText({
+          text: String(count),
+          scale: 1,
+          anchor: { x: 1, y: 1 },
+        })
+        label.tint = palette.active
+        label.position.set(cellX + CELL - 5, cellY + CELL - 4)
+        this._inventory.addChild(label)
+      }
+    })
+  }
+
+  private _showHint(hint: string, width: number, height: number): void {
+    const blink = this._blinkMs < 600 ? "> " : "  "
+    setText(this._hint, hint ? `${blink}${hint}` : "")
+    this._hintFrame.clear()
+    if (!hint) return
+    const y = height - MARGIN - 76
+    this._hint.position.set(width / 2, y)
+    const half = Math.ceil(this._hint.width / 2) + 12
+    this._hintFrame
+      .rect(width / 2 - half, y - 6, half * 2, LINE + 8)
+      .fill({ color: palette.panel, alpha: 0.85 })
+      .rect(width / 2 - half, y - 6, half * 2, LINE + 8)
+      .stroke({ color: palette.active, width: 2, alignment: 1 })
   }
 
   private _hintText(survivor: Survivor): string {
     if (!survivor.canAct) return ""
 
-    const amputation = survivor.amputationTimeLeft
-    if (amputation !== null) {
-      const chance = Math.round(
-        amputationChance(survivor.medicalTraining) * 100,
-      )
-      return `C: amputate the bitten limb (${chance}%) · ${formatTime(amputation)} left`
-    }
-
     const progress = survivor.searchProgress
-    if (progress !== null) return `Searching... ${Math.floor(progress * 100)}%`
+    if (progress !== null) return `SEARCHING... ${Math.floor(progress * 100)}%`
 
     const terrain = this._scene.terrain
     const spot = terrain.findContainer(survivor.position, INTERACT_RANGE)
     if (spot) {
       return terrain.isOpened(spot.tx, spot.ty)
-        ? `F: search the ${spot.kind} again`
-        : `F: search the ${spot.kind}`
+        ? `F SEARCH THE ${spot.kind.toUpperCase()} AGAIN`
+        : `F SEARCH THE ${spot.kind.toUpperCase()}`
     }
 
     return ""
   }
 
-  private _drawBars(survivor: Survivor): void {
-    const health = Math.ceil((survivor.health / survivor.maxHealth) * 20)
-    const food = Math.ceil(survivor.satiety / 5)
-    const key = `${health}|${food}`
-    if (key === this._barsKey) return
-    this._barsKey = key
-
-    const x = MARGIN + 80
-    const bars = this._bars.clear()
-    drawBar(bars, x, MARGIN + LINE + 2, health / 20, HEALTH_COLOR)
-    drawBar(bars, x, MARGIN + LINE * 2 + 2, food / 20, FOOD_COLOR)
+  private _buildControls(): void {
+    let x = 0
+    for (const [keys, label] of CONTROLS) {
+      const key = pixelText({ text: keys, scale: SCALE })
+      key.tint = palette.active
+      const capWidth = key.width + 12
+      const cap = new Graphics()
+        .rect(x, 2, capWidth, LINE + 4)
+        .fill(palette.titleShadow)
+        .rect(x, 0, capWidth, LINE + 2)
+        .fill(palette.panel)
+        .rect(x, 0, capWidth, LINE + 2)
+        .stroke({ color: palette.muted, width: 2, alignment: 1 })
+      key.position.set(x + 6, 2)
+      const text = pixelText({ text: label.toUpperCase(), scale: SCALE })
+      text.tint = palette.muted
+      text.position.set(x + capWidth + 6, 2)
+      this._controls.addChild(cap, key, text)
+      x += capWidth + 12 + text.width + 18
+    }
   }
 
   private _updateToasts(deltaMs: number, height: number): void {
-    let y = height - MARGIN - LINE * 2
+    let y = height - MARGIN - LINE * 2 - 56
     for (let i = this._toasts.length - 1; i >= 0; i--) {
       const toast = this._toasts[i]
       if (!toast) continue
       toast.remainingMs -= deltaMs
       if (toast.remainingMs <= 0) {
-        toast.text.destroy()
+        toast.container.destroy({ children: true })
         this._toasts.splice(i, 1)
         continue
       }
-      toast.text.position.y = y
-      toast.text.alpha = Math.min(1, toast.remainingMs / 500)
-      y -= LINE
+      toast.container.y = y
+      toast.container.alpha = Math.min(1, toast.remainingMs / 500)
+      y -= LINE + 8
     }
   }
 
-  private _text(options: {
-    x: number
-    y: number
-    text?: string
-    anchorX?: number
-  }): BitmapText {
+  private _icon(name: string): Texture | null {
+    return this._icons?.textures[`icons-${name}`] ?? null
+  }
+
+  private _iconSprite(name: string): Sprite {
+    const sprite = new Sprite(this._icon(name) ?? Texture.EMPTY)
+    this._container.addChildAt(
+      sprite,
+      this._container.getChildIndex(this._toastLayer),
+    )
+    return sprite
+  }
+
+  private readonly _faces = new Map<string, Texture>()
+
+  /**
+   * Head and shoulders of the survivor's sheet, used as a portrait.
+   */
+  private _face(survivor: Survivor, large = false): Texture | null {
+    const key = `${survivor.spriteName}${large}`
+    const cached = this._faces.get(key)
+    if (cached) return cached
+    const frame = survivor.spritesheet?.animations["walk-down"]?.[1]
+    if (!frame) return null
+    const height = large ? 30 : 28
+    const texture = new Texture({
+      source: frame.source,
+      frame: new Rectangle(frame.frame.x + 8, frame.frame.y + 2, 32, height),
+    })
+    this._faces.set(key, texture)
+    return texture
+  }
+
+  private _text(x: number, y: number, anchorX = 0): BitmapText {
     return pixelText({
-      text: options.text ?? "",
-      position: { x: options.x, y: options.y },
-      anchor: { x: options.anchorX ?? 0, y: 0 },
+      text: "",
+      position: { x, y },
+      anchor: { x: anchorX, y: 0 },
       scale: SCALE,
-      style: {
-        lineHeight: LINE,
-        align: options.anchorX === 1 ? "right" : "left",
-      },
+      style: { lineHeight: LINE },
     })
   }
 }
 
-function drawBar(
+function panel(
   graphics: Graphics,
   x: number,
   y: number,
+  width: number,
+  height: number,
+): void {
+  graphics
+    .rect(x + 4, y + 4, width, height)
+    .fill({ color: palette.outline, alpha: 0.6 })
+    .rect(x, y, width, height)
+    .fill({ color: palette.panel, alpha: 0.9 })
+    .rect(x, y, width, height)
+    .stroke({ color: palette.title, width: 2, alignment: 1 })
+    .rect(x + 4, y + 4, width - 8, height - 8)
+    .stroke({ color: palette.plum, width: 2, alignment: 1 })
+}
+
+function segmentBar(
+  graphics: Graphics,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
   ratio: number,
   color: number,
 ): void {
+  const segments = 20
+  const segment = width / segments
+  const filled = Math.round(Math.max(0, Math.min(1, ratio)) * segments)
   graphics
-    .rect(x - 2, y - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4)
-    .fill(DARK)
-    .rect(x, y, BAR_WIDTH, BAR_HEIGHT)
-    .fill(0x3a2a30)
-  const segments = Math.round(ratio * 20)
-  const segment = BAR_WIDTH / 20
-  for (let i = 0; i < segments; i++) {
-    graphics.rect(x + i * segment, y, segment - 2, BAR_HEIGHT).fill(color)
+    .rect(x - 2, y - 2, width + 4, height + 4)
+    .fill(palette.outline)
+    .rect(x, y, width, height)
+    .fill(palette.titleShadow)
+  for (let i = 0; i < filled; i++) {
+    graphics
+      .rect(Math.round(x + i * segment), y, Math.ceil(segment) - 2, height)
+      .fill(color)
   }
+}
+
+function healthColor(ratio: number): number {
+  return ratio > 0.6 ? palette.good : ratio > 0.3 ? palette.active : 0xc0182a
 }
 
 function setText(text: BitmapText, value: string): void {
@@ -350,34 +725,29 @@ function setText(text: BitmapText, value: string): void {
 }
 
 function troopLine(survivor: Survivor): string {
-  const state =
-    survivor.condition === "dead"
-      ? "dead"
-      : survivor.condition === "fainted"
-        ? "fainted"
-        : `${Math.ceil(survivor.health)} HP`
-  const name = `${survivor.selected ? "> " : ""}${survivor.preset.displayName} ${state}`
-  if (!survivor.canAct) return name
+  const first = (survivor.preset.displayName.split(" ")[0] ?? "").toUpperCase()
+  if (survivor.condition === "dead") return `${first} DEAD`
+  if (survivor.condition === "fainted") return `${first} FAINTED`
 
   const tasks = survivor.plan.length
   if (survivor.selected) {
-    if (tasks === 0) return name
-    return `${name} · ${tasks} tasks ${survivor.tasksPaused ? "paused" : "running"}`
+    if (tasks === 0) return `${first} · YOU`
+    return `${first} · ${tasks} TASKS ${survivor.tasksPaused ? "PAUSED" : ""}`
   }
 
   const lesson = survivor.knowledges.lesson
   const activity = survivor.isPanicking
-    ? "PANIC"
+    ? "PANIC!"
     : survivor.autoTarget
-      ? "fighting"
+      ? "FIGHTING"
       : tasks > 0
-        ? `${tasks} tasks`
+        ? `${tasks} TASKS`
         : lesson
-          ? `learning ${knowledges[lesson.knowledge].displayName} ${Math.floor((lesson.elapsedMs / LESSON_DURATION_MS) * 100)}%`
+          ? `LEARNS ${knowledges[lesson.knowledge].displayName} ${Math.floor((lesson.elapsedMs / LESSON_DURATION_MS) * 100)}%`
           : survivor.order.kind === "none"
             ? survivor.preferences.behaviour
             : orderKinds[survivor.order.kind]
-  return `${name} · ${activity}`
+  return `${first} · ${activity.toUpperCase()}`
 }
 
 function statusLines(survivor: Survivor, now: number): string[] {
@@ -387,31 +757,31 @@ function statusLines(survivor: Survivor, now: number): string[] {
   if (survivor.condition === "dead") {
     lines.push(
       survivor.riseAt === null
-        ? "Dead"
-        : `Dead · rises in ${formatTime(survivor.riseAt - now)}`,
+        ? "DEAD"
+        : `DEAD · RISES IN ${formatTime(survivor.riseAt - now)}`,
     )
     return lines
   }
 
   if (infection && survivor.condition === "fainted") {
-    lines.push(`Fainted · rises in ${formatTime(infection.riseAt - now)}`)
+    lines.push(`FAINTED · RISES IN ${formatTime(infection.riseAt - now)}`)
   } else if (infection) {
     lines.push(
-      `Bitten (${infection.zone}) · faints in ${formatTime(infection.faintAt - now)}`,
+      `BITTEN (${infection.zone.toUpperCase()}) · FAINTS IN ${formatTime(infection.faintAt - now)}`,
     )
   }
 
   if (survivor.hemorrhage) {
     lines.push(
-      `${survivor.hemorrhage.slow ? "Slow bleeding" : "Hemorrhage"} · ${formatTime(survivor.hemorrhage.deadline - now)}`,
+      `${survivor.hemorrhage.slow ? "SLOW BLEEDING" : "HEMORRHAGE"} · ${formatTime(survivor.hemorrhage.deadline - now)}`,
     )
   }
 
-  if (survivor.satiety === 0) lines.push("Starving!")
-  else if (survivor.satiety <= HUNGRY_THRESHOLD) lines.push("Hungry")
+  if (survivor.satiety === 0) lines.push("STARVING!")
+  else if (survivor.satiety <= HUNGRY_THRESHOLD) lines.push("HUNGRY")
 
   if (survivor.lostLimbs.length > 0) {
-    lines.push(`Lost: ${survivor.lostLimbs.join(", ")}`)
+    lines.push(`LOST ${survivor.lostLimbs.join(", ").toUpperCase()}`)
   }
 
   return lines

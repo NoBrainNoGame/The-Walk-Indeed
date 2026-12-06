@@ -26,6 +26,7 @@ import { GameAction } from "../utils/enums.ts"
 import { memberColor } from "../world/PlanMarkers.ts"
 import type Survivor from "../world/Survivor.ts"
 import type { SurvivorTask } from "../world/Survivor.ts"
+import { palette } from "./palette.ts"
 import { PIXEL_FONT_SIZE, pixelText } from "./pixelFont.ts"
 
 const SCALE = 2
@@ -35,11 +36,9 @@ const PANEL_MARGIN = 12
 const LABEL_WIDTH = 220
 const MAX_ROWS = 11
 
-const WHITE = 0xffffff
-const MUTED = 0xa89cb8
-const HIGHLIGHT = 0xffd23c
-const PANEL = 0x140a10
-const BORDER = 0xc0182a
+const WHITE = palette.idle
+const MUTED = palette.muted
+const HIGHLIGHT = palette.active
 
 type Row = {
   label: string
@@ -370,17 +369,36 @@ export default class Planner extends Entity {
     const panelHeight = height - PANEL_MARGIN * 2
     const x = left + 16
 
+    const accent = survivor
+      ? memberColor(this._scene.survivors.indexOf(survivor))
+      : palette.title
     this._background
       .clear()
-      .rect(left - 4, top - 4, PANEL_WIDTH + 8, panelHeight + 8)
-      .fill(BORDER)
+      .rect(left + 6, top + 6, PANEL_WIDTH, panelHeight)
+      .fill({ color: palette.outline, alpha: 0.6 })
       .rect(left, top, PANEL_WIDTH, panelHeight)
-      .fill({ color: PANEL, alpha: 0.92 })
+      .fill({ color: palette.panel, alpha: 0.94 })
+      .rect(left, top, PANEL_WIDTH, panelHeight)
+      .stroke({ color: palette.title, width: 2, alignment: 1 })
+      .rect(left + 4, top + 4, PANEL_WIDTH - 8, panelHeight - 8)
+      .stroke({ color: palette.plum, width: 2, alignment: 1 })
+      .rect(left + 4, top + 4, PANEL_WIDTH - 8, LINE + 14)
+      .fill(palette.titleShadow)
+      .rect(left + 4, top + LINE + 18, PANEL_WIDTH - 8, 2)
+      .fill(accent)
+    if (this._rows[this._cursor]) {
+      this._background
+        .rect(
+          left + 8,
+          top + 10 + LINE * (this._cursor + 2),
+          PANEL_WIDTH - 16,
+          LINE,
+        )
+        .fill({ color: palette.plum, alpha: 0.9 })
+    }
 
     this._title.position.set(x, top + 12)
-    this._title.tint = survivor
-      ? memberColor(this._scene.survivors.indexOf(survivor))
-      : HIGHLIGHT
+    this._title.tint = survivor ? accent : HIGHLIGHT
 
     for (let i = 0; i < MAX_ROWS; i++) {
       const row = this._rows[i]

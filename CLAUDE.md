@@ -57,14 +57,15 @@ src/
 │   ├── collision.ts         # Feet-box collisions with sliding (+ tests)
 │   ├── vision.ts            # Line of sight raycasting on the tile grid (+ tests)
 │   ├── FogOfWar.ts          # Fog per chunk, explored memory, fading of unseen characters/furniture
-│   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
+│   ├── Character.ts         # Animated character: health, facing, gait/pose (limbs, crawl, ground), hit flash, movement
+│   ├── Effects.ts           # Corpses, blood decals and particles, head explosions, muzzle flash, floating text
 │   ├── Survivor.ts          # Survivor: inventory, weapons, orders, search, hunger, care (self/teammates), bites/infection/death, lessons
 │   ├── SurvivorBrain.ts     # Auto mode: orders, preferences, target lock & chaining, panic, medic, watch
 │   ├── PathFollower.ts      # Steering toward a goal: straight line or A* path around obstacles
-│   ├── plan.ts              # Task list per survivor (attack, move, search, repeat) (+ tests)
+│   ├── plan.ts              # Task list per survivor (attack, move, search, care, repeat, prioritize) (+ tests)
 │   ├── PlanMarkers.ts       # Draws every survivor's plan in the world, per-member colors
 │   ├── pathfinding.ts       # A* on the tile grid, 8 directions, no corner cutting (+ tests)
-│   ├── combat.ts            # Weapon skill from characteristics, melee hit/damage, shot spread (+ tests)
+│   ├── combat.ts            # Weapon skill, melee hit/damage, shot spread, Hit/gore, zombie gaits (+ tests)
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
 │   ├── Inventory.ts         # Weight-limited item stacks (+ tests)
 │   ├── loot.ts              # Container loot tables, deterministic rollLoot (tested in medical.test.ts)
@@ -73,10 +74,12 @@ src/
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   └── Zombie.ts            # Zombie AI (throttled listening, horde following, A* chasing, biting)
 ├── ui/
+│   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
 │   ├── Button.ts            # Clickable pixel-font text
 │   ├── Planner.ts           # Planning side panel (Tab/Start, pauses, world visible): orders, plans, auto preferences
+│   ├── palette.ts           # Title-screen palette shared by the HUD, planner and prompts
 │   ├── pixelFont.ts         # Pixel bitmap font loading + pixelText() helper
-│   └── SurvivalHud.ts       # Survival HUD and game over overlay
+│   └── SurvivalHud.ts       # Title-styled HUD (cards, portraits, icons, bag grid, key caps) and game over
 ├── data/                    # Static game data & persisted settings
 │   ├── actions.ts           # Character actions & soundVolume
 │   ├── characteristics.ts   # Numeric character stats (0-100, never evolve)
@@ -95,7 +98,7 @@ src/
     └── random.ts            # randomInRange/IntInRange/Entry + seeded mulberry32, hash2d, randomSeed
 ```
 
-Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
 **Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales, use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
@@ -120,4 +123,8 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Catalog typing**: `items` and `weapons` are exported as `Record<Name, Item|Weapon>` so optional fields can be read on any entry; names come from the literal definitions.
 - **Headless testing**: the running `Survival` scene is exposed as `globalThis.__SURVIVAL__` (next to `__PIXI_APP__`) for Playwright checks.
 - **Line of sight**: world stages are ordered floor, floor effects, characters, `fog.layer`, debug, sky. Anything an enemy or NPC shows in the world must respect `fog.isVisible()` (characters use `seen` / `memoryMs`); the player's survivors are always visible.
+- **Character looks**: never rotate or swap sprite textures by hand; use `Character.setGait` (`walk`, `walk-noarm`, `walk-noleg`, `crawl`) and `setPose` (`lying`, `agony`, `dead`, `dead-headless`, `null` to stand). Sheet animations are `<gait>-<direction>` and the pose names.
+- **Hits** go through `receiveHit({ damage, from, gore })`; gore kills blow the head up through `Survival.effects`.
+- **Orders from the UI** go through `Survival.assignTask(actor, task)` (immediate when the incarnated survivor is in reach, else first in the task list).
+- **UI colors** come from `src/ui/palette.ts` (title screen palette).
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.
