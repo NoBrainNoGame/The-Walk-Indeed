@@ -106,7 +106,7 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Scene time**: gameplay timers use `Survival.time` (ms, frozen on game over and while `Survival.paused`), never `Date.now()`.
 - **Pause**: while the planner is open, `Survival.update` only updates the HUD and the planner: world entities, fog and terrain are frozen.
 - **Survivor control**: the selected survivor reads input (or runs its plan as autopilot); every other one is driven by its `SurvivorBrain` (moves via `PathFollower`).
-- **Pointer events**: world clicks go to `Survival._pointerCatcher`, a full-screen static container *under* the world. Never make the scene or world container `static`: Pixi would then hit-test every child (fog, tiles) and they would swallow clicks meant for sprites.
+- **Pointer events**: world clicks go to `Survival._pointerCatcher`, a full-screen static container _under_ the world. Never make the scene or world container `static`: Pixi would then hit-test every child (fog, tiles) and they would swallow clicks meant for sprites.
 - **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
 - **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
 - **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.
