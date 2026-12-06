@@ -25,6 +25,7 @@ import { randomInRange } from "../utils/random.ts"
 import type Character from "./Character.ts"
 
 const BLOOD_COLORS = [0xc0182a, 0x8a0f1e, 0x52162c]
+const SPLINTER_COLORS = [0x8a6444, 0xa27a52, 0x5e4230]
 const HEAD_OFFSET = -12
 
 type Decal = { sprite: Sprite; bornAt: number }
@@ -201,7 +202,17 @@ export default class Effects extends Entity {
     this._addDecal(sprite)
   }
 
-  public blood(x: number, y: number, fromX: number, fromY: number): void {
+  public splinters(x: number, y: number): void {
+    this.blood(x, y - 10, x, y + 10, SPLINTER_COLORS)
+  }
+
+  public blood(
+    x: number,
+    y: number,
+    fromX: number,
+    fromY: number,
+    colors: readonly number[] = BLOOD_COLORS,
+  ): void {
     const dx = x - fromX
     const dy = y - fromY
     const length = Math.hypot(dx, dy) || 1
@@ -217,7 +228,7 @@ export default class Effects extends Entity {
       const size = Math.random() < 0.3 ? 4 : 2
       sprite.width = size
       sprite.height = size
-      sprite.tint = BLOOD_COLORS[i % BLOOD_COLORS.length] ?? 0xc0182a
+      sprite.tint = colors[i % colors.length] ?? 0xc0182a
       sprite.position.set(Math.round(x), Math.round(y + HEAD_OFFSET / 2))
       this.airStage.addChild(sprite)
       this._particles.push({

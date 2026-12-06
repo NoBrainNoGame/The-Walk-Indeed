@@ -15,12 +15,15 @@ import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
 import {
+  CRAFT_NAILS,
+  CRAFT_SCRAP_COST,
   INTERACT_RANGE,
   PROMPT_HOVER_GRACE_MS,
   SHOT_HIT_RADIUS,
   TILE_SIZE,
 } from "../utils/constants.ts"
 import { dist } from "../utils/math.ts"
+import type { Site } from "../world/Camp.ts"
 import { meleeHitChance, shotSpread, weaponSkill } from "../world/combat.ts"
 import { amputationChance, stabilizeChance } from "../world/medical.ts"
 import { memberColor } from "../world/PlanMarkers.ts"
@@ -49,6 +52,8 @@ type Subject =
   | { kind: "target"; target: AttackTarget }
   | { kind: "teammate"; survivor: Survivor }
   | { kind: "container"; spot: ContainerSpot }
+  | { kind: "site"; site: Site }
+  | { kind: "ground"; point: PointData }
 
 const ROW_HEIGHT = 22
 const PADDING = 8
@@ -70,6 +75,7 @@ export default class ActionPrompts extends Entity {
   private _iconsUsed = 0
   private readonly _pointer = { x: 0, y: 0 }
   private _hovered: Subject | null = null
+  private _menu: Subject | null = null
   private _hoverGraceMs = 0
   private _overPanel = false
 
@@ -89,7 +95,10 @@ export default class ActionPrompts extends Entity {
   public override onUpdate(ticker: Ticker): void {
     this._drawOverheads()
 
-    const subject = this._world.isGameOver ? null : this._subjectAt()
+    const subject =
+      this._world.isGameOver || this._menu || this._overPanel
+        ? null
+        : this._subjectAt(this._pointer)
     if (subject) {
       this._hovered = subject
       this._hoverGraceMs = PROMPT_HOVER_GRACE_MS
@@ -132,10 +141,28 @@ export default class ActionPrompts extends Entity {
     this._pointer.y = event.global.y + this._world.camera.view.y
   }
 
-  private _subjectAt(): Subject | null {
+  public get menuOpen(): boolean {
+    return this._menu !== null
+  }
+
+  /**
+   * Pins the actions offered at `point` (right click) until one is picked
+   * or the menu is closed; the world waits meanwhile.
+   */
+  public openMenu(point: PointData): void {
+    this._hovered = null
+    this._menu = this._subjectAt(point) ?? {
+      kind: "ground",
+      point: { x: point.x, y: point.y },
+    }
+  }
+
+  public closeMenu(): void {
+    this._menu = null
+  }
+
+  private _subjectAt(point: PointData): Subject | null {
     const world = this._world
-    const point = this._pointer
-    if (this._overPanel) return null
 
     for (const survivor of world.survivors) {
       if (
@@ -152,6 +179,12 @@ export default class ActionPrompts extends Entity {
     const tx = Math.floor(point.x / TILE_SIZE)
     const ty = Math.floor(point.y / TILE_SIZE)
     if (!world.fog.isExplored(tx, ty)) return null
+    const site = world.camp.siteAt(tx, ty) ?? world.camp.siteAt(tx, ty + 1)
+    if (site && !site.isDestroyed) {
+      if (site.needsWork || (site.built && site.kind === "workbench")) {
+        return { kind: "site", site }
+      }
+    }
     const spot = world.terrain.findContainer(point, TILE_SIZE * 0.6)
     if (spot && !world.terrain.isOpened(spot.tx, spot.ty)) {
       return { kind: "container", spot }
@@ -161,6 +194,14 @@ export default class ActionPrompts extends Entity {
 
   private _prompts(): Prompt[] {
     const prompts: Prompt[] = []
+    if (this._menu) {
+      const menu = this._subjectPrompt(this._menu)
+      if (menu) {
+        prompts.push(this._pinned(menu))
+        return prompts
+      }
+      this._menu = null
+    }
     const hovered = this._hovered
 
     for (const patient of this._world.survivors) {
@@ -170,24 +211,109 @@ export default class ActionPrompts extends Entity {
 
     if (!hovered) return prompts
 
-    if (hovered.kind === "target") {
-      if (this._world.isValidTarget(hovered.target)) {
-        prompts.push(this._attackPrompt(hovered.target))
-      } else this._hovered = null
-    } else if (hovered.kind === "container") {
-      prompts.push(this._searchPrompt(hovered.spot))
-    } else if (
-      hovered.survivor.canAct &&
-      !prompts.some(
+    if (
+      hovered.kind === "teammate" &&
+      prompts.some(
         (prompt) =>
           prompt.key === `care-${hovered.survivor.preset.displayName}`,
       )
     ) {
-      const prompt = this._teammatePrompt(hovered.survivor)
-      if (prompt.options.length > 0) prompts.push(prompt)
+      return prompts
     }
-
+    const prompt = this._subjectPrompt(hovered)
+    if (prompt) prompts.push(prompt)
+    else this._hovered = null
     return prompts
+  }
+
+  private _subjectPrompt(subject: Subject): Prompt | null {
+    switch (subject.kind) {
+      case "target":
+        return this._world.isValidTarget(subject.target)
+          ? this._attackPrompt(subject.target)
+          : null
+      case "container":
+        return this._world.terrain.isOpened(subject.spot.tx, subject.spot.ty)
+          ? null
+          : this._searchPrompt(subject.spot)
+      case "site":
+        return subject.site.isDestroyed ||
+          (!subject.site.needsWork && subject.site.kind !== "workbench")
+          ? null
+          : this._sitePrompt(subject.site)
+      case "teammate": {
+        if (!subject.survivor.canAct) return null
+        const prompt = this._teammatePrompt(subject.survivor)
+        return prompt.options.length > 0 ? prompt : null
+      }
+      case "ground":
+        return this._groundPrompt(subject.point)
+    }
+  }
+
+  /**
+   * The right-click version of a prompt: picking an option closes the menu
+   * first, so the order is given to a running world.
+   */
+  private _pinned(prompt: Prompt): Prompt {
+    return {
+      ...prompt,
+      key: "menu",
+      options: [
+        ...prompt.options.map((option) => {
+          const run = option.run
+          return {
+            ...option,
+            run: run
+              ? () => {
+                  this._world.closeMenu()
+                  run()
+                }
+              : null,
+          }
+        }),
+        {
+          color: palette.muted,
+          actor: "",
+          text: "CLOSE",
+          run: () => this._world.closeMenu(),
+        },
+      ],
+    }
+  }
+
+  private _groundPrompt(point: PointData): Prompt {
+    const world = this._world
+    const tx = Math.floor(point.x / TILE_SIZE)
+    const ty = Math.floor(point.y / TILE_SIZE)
+    const reachable =
+      world.fog.isExplored(tx, ty) && world.terrain.isWalkable(point)
+    const options: Option[] = this._members().map(({ survivor, color }) => ({
+      color,
+      actor: shortName(survivor),
+      text: reachable
+        ? `GO ${Math.round(dist(survivor.position, point) / TILE_SIZE)}M`
+        : "CANNOT GO",
+      run: reachable
+        ? this._assign(survivor, {
+            kind: "move",
+            point: { x: point.x, y: point.y },
+          })
+        : null,
+    }))
+    options.push({
+      color: palette.title,
+      actor: "CAMP",
+      text: "BUILD...",
+      run: () => world.setBuildMode(world.lastBuildMode),
+    })
+    return {
+      key: "hover",
+      title: "ACTIONS",
+      titleColor: palette.active,
+      anchor: point,
+      options,
+    }
   }
 
   private _members(): { survivor: Survivor; color: number }[] {
@@ -310,6 +436,50 @@ export default class ActionPrompts extends Entity {
       title: `SEARCH THE ${spot.kind.toUpperCase()}`,
       titleColor: palette.active,
       anchor: center,
+      options,
+    }
+  }
+
+  private _sitePrompt(site: Site): Prompt {
+    const name = site.definition.displayName.toUpperCase()
+    if (!site.needsWork) {
+      return {
+        key: "hover",
+        title: `${name}: CRAFT ${CRAFT_NAILS} NAILS`,
+        titleColor: palette.active,
+        anchor: site.position,
+        options: this._members().map(({ survivor, color }) => {
+          const near =
+            dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
+          const scrap = survivor.inventory.count("scrap") >= CRAFT_SCRAP_COST
+          return {
+            color,
+            actor: shortName(survivor),
+            text: !near ? "TOO FAR" : scrap ? "CRAFT NOW" : "NEEDS SCRAP",
+            run: near && scrap ? () => survivor.craft(site) : null,
+          }
+        }),
+      }
+    }
+    const verb = site.built ? "REPAIR" : "BUILD"
+    const options = this._members().map(({ survivor, color }) => {
+      const refusal =
+        survivor.workSite === site ? "WORKING" : survivor.workRefusal(site)
+      const seconds = Math.ceil(
+        (site.workMs - site.progressMs) / 1000 / survivor.buildSpeed(site),
+      )
+      return {
+        color,
+        actor: shortName(survivor),
+        text: refusal ?? `${verb} ${seconds}S`,
+        run: refusal ? null : this._assign(survivor, { kind: "build", site }),
+      }
+    })
+    return {
+      key: "hover",
+      title: `${verb} THE ${name}`,
+      titleColor: site.built ? palette.title : palette.active,
+      anchor: site.position,
       options,
     }
   }

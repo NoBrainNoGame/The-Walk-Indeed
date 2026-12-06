@@ -112,7 +112,7 @@ Légende :
   - **Besoins** : mange quand il a faim, se soigne sous 50 % de PV, s'ampute lui-même si aucun *Medic* n'est disponible ou s'il reste moins de 20 s.
   - **Panique** : chaque seconde, si au moins 2 + `mentalHealth`/25 zombies sont à moins de 4 tuiles, chance de paniquer de (1 − `mentalHealth`/100) × 0,5, réduite jusqu'à moitié par le `leadership` du personnage incarné s'il est à moins de 8 tuiles. Paniqué, il crie et fuit pendant 4 s (vers l'incarné si c'est à l'opposé de la menace).
 - `[x]` **Menu de planification** (`src/ui/Planner.ts`) : `Tab` / `Start` **met le jeu en pause** (temps, monde, brouillard et IA figés ; seuls le HUD et le menu vivent) ; `Tab`, `Escape` ou `B` reprennent. **Le jeu reste visible** : le menu est un panneau à gauche et la caméra se centre sur le membre édité dans la partie libre de l'écran. Navigation `Z`/`S` (ligne), `Q`/`D` ou clic (valeur), `W`/`X` ou clic sur un survivant dans le monde (membre). Pour chaque membre : **ordre**, direction de veille, **plan**, leçon, puis **préférences de mode auto** :
-  - **comportement par défaut** sans ordre : suivre le personnage incarné, rester sur place, errer autour (`[ ]` rentrer au camp, patrouiller : phase 5) ;
+  - **comportement par défaut** sans ordre : suivre le personnage incarné, rester sur place, errer autour, **rentrer au camp** (erre à moins de `CAMP_RADIUS_TILES` = 5 tuiles du feu de camp) ou **patrouiller** (fait le tour des structures bâties, dans le sens des aiguilles d'une montre autour du feu) ; sans camp, ces deux comportements suivent le meneur ;
   - **attitude** : *agressif* (attaque tout zombie repéré), *défensif* (attaque ceux qui approchent à moins de 3 tuiles, ou ceux qu'il repère en veille ; défaut), *discret* (évite le combat et les armes à feu, recule) ;
   - **armes à feu** autorisées ou non (bruit) ;
   - **seuil de fuite** : jamais, 10 %, 25 % (défaut) ou 50 % des PV.
@@ -141,7 +141,8 @@ Légende :
   - Détecte le survivant le plus proche si `dist < survivor.soundRadius + ZOMBIE_DETECTION_RADIUS` et marche vers sa position.
   - **Bruit fort** (`Survival.makeNoise`, actions de volume ≥ `NOISE_WAVE_MIN_VOLUME` = 1 : combat `fight` 1, fouille `search` 1,5, construction `build` 2, cri `scream` 3, tir `shot` 10, explosion 20) : **tous les zombies dans le rayon** (`volume × SOUND_RADIUS_PER_VOLUME`) se dirigent vers la source. Un travail bruyant qui dure (fouille, construction) renvoie une onde toutes les `NOISE_REPEAT_MS` = 1,2 s.
   - **Le bruit se voit** : chaque bruit fort envoie une **onde** visible au-dessus du brouillard (`Effects.noiseWave`, `noiseStage`) : trois anneaux décalés qui s'étendent jusqu'au rayon réel du bruit et s'estompent (`NOISE_WAVE_MS` = 1,1 s, allongé pour les grands rayons), en jaune, et en rouge à partir du volume 5 (tirs).
-  - **Hordes** : les zombies à moins de `HORDE_RADIUS` = 3 tuiles les uns des autres forment une horde. Un zombie qui **croise une horde la suit** : il va là où va le membre le plus proche qui poursuit quelque chose, sinon il marche avec elle (cap moyen de la horde, attiré vers son centre). Seul, il rejoint le zombie le plus proche qu'il entend.
+  - **Le bruit se voit** : chaque bruit (`Survival.makeNoise`) dessine une onde de 3 anneaux décalés dont le rayon est celui où il porte (volume × `SOUND_RADIUS_PER_VOLUME`), jaune (fouille, construction) ou rouge (tir, volume ≥ 5) ; les zombies dans le rayon se dirigent vers la source.
+  - **Hordes spontanées** : un zombie qui **voit** (à moins de `HORDE_RADIUS` = 4 tuiles) ou **entend** un autre zombie marcher **d'un pas décidé** vers quelque chose (il a une cible) le suit jusqu'au même endroit ; ses suiveurs sont à leur tour suivis, et la horde grossit en chaîne. Des zombies qui **errent sans but s'ignorent** : aucune horde ne se forme. Il suffit donc qu'un seul zombie entende un bruit humain pour qu'une horde se forme autour de lui.
   - Visualiseurs debug (rayon sonore rouge des survivants, rayon de détection vert des zombies) dans `debugStage`, **masqués par défaut et affichés avec `F3`**.
 - `[x]` **Afflux continu** (`src/world/difficulty.ts`) : 20 zombies au départ, puis un zombie apparaît juste hors champ à intervalle régulier tant que le plafond n'est pas atteint. Avec le temps survécu, le plafond monte (+15 par minute, max 200) et l'intervalle baisse (3 s → 0,4 s, −0,4 s par minute).
 - `[x]` **Disparition** : un zombie sans cible à plus de 40 tuiles de la caméra disparaît (sans compter comme tué).
@@ -229,8 +230,27 @@ Légende :
 - `[x]` **Inventaire** (`src/world/Inventory.ts`) : limité par le poids (`INVENTORY_MAX_WEIGHT` = 20 kg). Objets (`src/data/items.ts`) : armes, munitions de pistolet, conserves (+40), chips (+15), soda (+10), bandages (+20 PV), trousses de soin (+60 PV, moitié sans `firstAid`/`medicine`), planches, clous, ferraille (pour la construction de la phase 5).
 - `[x]` **Faim** : la satiété (0-100) baisse de `HUNGER_PER_MINUTE` = 8 points par minute, ×0,75 à ×1,25 selon `metabolism` (un métabolisme élevé résiste mieux à l'infection mais mange plus). « Hungry » sous `HUNGRY_THRESHOLD` = 30 ; à 0, le survivant perd `STARVATION_DAMAGE_PER_MINUTE` = 10 PV par minute et finit par mourir (puis se relever). `A` / `LB` mange l'aliment qui comble le mieux la faim sans gaspiller.
 - `[x]` **Soins** : `C` / `RB` traite le problème le plus urgent : amputer, sinon stopper une hémorragie, sinon soigner les PV avec le meilleur objet médical disponible.
-- `[ ]` **Matériaux** : ramassés mais pas encore utilisés (construction en phase 5). `[ ]` Soif, cuisine, chasse.
-- `[ ]` **Construction de camp** : poser des barricades, murs, postes de guet, ateliers (sauvegardés par position dans la persistance différentielle).
+- `[x]` **Matériaux** : planches, clous et ferraille servent à construire et réparer (Larry part avec 4 planches et 20 clous). `[ ]` Soif, cuisine, chasse.
+- `[x]` **Construction de camp** (`src/world/Camp.ts`, catalogue `src/data/structures.ts`) :
+  - **Mode construction** : `B` (stick droit cliqué à la manette) ou `BUILD...` dans le menu clic droit. Une **barre** en bas de l'écran liste les structures avec leur icône et leur coût (vert si le meneur a les matériaux), cliquable ; `R` ou la molette fait défiler, clic droit / `Escape` / `B` quitte. Un **fantôme** de la structure suit la souris sur la grille, vert si la case est valable, rouge sinon (`Already taken`, `Blocked`, `Unexplored`, `One campfire per camp`, `Too far from the camp` au-delà de 3 × `CAMP_RADIUS_TILES` = 15 tuiles du feu de camp).
+  - Cliquer pose un **chantier** (pointillés) et l'ajoute à la liste de tâches du meneur : le premier est commencé tout de suite, les suivants sont mis en file (tâche `build`, jamais répétée). Il va au chantier, **paie les matériaux une seule fois** (le chantier garde l'avancement : plusieurs membres peuvent s'y relayer), puis travaille (`build`, bruyant : une onde toutes les `NOISE_REPEAT_MS` = 1,2 s qui attire les zombies). Bouger annule le travail.
+  - Structures :
+
+    | Structure | Coût | PV | Durée | Bloque | Cache la vue | Requiert |
+    |---|---|---|---|---|---|---|
+    | Feu de camp (animé, centre du camp) | 1 planche | 60 | 4 s | non | non | — |
+    | Barricade | 2 planches, 4 clous | 120 | 6 s | oui | non | — |
+    | Mur de planches | 3 planches, 6 clous, 1 ferraille | 300 | 10 s | oui | oui | ingénierie ou mécanique |
+    | Poste de guet | 6 planches, 10 clous, 2 ferraille | 200 | 16 s | oui | non | ingénierie ou mécanique |
+    | Atelier | 4 planches, 6 clous, 2 ferraille | 150 | 10 s | oui | non | mécanique |
+
+  - Ingénieurs et membres qui ont la connaissance requise construisent ×`BUILD_KNOWLEDGE_SPEED` = 1,5 plus vite. Une structure bâtie bloque le passage et les tirs (et la vue pour les murs) : elle compte dans le pathfinding des survivants ; les personnages sur la case sont poussés à côté.
+  - **Zombies contre structures** : les zombies ne contournent pas le camp, ils foncent droit sur leur cible ; bloqués par une structure, ils la frappent (`ZOMBIE_STRUCTURE_DAMAGE` = 10 par coup, cadence d'attaque des zombies), éclats de bois, flash rouge et barre de PV. À 0 PV la structure est détruite.
+  - **Réparation** : survoler une structure abîmée → `REPAIR` par membre (`REPAIR_COST` = 1 planche, `REPAIR_MS` = 3 s, rend tous les PV).
+  - **Atelier** : survoler un atelier → `CRAFT 6 NAILS` (1 ferraille → `CRAFT_NAILS` = 6 clous en `CRAFT_MS` = 3 s, à portée).
+  - **Poste de guet** : les survivants à moins de `WATCHTOWER_REACH` (1,6 tuile) voient `WATCHTOWER_VISION_BONUS_TILES` = 7 tuiles plus loin.
+  - Bulles au survol d'un chantier : `BUILD 6S` (durée pour ce membre) ou le refus (`NEEDS ENGINEERING`, `NEEDS 2 PLANKS`).
+  - `[ ]` Sauvegarde des structures (persistance différentielle).
 
 ---
 
@@ -244,6 +264,8 @@ Légende :
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
   - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `F` fouiller, `A` manger, `C` soigner (un coéquipier blessé à portée en priorité, sinon soi-même), `W`/`X` personnage précédent/suivant, `V` mode auto de toute la troupe, `Escape` Cancel, `Enter` Select, `Tab` planificateur). Un appui plus court qu'une frame est quand même pris en compte.
+  - `B` mode construction (cf. 6), `R` / molette : structure suivante.
+  - **Clic droit : menu d'actions** épinglé à l'endroit cliqué, qui **met le jeu en pause** tant qu'il est ouvert (comme le planificateur) : mêmes options que la bulle de survol du sujet (zombie, corps, meuble, coéquipier, chantier, atelier), ou sur le sol `GO 6M` par membre (tâche `move`) et `BUILD...`, plus `CLOSE`. Choisir une option ferme le menu et donne l'ordre ; `Escape`, clic gauche ailleurs ou `Tab` le ferment. En mode construction, le clic droit quitte le mode.
   - Souris : clic sur un zombie pour l'attaquer (cf. 5.2), clic sur un survivant pour l'incarner ; en pause, clic dans le monde pour planifier (cf. 4.2), clic sur un survivant pour éditer son plan, clic sur les valeurs du planificateur.
   - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, X fouiller, LB manger, RB soigner, LT/RT personnage précédent/suivant, Select mode auto de toute la troupe, B Cancel, Start planificateur).
   - `F3` : affiche/masque les visualiseurs de debug.

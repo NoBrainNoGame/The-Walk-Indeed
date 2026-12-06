@@ -17,9 +17,10 @@ import {
   TILE_SIZE,
   VISION_INTERVAL_MS,
   VISION_RADIUS_TILES,
+  WATCHTOWER_VISION_BONUS_TILES,
 } from "../utils/constants.ts"
 import type Character from "./Character.ts"
-import { computeVisibility, type TilePoint, tileKey } from "./vision.ts"
+import { computeVisibility, tileKey, type VisionOrigin } from "./vision.ts"
 
 const UNSEEN = 0
 const REMEMBERED = 1
@@ -35,7 +36,7 @@ type FogChunk = {
   states: Uint8Array
 }
 
-const origins: TilePoint[] = []
+const origins: VisionOrigin[] = []
 const red = (FOG_COLOR >> 16) & 255
 const green = (FOG_COLOR >> 8) & 255
 const blue = FOG_COLOR & 255
@@ -110,6 +111,9 @@ export default class FogOfWar {
       origins.push({
         tx: Math.floor(survivor.position.x / TILE_SIZE),
         ty: Math.floor(survivor.position.y / TILE_SIZE),
+        radius: this._world.camp.nearWatchtower(survivor.position)
+          ? VISION_RADIUS_TILES + WATCHTOWER_VISION_BONUS_TILES
+          : VISION_RADIUS_TILES,
       })
     }
 

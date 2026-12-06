@@ -61,7 +61,7 @@ export const characters = {
     description: "A lone hunter who can fix any engine",
     sprite: "larry",
     background: "mechanic",
-    items: { bat: 1, cannedFood: 1, nails: 20 },
+    items: { bat: 1, cannedFood: 1, nails: 20, planks: 4 },
     characteristics: {
       mentalHealth: 60,
       leadership: 60,

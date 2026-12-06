@@ -10,19 +10,25 @@ export function tileKey(tx: number, ty: number): number {
 export type TilePoint = { tx: number; ty: number }
 
 /**
+ * Where someone looks from, optionally farther than the default radius.
+ */
+export type VisionOrigin = TilePoint & { radius?: number }
+
+/**
  * Tiles seen from `origins`: rays are cast to every tile of the square
  * perimeter of `radius`, stopping on opaque tiles (which are seen) and beyond
  * `radius`.
  */
 export function computeVisibility(
-  origins: readonly TilePoint[],
-  radius: number,
+  origins: readonly VisionOrigin[],
+  defaultRadius: number,
   isOpaque: (tx: number, ty: number) => boolean,
   visible = new Set<number>(),
 ): Set<number> {
   visible.clear()
 
-  for (const { tx: ox, ty: oy } of origins) {
+  for (const { tx: ox, ty: oy, radius: own } of origins) {
+    const radius = own ?? defaultRadius
     visible.add(tileKey(ox, oy))
 
     for (let i = -radius; i <= radius; i++) {

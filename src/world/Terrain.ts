@@ -94,6 +94,13 @@ export default class Terrain {
     Sprite,
     { tx: number; ty: number; isContainer: boolean }
   >()
+  /**
+   * Built structures that block movement or sight (set by the camp).
+   */
+  public structures: {
+    isSolidTile: (tx: number, ty: number) => boolean
+    isOpaqueTile: (tx: number, ty: number) => boolean
+  } | null = null
   private _sheet!: Spritesheet
   private _waterFrame = 0
   private _waterCooldownMs = WATER_FRAME_MS
@@ -139,7 +146,8 @@ export default class Terrain {
     return (
       data.ground[index] === Ground.Wall ||
       prop === Prop.Tree ||
-      prop === Prop.Pine
+      prop === Prop.Pine ||
+      (this.structures?.isOpaqueTile(tx, ty) ?? false)
     )
   }
 
@@ -156,14 +164,15 @@ export default class Terrain {
     }
   }
 
-  public isSolidTile(tx: number, ty: number): boolean {
+  public isSolidTile(tx: number, ty: number, withStructures = true): boolean {
     const cx = Math.floor(tx / CHUNK_TILES)
     const cy = Math.floor(ty / CHUNK_TILES)
     const data = this.chunk(cx, cy)
     const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
     return (
       isSolidGround(data.ground[index] ?? 0) ||
-      (data.props[index] ?? 0) !== Prop.None
+      (data.props[index] ?? 0) !== Prop.None ||
+      (withStructures && (this.structures?.isSolidTile(tx, ty) ?? false))
     )
   }
 
@@ -262,10 +271,20 @@ export default class Terrain {
    * Distance travelled from `from` along a unit direction before hitting a
    * solid tile, capped at `range`.
    */
-  public raycast(from: PointData, dx: number, dy: number, range: number) {
+  public raycast(
+    from: PointData,
+    dx: number,
+    dy: number,
+    range: number,
+    withStructures = true,
+  ) {
     const step = TILE_SIZE / 4
     for (let distance = step; distance < range; distance += step) {
-      if (this.isSolidAt(from.x + dx * distance, from.y + dy * distance)) {
+      const x = from.x + dx * distance
+      const y = from.y + dy * distance
+      const tx = Math.floor(x / TILE_SIZE)
+      const ty = Math.floor(y / TILE_SIZE)
+      if (this.isSolidTile(tx, ty, withStructures)) {
         return distance
       }
     }
@@ -334,6 +353,21 @@ export default class Terrain {
   public destroy(): void {
     for (const [key, chunkView] of this._views) this._hide(key, chunkView)
     this._data.clear()
+  }
+
+  public get sheet(): Spritesheet {
+    return this._sheet
+  }
+
+  /**
+   * Opened containers and what is left in them (world diff to save).
+   */
+  public get openedContainers(): [string, ItemStacks][] {
+    return [...this._opened.entries()]
+  }
+
+  public restoreOpened(entries: [string, ItemStacks][]): void {
+    for (const [key, stacks] of entries) this._opened.set(key, stacks)
   }
 
   private _texture(name: string): Texture {

@@ -512,6 +512,8 @@ function describeStep(step: SurvivorTask): string {
       return `Search the ${step.spot.kind}`
     case "care":
       return `Treat ${step.patient.preset.displayName}`
+    case "build":
+      return `${step.site.built ? "Repair" : "Build"} the ${step.site.definition.displayName.toLowerCase()}`
   }
 }
 

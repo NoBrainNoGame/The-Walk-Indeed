@@ -13,8 +13,10 @@ import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import { backgrounds } from "../data/backgrounds.ts"
+import { type ItemName, items } from "../data/items.ts"
 import { knowledges } from "../data/knowledges.ts"
 import { orderKinds } from "../data/orders.ts"
+import { structureCatalog, structureNames } from "../data/structures.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
@@ -53,6 +55,7 @@ const CONTROLS: [string, string][] = [
   ["C", "care"],
   ["W X", "switch"],
   ["V", "auto"],
+  ["B", "build"],
   ["TAB", "plan"],
 ]
 
@@ -82,6 +85,8 @@ export default class SurvivalHud extends Entity {
   private readonly _hint = this._text(0, 0, 0.5)
   private readonly _hintFrame = new Graphics()
   private readonly _controls = new Container({ label: "controls" })
+  private readonly _buildBar = new Container({ label: "build bar" })
+  private _buildKey = ""
   private readonly _toastLayer = new Container({ label: "toasts" })
   private readonly _toasts: Toast[] = []
   private readonly _scanlines = new Graphics({ label: "scanlines" })
@@ -132,6 +137,7 @@ export default class SurvivalHud extends Entity {
       this._hintFrame,
       this._hint,
       this._controls,
+      this._buildBar,
       this._toastLayer,
       this._scanlines,
       this._gameOver,
@@ -156,6 +162,7 @@ export default class SurvivalHud extends Entity {
     this._showTroop(width)
     this._showSurvivor(survivor, width, height)
     this._updateToasts(ticker.deltaMS, height)
+    this._showBuildBar(width, height)
 
     if (
       this._gameOver.visible &&
@@ -589,6 +596,101 @@ export default class SurvivalHud extends Entity {
     }
 
     return ""
+  }
+
+  /**
+   * Structures the leader can place, with their cost; click to pick one.
+   */
+  private _showBuildBar(width: number, height: number): void {
+    const scene = this._scene
+    const builder = scene.leader
+    const mode = scene.paused || scene.isGameOver ? null : scene.buildMode
+    this._buildBar.visible = mode !== null
+    if (!mode) return
+
+    const bag = builder?.inventory
+    const key = `${mode}|${width}|${bag?.count("planks")}|${bag?.count("nails")}|${bag?.count("scrap")}`
+    if (key === this._buildKey) return
+    this._buildKey = key
+    for (const child of this._buildBar.removeChildren()) {
+      child.destroy({ children: true })
+    }
+
+    const sheet = scene.terrain.sheet
+    const entryWidth = 128
+    const entryHeight = 104
+    let x = 0
+    for (const name of structureNames) {
+      const definition = structureCatalog[name]
+      const entry = new Container({ x })
+      const selected = name === mode
+      const frame = new Graphics()
+      panel(frame, 0, 0, entryWidth, entryHeight)
+      if (selected) {
+        frame
+          .rect(2, 2, entryWidth - 4, entryHeight - 4)
+          .stroke({ color: palette.active, width: 2, alignment: 1 })
+      }
+      entry.addChild(frame)
+
+      const texture =
+        sheet.textures[`tiles-${definition.frame}`] ??
+        sheet.animations[definition.frame]?.[0]
+      if (texture) {
+        const icon = new Sprite(texture)
+        icon.anchor.set(0.5, 1)
+        icon.position.set(entryWidth / 2, 46)
+        entry.addChild(icon)
+      }
+
+      const title = pixelText({
+        text: definition.displayName.toUpperCase(),
+        scale: SCALE,
+        anchor: { x: 0.5, y: 0 },
+        position: { x: entryWidth / 2, y: 50 },
+      })
+      title.tint = selected ? palette.active : palette.title
+      entry.addChild(title)
+
+      const missing = Object.entries(definition.cost).some(
+        ([item, count]) =>
+          (builder?.inventory.count(item as ItemName) ?? 0) < (count ?? 0),
+      )
+      const cost = pixelText({
+        text: Object.entries(definition.cost)
+          .map(
+            ([item, count]) =>
+              `${count} ${items[item as ItemName].displayName}`,
+          )
+          .join("\n")
+          .toUpperCase(),
+        scale: 1,
+        anchor: { x: 0.5, y: 0 },
+        position: { x: entryWidth / 2, y: 50 + LINE },
+        style: { lineHeight: PIXEL_FONT_SIZE + 2 },
+      })
+      cost.tint = missing ? palette.muted : palette.good
+      entry.addChild(cost)
+
+      entry.eventMode = "static"
+      entry.cursor = "pointer"
+      entry.on("pointertap", () => scene.setBuildMode(name))
+      this._buildBar.addChild(entry)
+      x += entryWidth + 8
+    }
+
+    const hint = pixelText({
+      text: "CLICK TO PLACE  -  R / WHEEL TO CYCLE  -  RIGHT CLICK TO CANCEL",
+      scale: SCALE,
+      anchor: { x: 0.5, y: 1 },
+      position: { x: (x - 8) / 2, y: -6 },
+    })
+    hint.tint = palette.active
+    this._buildBar.addChild(hint)
+    this._buildBar.position.set(
+      Math.round((width - x + 8) / 2),
+      height - MARGIN - 26 - entryHeight - 14,
+    )
   }
 
   private _buildControls(): void {

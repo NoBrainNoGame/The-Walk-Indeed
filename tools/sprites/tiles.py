@@ -352,6 +352,120 @@ def speckle_in(image: Image.Image, target: Color, color: Color, count: int, seed
         image.putpixel(spot, color)
 
 
+PLANK = rgb("#8a6444")
+PLANK_LIGHT = rgb("#a27a52")
+PLANK_DARK = rgb("#5e4230")
+NAIL = rgb("#b8aec8")
+METAL = rgb("#6a6276")
+METAL_DARK = rgb("#4e4858")
+FIRE = rgb("#f2c45a")
+FIRE_HOT = rgb("#fff0b0")
+FIRE_RED = rgb("#c0182a")
+EMBER = rgb("#e07030")
+BLUEPRINT = (255, 210, 60, 200)
+
+
+def plank_h(image: Image.Image, x0: int, x1: int, y: int, height: int = 3) -> None:
+    box(image, x0, y, x1, y + height - 1, PLANK)
+    box(image, x0, y, x1, y, PLANK_LIGHT)
+    box(image, x0, y + height - 1, x1, y + height - 1, PLANK_DARK)
+
+
+def barricade() -> Image.Image:
+    image = canvas(GRID, 24)
+    for x in (4, 19):
+        box(image, x, 5, x + 1, 21, PLANK_DARK)
+    for i in range(10):
+        image.putpixel((3 + i * 2, 6 + i), PLANK_DARK)
+        image.putpixel((4 + i * 2, 6 + i), PLANK)
+        image.putpixel((20 - i * 2, 6 + i), PLANK_DARK)
+        image.putpixel((19 - i * 2, 6 + i), PLANK)
+    plank_h(image, 1, 22, 9)
+    plank_h(image, 2, 21, 15)
+    for x in (3, 20):
+        image.putpixel((x, 10), NAIL)
+        image.putpixel((x, 16), NAIL)
+    return with_shadow(image, 10)
+
+
+def plank_wall() -> Image.Image:
+    image = canvas(GRID, 32)
+    for y in range(4, 30, 4):
+        plank_h(image, 0, 23, y, 4)
+    for x in (2, 21):
+        box(image, x, 4, x + 1, 31, PLANK_DARK)
+        for y in range(6, 30, 4):
+            image.putpixel((x, y), NAIL)
+    box(image, 9, 12, 14, 13, METAL)
+    box(image, 9, 13, 14, 13, METAL_DARK)
+    return outline(image)
+
+
+def watchtower() -> Image.Image:
+    image = canvas(GRID, 40)
+    for x in (3, 19):
+        box(image, x, 14, x + 1, 39, PLANK_DARK)
+    for i in range(16):
+        image.putpixel((4 + i, 22 + i // 2 if i < 16 else 0), PLANK_DARK)
+        image.putpixel((19 - i, 22 + i // 2), PLANK_DARK)
+    plank_h(image, 1, 22, 12, 4)
+    box(image, 2, 4, 21, 11, PLANK_DARK)
+    box(image, 3, 5, 20, 10, INSIDE)
+    box(image, 3, 5, 20, 5, PLANK)
+    for x in (2, 8, 15, 21):
+        box(image, x, 4, x, 11, PLANK)
+    box(image, 0, 1, 23, 3, FIRE_RED)
+    box(image, 0, 3, 23, 3, rgb("#3a0610"))
+    image.putpixel((11, 8), FIRE)
+    return with_shadow(image, 10)
+
+
+def workbench() -> Image.Image:
+    image = canvas(GRID, 24)
+    for x in (3, 19):
+        box(image, x, 12, x + 1, 21, PLANK_DARK)
+    plank_h(image, 1, 22, 9, 4)
+    box(image, 2, 16, 21, 16, PLANK_DARK)
+    box(image, 5, 5, 6, 8, METAL)
+    box(image, 4, 5, 8, 5, METAL_DARK)
+    box(image, 13, 6, 19, 8, METAL)
+    box(image, 13, 6, 19, 6, NAIL)
+    image.putpixel((10, 8), NAIL)
+    image.putpixel((11, 8), NAIL)
+    return with_shadow(image, 10)
+
+
+def campfire(frame: int) -> Image.Image:
+    image = canvas(GRID, 24)
+    for i in range(12):
+        image.putpixel((6 + i, 18 - i // 4), PLANK_DARK)
+        image.putpixel((17 - i, 18 - i // 4), PLANK)
+    for x, y in ((5, 19), (8, 20), (12, 20), (16, 20), (18, 19), (4, 17), (19, 17)):
+        box(image, x, y, x + 1, y + 1, ROCK)
+    flames = [(12, 9, 4, 6), (10, 12, 2, 3), (14, 11, 2, 4)]
+    if frame:
+        flames = [(11, 8, 3, 7), (14, 12, 2, 3), (9, 11, 2, 4)]
+    for cx, cy, rx, ry in flames:
+        blob(image, cx, cy + 3, rx, ry, FIRE_RED)
+        blob(image, cx, cy + 4, max(1, rx - 1), max(1, ry - 2), FIRE)
+    blob(image, 12 if not frame else 11, 15, 1.5, 2, FIRE_HOT)
+    image.putpixel((7 + frame * 9, 5 + frame), EMBER)
+    return with_shadow(image, 9)
+
+
+def site() -> Image.Image:
+    image = canvas(GRID, 24)
+    for i in range(24):
+        if i % 4 == 3:
+            continue
+        for x, y in ((i, 0), (i, 23), (0, i), (23, i)):
+            image.putpixel((x, y), BLUEPRINT)
+    for x, y in ((8, 14), (11, 12), (14, 15)):
+        box(image, x, y, x + 3, y, PLANK)
+        box(image, x, y + 1, x + 3, y + 1, PLANK_DARK)
+    return image
+
+
 TILES: dict[str, Callable[[], Image.Image]] = {
     "grass-0": lambda: grass(1),
     "grass-1": lambda: grass(2, "tufts"),
@@ -380,6 +494,13 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "fridge-open": lambda: fridge(True),
     "crate": lambda: crate(False),
     "crate-open": lambda: crate(True),
+    "barricade": barricade,
+    "plank-wall": plank_wall,
+    "watchtower": watchtower,
+    "workbench": workbench,
+    "campfire-0": lambda: campfire(0),
+    "campfire-1": lambda: campfire(1),
+    "site": site,
 }
 
 
@@ -409,7 +530,10 @@ def main() -> None:
         json.dumps(
             {
                 "frames": frames,
-                "animations": {"water": [f"{NAME}-water-0", f"{NAME}-water-1"]},
+                "animations": {
+                    "water": [f"{NAME}-water-0", f"{NAME}-water-1"],
+                    "campfire": [f"{NAME}-campfire-0", f"{NAME}-campfire-1"],
+                },
                 "meta": {
                     "image": f"{NAME}.png",
                     "format": "RGBA8888",

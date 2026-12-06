@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { PLAN_MAX_ACTIONS } from "../utils/constants.ts"
+import type { Site } from "./Camp.ts"
 import {
   advancePlan,
   type PlannedAction,
@@ -100,5 +101,20 @@ describe("plan", () => {
       () => false,
     )
     expect(plan.map((step) => step.kind)).toEqual(["move"])
+  })
+
+  test("build steps are never repeated and drop once done", () => {
+    const site = { isDestroyed: false, needsWork: true } as unknown as Site
+    const plan: PlannedAction<Dummy>[] = []
+    togglePlannedAction(plan, { kind: "build", site })
+    togglePlannedAction(plan, { kind: "build", site })
+    expect(plan.length).toBe(0)
+    togglePlannedAction(plan, { kind: "build", site })
+    advancePlan(plan, true)
+    expect(plan.length).toBe(0)
+    togglePlannedAction(plan, { kind: "build", site })
+    Object.assign(site, { needsWork: false })
+    prunePlan(plan, () => true)
+    expect(plan.length).toBe(0)
   })
 })

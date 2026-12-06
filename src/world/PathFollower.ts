@@ -28,6 +28,7 @@ export default class PathFollower {
     private readonly _terrain: Terrain,
     private readonly _maxNodes: number,
     private readonly _repathMs: number,
+    private readonly _withStructures = true,
   ) {}
 
   public clear(): void {
@@ -71,7 +72,7 @@ export default class PathFollower {
       this._path = findPath(
         toTile(position),
         goalTile,
-        (tx, ty) => this._terrain.isSolidTile(tx, ty),
+        (tx, ty) => this._terrain.isSolidTile(tx, ty, this._withStructures),
         this._maxNodes,
       )
       this._index = 0
@@ -105,7 +106,14 @@ export default class PathFollower {
     for (const offset of SIDES) {
       origin.x = from.x - dy * side * offset
       origin.y = from.y + CHARACTER_COLLISION_OFFSET_Y + dx * side * offset
-      if (this._terrain.raycast(origin, dx, dy, distance) < distance) {
+      const free = this._terrain.raycast(
+        origin,
+        dx,
+        dy,
+        distance,
+        this._withStructures,
+      )
+      if (free < distance) {
         return false
       }
     }

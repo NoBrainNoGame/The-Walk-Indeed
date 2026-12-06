@@ -9,6 +9,7 @@ import {
   AUTO_HEAL_BELOW,
   AWARENESS_RADIUS,
   BRAIN_DECISION_MS,
+  CAMP_RADIUS_TILES,
   DEFENSIVE_RADIUS,
   FIREARM_MIN_DISTANCE,
   FLEE_DISTANCE,
@@ -61,6 +62,7 @@ export default class SurvivorBrain {
   private _planSearchStarted = false
   private _goal: Goal = null
   private _wanderPoint: Point | null = null
+  private _patrolIndex = 0
   private _wanderCooldownMs = 0
   private _lookAroundMs = 0
   private _searchSpot: ContainerSpot | null = null
@@ -204,6 +206,21 @@ export default class SurvivorBrain {
         survivor.completePlanStep()
       } else {
         this._goal = { point: patient.position, arrive: INTERACT_RANGE * 0.7 }
+      }
+      return true
+    }
+
+    if (step.kind === "build") {
+      const { site } = step
+      if (survivor.workSite === site || survivor.workSite?.needsWork) {
+        this._goal = null
+        return true
+      }
+      if (dist(survivor.position, site.position) <= INTERACT_RANGE * 0.95) {
+        this._goal = null
+        if (!survivor.startWork(site)) survivor.completePlanStep()
+      } else {
+        this._goal = { point: site.position, arrive: INTERACT_RANGE * 0.7 }
       }
       return true
     }
@@ -502,9 +519,32 @@ export default class SurvivorBrain {
         }
         return
       case "wander":
-        this._wander()
+        this._wander(this._survivor.order.anchor, WANDER_RADIUS_TILES)
+        return
+      case "camp": {
+        const center = this._world.camp.center
+        if (center) this._wander(center, CAMP_RADIUS_TILES)
+        else this._follow()
+        return
+      }
+      case "patrol":
+        this._patrol()
         return
     }
+  }
+
+  private _patrol(): void {
+    const posts = this._world.camp.patrolPoints
+    if (posts.length === 0) {
+      this._follow()
+      return
+    }
+    const survivor = this._survivor
+    this._patrolIndex %= posts.length
+    if (dist(survivor.position, posts[this._patrolIndex]) < TILE_SIZE * 1.2) {
+      this._patrolIndex = (this._patrolIndex + 1) % posts.length
+    }
+    this._goal = { point: posts[this._patrolIndex], arrive: TILE_SIZE }
   }
 
   private _follow(): void {
@@ -520,16 +560,14 @@ export default class SurvivorBrain {
         : null
   }
 
-  private _wander(): void {
-    const survivor = this._survivor
+  private _wander(anchor: PointData, radiusTiles: number): void {
     this._wanderCooldownMs -= BRAIN_DECISION_MS
     if (!this._wanderPoint || this._wanderCooldownMs <= 0) {
       this._wanderCooldownMs = randomInRange(4000, 7000)
-      const anchor = survivor.order.anchor
       this._wanderPoint = this._world.terrain.findWalkable(
         {
-          x: anchor.x + randomInRange(-1, 1) * WANDER_RADIUS_TILES * TILE_SIZE,
-          y: anchor.y + randomInRange(-1, 1) * WANDER_RADIUS_TILES * TILE_SIZE,
+          x: anchor.x + randomInRange(-1, 1) * radiusTiles * TILE_SIZE,
+          y: anchor.y + randomInRange(-1, 1) * radiusTiles * TILE_SIZE,
         },
         3,
       )

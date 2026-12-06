@@ -1,5 +1,6 @@
 import type { PointData } from "pixi.js"
 import { PLAN_MAX_ACTIONS } from "../utils/constants.ts"
+import type { Site } from "./Camp.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 
 /**
@@ -23,6 +24,7 @@ export type PlannedAction<
   | { kind: "move"; point: PointData }
   | { kind: "search"; spot: ContainerSpot }
   | { kind: "care"; patient: P }
+  | { kind: "build"; site: Site }
 
 /**
  * Adds `action` to the plan, or removes it when the same step is already
@@ -65,7 +67,13 @@ export function advancePlan<T extends Targetable, P extends Targetable>(
   repeat: boolean,
 ): void {
   const done = plan.shift()
-  if (done && repeat && done.kind !== "attack" && done.kind !== "care") {
+  if (
+    done &&
+    repeat &&
+    done.kind !== "attack" &&
+    done.kind !== "care" &&
+    done.kind !== "build"
+  ) {
     plan.push(done)
   }
 }
@@ -83,7 +91,9 @@ export function prunePlan<T extends Targetable, P extends Targetable>(
     const step = plan[i]
     if (
       (step?.kind === "attack" && !isValid(step.target)) ||
-      (step?.kind === "care" && !needsCare(step.patient))
+      (step?.kind === "care" && !needsCare(step.patient)) ||
+      (step?.kind === "build" &&
+        (step.site.isDestroyed || !step.site.needsWork))
     ) {
       plan.splice(i, 1)
     }
@@ -96,6 +106,7 @@ function sameAction<T extends Targetable, P extends Targetable>(
 ): boolean {
   if (a.kind === "attack" && b.kind === "attack") return a.target === b.target
   if (a.kind === "care" && b.kind === "care") return a.patient === b.patient
+  if (a.kind === "build" && b.kind === "build") return a.site === b.site
   if (a.kind === "search" && b.kind === "search") {
     return a.spot.tx === b.spot.tx && a.spot.ty === b.spot.ty
   }

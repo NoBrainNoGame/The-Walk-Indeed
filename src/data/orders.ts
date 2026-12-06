@@ -15,6 +15,8 @@ export const behaviours = {
   follow: "Follow the leader",
   stay: "Stay here",
   wander: "Wander around",
+  camp: "Return to camp",
+  patrol: "Patrol the camp",
 } as const
 
 export type Behaviour = keyof typeof behaviours

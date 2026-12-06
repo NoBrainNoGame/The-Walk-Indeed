@@ -1,0 +1,403 @@
+import {
+  AnimatedSprite,
+  Graphics,
+  type PointData,
+  Sprite,
+  type Ticker,
+} from "pixi.js"
+import Entity from "../core/Entity.ts"
+import {
+  type StructureName,
+  structureCatalog,
+  structures,
+} from "../data/structures.ts"
+import type Survival from "../scenes/Survival.ts"
+import { palette } from "../ui/palette.ts"
+import {
+  CAMP_RADIUS_TILES,
+  REPAIR_MS,
+  TILE_SIZE,
+  WATCHTOWER_REACH,
+} from "../utils/constants.ts"
+import { dist } from "../utils/math.ts"
+import { isAreaFree } from "./collision.ts"
+
+const DAMAGE_FLASH_MS = 150
+
+/**
+ * A structure placed in the camp: a construction site until built, then a
+ * structure with health that zombies can break and survivors can repair.
+ */
+export class Site {
+  public health = 0
+  public built = false
+  /**
+   * Work done on the construction (or the repair), in ms.
+   */
+  public progressMs = 0
+  /**
+   * Materials were taken for the construction (or the current repair).
+   */
+  public paid = false
+  public repairing = false
+  public isDestroyed = false
+  public flashMs = 0
+  public readonly position: PointData
+
+  public constructor(
+    public readonly kind: StructureName,
+    public readonly tx: number,
+    public readonly ty: number,
+  ) {
+    this.position = {
+      x: (tx + 0.5) * TILE_SIZE,
+      y: (ty + 0.5) * TILE_SIZE,
+    }
+  }
+
+  public get definition() {
+    return structureCatalog[this.kind]
+  }
+
+  public get maxHealth(): number {
+    return this.definition.health
+  }
+
+  public get needsWork(): boolean {
+    return !this.built || this.health < this.maxHealth
+  }
+
+  /**
+   * Work needed to finish the construction or the repair, in ms.
+   */
+  public get workMs(): number {
+    return this.built ? REPAIR_MS : this.definition.buildMs
+  }
+}
+
+export type SiteSave = {
+  kind: StructureName
+  tx: number
+  ty: number
+  health: number
+  built: boolean
+  progressMs: number
+  paid: boolean
+  repairing: boolean
+}
+
+type SiteView = { sprite: Sprite; site: Site }
+
+function key(tx: number, ty: number): string {
+  return `${tx},${ty}`
+}
+
+/**
+ * The troop's camp: construction sites and structures on the tile grid.
+ * Built solid structures block characters and paths (through
+ * `Terrain.structures`), walls also block the view.
+ */
+export default class Camp extends Entity {
+  private readonly _sites = new Map<string, Site>()
+  private readonly _views = new Map<Site, SiteView>()
+  private readonly _bars = new Graphics({ label: "site bars" })
+
+  public constructor(private readonly _world: Survival) {
+    super()
+    this._world.terrain.structures = {
+      isSolidTile: (tx, ty) => {
+        const site = this._sites.get(key(tx, ty))
+        return site?.built === true && site.definition.solid
+      },
+      isOpaqueTile: (tx, ty) => {
+        const site = this._sites.get(key(tx, ty))
+        return site?.built === true && site.definition.opaque
+      },
+    }
+  }
+
+  public get sites(): IterableIterator<Site> {
+    return this._sites.values()
+  }
+
+  /**
+   * The campfire marks the camp's center.
+   */
+  public get center(): PointData | null {
+    for (const site of this._sites.values()) {
+      if (site.kind === "campfire" && site.built) return site.position
+    }
+    return null
+  }
+
+  /**
+   * Walkable spots next to every built structure, clockwise around the camp.
+   */
+  public get patrolPoints(): PointData[] {
+    const center = this.center
+    const built = [...this._sites.values()].filter(
+      (site) => site.built && site.kind !== "campfire",
+    )
+    if (center) {
+      built.sort(
+        (a, b) =>
+          Math.atan2(a.position.y - center.y, a.position.x - center.x) -
+          Math.atan2(b.position.y - center.y, b.position.x - center.x),
+      )
+    }
+    return built.map((site) =>
+      this._world.terrain.findWalkable(site.position, 2),
+    )
+  }
+
+  public override async onSetup(): Promise<void> {
+    this._world.floorEffectsStage.addChild(this._bars)
+  }
+
+  public override onUpdate(ticker: Ticker): void {
+    const bars = this._bars.clear()
+    for (const { sprite, site } of this._views.values()) {
+      if (sprite instanceof AnimatedSprite) sprite.update(ticker)
+      if (site.flashMs > 0) {
+        site.flashMs -= ticker.deltaMS
+        sprite.tint = site.flashMs > 0 ? 0xff6666 : 0xffffff
+      }
+      const ratio = !site.built
+        ? site.progressMs / site.workMs
+        : site.repairing
+          ? site.progressMs / site.workMs
+          : site.health < site.maxHealth
+            ? site.health / site.maxHealth
+            : -1
+      if (ratio < 0) continue
+      const x = site.position.x - 18
+      const y = site.position.y + TILE_SIZE / 2 - 6
+      const color =
+        !site.built || site.repairing
+          ? palette.active
+          : ratio > 0.5
+            ? palette.good
+            : palette.title
+      bars
+        .rect(x - 1, y - 1, 38, 6)
+        .fill(palette.outline)
+        .rect(x, y, Math.round(36 * Math.min(1, ratio)), 4)
+        .fill(color)
+    }
+  }
+
+  public override onDestroy(): void {
+    for (const { sprite } of this._views.values()) sprite.destroy()
+    this._views.clear()
+    this._bars.destroy()
+  }
+
+  public siteAt(tx: number, ty: number): Site | null {
+    return this._sites.get(key(tx, ty)) ?? null
+  }
+
+  public siteNear(point: PointData, range: number): Site | null {
+    let best: Site | null = null
+    let bestDistance = range
+    for (const site of this._sites.values()) {
+      const distance = dist(site.position, point)
+      if (distance <= bestDistance) {
+        best = site
+        bestDistance = distance
+      }
+    }
+    return best
+  }
+
+  public nearWatchtower(position: PointData): boolean {
+    for (const site of this._sites.values()) {
+      if (
+        site.kind === "watchtower" &&
+        site.built &&
+        dist(site.position, position) <= WATCHTOWER_REACH
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /**
+   * Why `kind` cannot be placed on this tile, if it cannot.
+   */
+  public placementRefusal(
+    kind: StructureName,
+    tx: number,
+    ty: number,
+  ): string | null {
+    const terrain = this._world.terrain
+    if (this._sites.has(key(tx, ty))) return "Already taken"
+    if (terrain.isSolidTile(tx, ty)) return "Blocked"
+    if (!this._world.fog.isExplored(tx, ty)) return "Unexplored"
+    if (kind === "campfire" && this.center) return "One campfire per camp"
+    const center = this.center
+    if (
+      center &&
+      kind !== "campfire" &&
+      Math.hypot(
+        (tx + 0.5) * TILE_SIZE - center.x,
+        (ty + 0.5) * TILE_SIZE - center.y,
+      ) >
+        CAMP_RADIUS_TILES * 3 * TILE_SIZE
+    ) {
+      return "Too far from the camp"
+    }
+    return null
+  }
+
+  public place(kind: StructureName, tx: number, ty: number): Site {
+    const site = new Site(kind, tx, ty)
+    this._sites.set(key(tx, ty), site)
+    this._show(site)
+    return site
+  }
+
+  public remove(site: Site): void {
+    site.isDestroyed = true
+    this._sites.delete(key(site.tx, site.ty))
+    const view = this._views.get(site)
+    view?.sprite.destroy()
+    this._views.delete(site)
+  }
+
+  /**
+   * Adds work done by a builder; returns true when the work is finished.
+   */
+  public work(site: Site, ms: number): boolean {
+    site.progressMs += ms
+    if (site.progressMs < site.workMs) return false
+    site.progressMs = 0
+    site.paid = false
+    if (site.built) {
+      site.health = site.maxHealth
+      site.repairing = false
+      return true
+    }
+    site.built = true
+    site.health = site.maxHealth
+    this._refresh(site)
+    this._clearTile(site)
+    return true
+  }
+
+  /**
+   * A zombie hits the structure; it breaks at 0.
+   */
+  public damage(site: Site, amount: number): void {
+    if (!site.built) return
+    site.health -= amount
+    site.flashMs = DAMAGE_FLASH_MS
+    this._world.effects.splinters(site.position.x, site.position.y)
+    if (site.health > 0) return
+    this._world.notify(`${site.definition.displayName} destroyed!`)
+    this.remove(site)
+  }
+
+  public save(): SiteSave[] {
+    return [...this._sites.values()].map((site) => ({
+      kind: site.kind,
+      tx: site.tx,
+      ty: site.ty,
+      health: site.health,
+      built: site.built,
+      progressMs: site.progressMs,
+      paid: site.paid,
+      repairing: site.repairing,
+    }))
+  }
+
+  public restore(saves: SiteSave[]): void {
+    for (const save of saves) {
+      if (!(save.kind in structures)) continue
+      const site = new Site(save.kind, save.tx, save.ty)
+      Object.assign(site, {
+        health: save.health,
+        built: save.built,
+        progressMs: save.progressMs,
+        paid: save.paid,
+        repairing: save.repairing,
+      })
+      this._sites.set(key(site.tx, site.ty), site)
+      this._show(site)
+    }
+  }
+
+  private _show(site: Site): void {
+    const sprite = this._createSprite(site)
+    this._views.set(site, { sprite, site })
+    this._world.characterStage.addChild(sprite)
+  }
+
+  private _refresh(site: Site): void {
+    const view = this._views.get(site)
+    if (!view) return
+    view.sprite.destroy()
+    view.sprite = this._createSprite(site)
+    this._world.characterStage.addChild(view.sprite)
+  }
+
+  private _createSprite(site: Site): Sprite {
+    const sheet = this._world.terrain.sheet
+    const definition = site.definition
+    const position = {
+      x: site.position.x,
+      y: (site.ty + 1) * TILE_SIZE,
+    }
+    let sprite: Sprite
+    if (!site.built) {
+      sprite = new Sprite({
+        texture: sheet.textures["tiles-site"],
+        anchor: { x: 0.5, y: 1 },
+        position,
+        cullable: true,
+      })
+      sprite.alpha = 0.9
+    } else if ("animated" in definition && definition.animated) {
+      const animated = new AnimatedSprite({
+        textures: sheet.animations[definition.frame] ?? [],
+        autoUpdate: false,
+        animationSpeed: 0.08,
+        anchor: { x: 0.5, y: 1 },
+        position,
+        cullable: true,
+      })
+      animated.play()
+      sprite = animated
+    } else {
+      sprite = new Sprite({
+        texture: sheet.textures[`tiles-${definition.frame}`],
+        anchor: { x: 0.5, y: 1 },
+        position,
+        cullable: true,
+      })
+    }
+    sprite.zIndex = site.built ? position.y - TILE_SIZE / 2 : 0
+    return sprite
+  }
+
+  /**
+   * Characters standing where a solid structure appears step out of it.
+   */
+  private _clearTile(site: Site): void {
+    if (!site.definition.solid) return
+    const terrain = this._world.terrain
+    const characters = [...this._world.survivors, ...this._world.zombies]
+    for (const character of characters) {
+      if (
+        isAreaFree(
+          character.position.x,
+          character.position.y,
+          terrain.isSolidAt,
+        )
+      )
+        continue
+      const free = terrain.findWalkable(character.position, 3)
+      character.position.set(free.x, free.y)
+    }
+  }
+}

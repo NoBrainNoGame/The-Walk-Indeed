@@ -4,6 +4,7 @@ import {
   Graphics,
   Point,
   type PointData,
+  Sprite,
   type Ticker,
 } from "pixi.js"
 import { debug } from "../core/debug.ts"
@@ -12,6 +13,11 @@ import { pixi } from "../core/pixi.ts"
 import Scene from "../core/Scene.ts"
 import type { CharacterName } from "../data/characters.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
+import {
+  type StructureName,
+  structureCatalog,
+  structureNames,
+} from "../data/structures.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
 import Planner from "../ui/Planner.ts"
@@ -42,13 +48,14 @@ import { GameAction } from "../utils/enums.ts"
 import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
+import Camp from "../world/Camp.ts"
 import type { Gait } from "../world/Character.ts"
 import { separation } from "../world/collision.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
 import PlanMarkers from "../world/PlanMarkers.ts"
-import { prioritizeAction } from "../world/plan.ts"
+import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
@@ -126,6 +133,11 @@ export default class Survival extends Scene {
 
   public readonly effects = new Effects(this)
 
+  /**
+   * Construction sites and structures of the troop's camp.
+   */
+  public readonly camp = new Camp(this)
+
   private readonly _hud = new SurvivalHud(this)
   private readonly _planner = new Planner(this)
   private readonly _planMarkers = new PlanMarkers()
@@ -149,6 +161,39 @@ export default class Survival extends Scene {
    * No incarnated survivor: the whole troop runs on its own (V / Select).
    */
   public troopAuto = false
+
+  /**
+   * Build mode (B): the structure placed by a click, shown under the pointer.
+   */
+  public buildMode: StructureName | null = null
+  public lastBuildMode: StructureName = "barricade"
+  private readonly _buildLayer = new Container({ label: "build ghost" })
+  private readonly _ghost = new Sprite({ anchor: { x: 0.5, y: 1 } })
+  private readonly _ghostFrame = new Graphics()
+  private readonly _pointerWorld = { x: 0, y: 0 }
+  private readonly _onContextMenu = (event: MouseEvent) => {
+    event.preventDefault()
+    if (!this.isSetup || this.isGameOver || this.paused) return
+    if (this.buildMode) {
+      this.setBuildMode(null)
+      return
+    }
+    const screen = new Point()
+    pixi.renderer.events.mapPositionToPoint(
+      screen,
+      event.clientX,
+      event.clientY,
+    )
+    const hit = pixi.renderer.events.rootBoundary.hitTest(screen.x, screen.y)
+    if (!this._isWorldEvent(hit)) return
+    this._prompts.openMenu({
+      x: screen.x + this.camera.view.x,
+      y: screen.y + this.camera.view.y,
+    })
+  }
+  private readonly _onWheel = (event: WheelEvent) => {
+    if (this.buildMode) this.cycleBuildMode(Math.sign(event.deltaY) || 1)
+  }
   private _lastControlled: Survivor | null = null
 
   public get selectedSurvivor(): Survivor | null {
@@ -185,7 +230,10 @@ export default class Survival extends Scene {
       this.skyStage,
       this._planMarkers.container,
       this._prompts.container,
+      this._buildLayer,
     )
+    this._buildLayer.addChild(this._ghostFrame, this._ghost)
+    this._buildLayer.visible = false
     this.floorEffectsStage.addChild(
       this._watchZones,
       this._targetMarkers,
@@ -194,6 +242,12 @@ export default class Survival extends Scene {
     this._pointerCatcher.hitArea = pixi.screen
     this._pointerCatcher.on("pointertap", this._onPointerTap, this)
     this._pointerCatcher.on("pointermove", this._onPointerMove, this)
+    this._pointerCatcher.on("globalpointermove", (event) => {
+      this._pointerWorld.x = event.global.x + this.camera.view.x
+      this._pointerWorld.y = event.global.y + this.camera.view.y
+    })
+    pixi.canvas.addEventListener("contextmenu", this._onContextMenu)
+    pixi.canvas.addEventListener("wheel", this._onWheel, { passive: true })
     this._pointerCatcher.on(
       "globalpointermove",
       this._prompts.onPointerMove,
@@ -203,7 +257,7 @@ export default class Survival extends Scene {
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
-    this.addChild(this.effects)
+    this.addChild(this.effects, this.camp)
 
     await this.terrain.load()
 
@@ -248,6 +302,20 @@ export default class Survival extends Scene {
       return
     }
 
+    if (this._prompts.menuOpen) {
+      if (
+        this.isGameOver ||
+        input.isActionJustPressed(GameAction.Cancel) ||
+        input.isActionJustPressed(GameAction.Menu)
+      ) {
+        this.closeMenu()
+      }
+      this._hud.update(ticker)
+      this._prompts.update(ticker)
+      this._drawPlans()
+      return
+    }
+
     super.update(ticker)
     if (!this.isSetup) return
 
@@ -270,6 +338,7 @@ export default class Survival extends Scene {
     this._spawnZombies(ticker)
     this._despawnFarZombies()
     if (input.isActionJustPressed(GameAction.AutoMode)) this.toggleTroopAuto()
+    this._updateBuildMode()
     this._switchSurvivorFromInput()
     this._ensureSelection()
     this._drawTroopOverlays()
@@ -283,6 +352,8 @@ export default class Survival extends Scene {
 
   public override onDestroy(): void {
     debug.off("change", this._onDebugChange, this)
+    pixi.canvas.removeEventListener("contextmenu", this._onContextMenu)
+    pixi.canvas.removeEventListener("wheel", this._onWheel)
     this.terrain.destroy()
     this._planMarkers.destroy()
     this.fog.destroy()
@@ -408,6 +479,12 @@ export default class Survival extends Scene {
       actor.interact(task.spot)
       return true
     }
+    if (task.kind === "build") {
+      if (dist(actor.position, task.site.position) > INTERACT_RANGE) {
+        return false
+      }
+      return actor.startWork(task.site)
+    }
     if (task.kind === "attack") {
       const weapon = weapons[actor.weapon]
       const reach = dist(actor.position, task.target.position)
@@ -448,12 +525,102 @@ export default class Survival extends Scene {
     }
   }
 
+  /**
+   * Enters build mode with `kind` selected (`null` leaves it).
+   */
+  public setBuildMode(kind: StructureName | null): void {
+    this.buildMode = kind
+    if (kind) this.lastBuildMode = kind
+    this._buildLayer.visible = kind !== null
+    if (kind) {
+      const definition = structureCatalog[kind]
+      const sheet = this.terrain.sheet
+      this._ghost.texture =
+        sheet.animations[definition.frame]?.[0] ??
+        sheet.textures[`tiles-${definition.frame}`] ??
+        this._ghost.texture
+    }
+  }
+
+  /**
+   * Cycles the structure to place in build mode.
+   */
+  public cycleBuildMode(step: number): void {
+    if (!this.buildMode) return
+    const count = structureNames.length
+    const index = structureNames.indexOf(this.buildMode)
+    this.setBuildMode(structureNames[(index + step + count) % count] ?? null)
+  }
+
+  private _updateBuildMode(): void {
+    if (input.isActionJustPressed(GameAction.Build)) {
+      this.setBuildMode(this.buildMode ? null : (structureNames[0] ?? null))
+    }
+    if (!this.buildMode) return
+    if (input.isActionJustPressed(GameAction.Cancel)) {
+      this.setBuildMode(null)
+      return
+    }
+    if (input.isActionJustPressed(GameAction.SwitchWeapon)) {
+      this.cycleBuildMode(1)
+    }
+
+    const tx = Math.floor(this._pointerWorld.x / TILE_SIZE)
+    const ty = Math.floor(this._pointerWorld.y / TILE_SIZE)
+    const refusal = this.camp.placementRefusal(this.buildMode, tx, ty)
+    const color = refusal ? palette.title : palette.good
+    this._ghost.position.set((tx + 0.5) * TILE_SIZE, (ty + 1) * TILE_SIZE)
+    this._ghost.tint = color
+    this._ghost.alpha = 0.65
+    this._ghostFrame
+      .clear()
+      .rect(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+      .stroke({ color, width: 2 })
+  }
+
+  /**
+   * Puts a construction site there and sends the incarnated survivor (or
+   * the leader) to build it.
+   */
+  private _placeSite(kind: StructureName, point: PointData): void {
+    const tx = Math.floor(point.x / TILE_SIZE)
+    const ty = Math.floor(point.y / TILE_SIZE)
+    const refusal = this.camp.placementRefusal(kind, tx, ty)
+    if (refusal) {
+      this.notify(refusal)
+      return
+    }
+    const site = this.camp.place(kind, tx, ty)
+    const builder = this.leader
+    if (!builder?.canAct) return
+    const busy =
+      builder.workSite !== null ||
+      builder.plan.some((step) => step.kind === "build")
+    if (!busy) {
+      this.assignTask(builder, { kind: "build", site })
+    } else if (togglePlannedAction(builder.plan, { kind: "build", site })) {
+      builder.tasksPaused = false
+    } else this.notify("Plan full")
+  }
+
   public isValidTarget(target: AttackTarget): boolean {
     if (target.isDestroyed) return false
     return target instanceof Survivor ? target.willRise : true
   }
 
+  /**
+   * Whether the right-click action menu is open (the world waits).
+   */
+  public get menuOpen(): boolean {
+    return this._prompts.menuOpen
+  }
+
+  public closeMenu(): void {
+    this._prompts.closeMenu()
+  }
+
   public setPaused(paused: boolean): void {
+    this.closeMenu()
     this.paused = paused
     if (paused) {
       this._planner.open()
@@ -771,8 +938,17 @@ export default class Survival extends Scene {
    */
   private _onPointerTap(event: FederatedPointerEvent): void {
     if (this.isGameOver) return
+    if (event.button === 2) return
+    if (this.menuOpen) {
+      this.closeMenu()
+      return
+    }
     if (this.paused) {
       this._planClick(this._worldPoint(event))
+      return
+    }
+    if (this.buildMode) {
+      this._placeSite(this.buildMode, this._worldPoint(event))
       return
     }
     const survivor = this.selectedSurvivor
@@ -851,6 +1027,16 @@ export default class Survival extends Scene {
     if (this._pointerCatcher.cursor !== cursor) {
       this._pointerCatcher.cursor = cursor
     }
+  }
+
+  private _isWorldEvent(target: unknown): boolean {
+    if (target === this._pointerCatcher) return true
+    let node = target instanceof Container ? target : null
+    while (node) {
+      if (node === this.world) return true
+      node = node.parent
+    }
+    return false
   }
 
   private _worldPoint(event: FederatedPointerEvent): PointData {

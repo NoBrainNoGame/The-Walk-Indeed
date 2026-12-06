@@ -217,7 +217,22 @@ export const NOISE_WAVE_MS = 1100
 export const NOISE_REPEAT_MS = 1200
 
 /**
- * Zombies closer than this to each other move as a horde: a zombie that
- * meets a horde follows it.
+ * How far a zombie sees another one walking somewhere with purpose (and then
+ * follows it, which forms hordes).
  */
-export const HORDE_RADIUS = TILE_SIZE * 3
+export const HORDE_RADIUS = TILE_SIZE * 4
+
+/**
+ * Camp (phase 5).
+ */
+export const BUILD_KNOWLEDGE_SPEED = 1.5
+export const REPAIR_COST = 1
+export const REPAIR_MS = 3000
+export const ZOMBIE_STRUCTURE_DAMAGE = 10
+export const WATCHTOWER_VISION_BONUS_TILES = 7
+export const WATCHTOWER_REACH = TILE_SIZE * 1.6
+export const CAMP_RADIUS_TILES = 5
+export const CRAFT_SCRAP_COST = 1
+export const CRAFT_NAILS = 6
+export const CRAFT_MS = 3000
+export const AUTOSAVE_MS = 20_000

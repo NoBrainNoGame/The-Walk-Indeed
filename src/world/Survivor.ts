@@ -18,7 +18,7 @@ import {
   characters,
 } from "../data/characters.ts"
 import { type ItemName, items } from "../data/items.ts"
-import type { KnowledgeName } from "../data/knowledges.ts"
+import { type KnowledgeName, knowledges } from "../data/knowledges.ts"
 import {
   type AutoPreferences,
   defaultPreferences,
@@ -32,6 +32,10 @@ import { pixelText } from "../ui/pixelFont.ts"
 import {
   AGONY_BEFORE_RISE_MS,
   AMPUTATION_WINDOW_MS,
+  BUILD_KNOWLEDGE_SPEED,
+  CRAFT_MS,
+  CRAFT_NAILS,
+  CRAFT_SCRAP_COST,
   CRAWL_HEALTH_RATIO,
   CRAWL_SPEED_FACTOR,
   DEATH_RISE_DELAY_MS,
@@ -41,6 +45,7 @@ import {
   LOST_LEG_SPEED_FACTOR,
   NOISE_REPEAT_MS,
   PATH_REPATH_MS,
+  REPAIR_COST,
   SEARCH_DURATION_MS,
   SLOW_HEMORRHAGE_MS,
   STARVATION_DAMAGE_PER_MINUTE,
@@ -52,6 +57,7 @@ import {
 import { GameAction } from "../utils/enums.ts"
 import { dist } from "../utils/math.ts"
 import { randomEntry } from "../utils/random.ts"
+import type { Site } from "./Camp.ts"
 import Character from "./Character.ts"
 import {
   deviatedAngle,
@@ -180,6 +186,8 @@ export default class Survivor extends Character {
   private _attackCooldownMs = 0
   private _teacher: Survivor | null = null
   private _search: Search | null = null
+  private _work: Site | null = null
+  private _craftMs: number | null = null
   private _noiseCooldownMs = 0
   private readonly _brain: SurvivorBrain
   private readonly _soundVisualizer = new Graphics({ cullable: true })
@@ -411,6 +419,7 @@ export default class Survivor extends Character {
    */
   public attack(target?: AttackTarget | null): void {
     if (!this.canAct || this._attackCooldownMs > 0) return
+    if (this._work || this._craftMs !== null) this.stopWork()
 
     const weapon = weapons[this.weapon]
     const skill = weaponSkill(weapon, this.preset.characteristics)
@@ -726,11 +735,15 @@ export default class Survivor extends Character {
       this._brain.update(ticker)
     } else if (this._selected) {
       this.velocity.copyFrom(input.movement)
-      if (this._search && (this.velocity.x !== 0 || this.velocity.y !== 0)) {
+      if (this.velocity.x !== 0 || this.velocity.y !== 0) {
         this._cancelSearch()
+        this.stopWork()
       }
       if (this._search) this.velocity.set(0, 0)
-      if (input.isActionJustPressed(GameAction.SwitchWeapon))
+      if (
+        !this._world.buildMode &&
+        input.isActionJustPressed(GameAction.SwitchWeapon)
+      )
         this.switchWeapon()
       if (input.isActionJustPressed(GameAction.Interact)) this.interact()
       if (input.isActionJustPressed(GameAction.Eat)) this.eat()
@@ -751,6 +764,7 @@ export default class Survivor extends Character {
     this.move(ticker)
     this._followLesson(ticker)
     this._updateSearch(ticker)
+    this._updateWork(ticker)
     this._repeatNoise(ticker)
 
     this._soundVisualizer.position.copyFrom(this.position)
@@ -785,10 +799,157 @@ export default class Survivor extends Character {
   }
 
   /**
+   * The construction or repair this survivor is working on.
+   */
+  public get workSite(): Site | null {
+    return this._work
+  }
+
+  public get craftProgress(): number | null {
+    return this._craftMs === null ? null : 1 - this._craftMs / CRAFT_MS
+  }
+
+  /**
+   * Engineers, and those who know what the structure requires, build faster.
+   */
+  public buildSpeed(site: Site): number {
+    const requires: readonly KnowledgeName[] = site.definition.requires
+    const skilled =
+      this.knowledges.has("engineering") ||
+      requires.some((knowledge) => this.knowledges.has(knowledge))
+    return skilled ? BUILD_KNOWLEDGE_SPEED : 1
+  }
+
+  /**
+   * Why this survivor cannot work on `site` (build or repair), if so.
+   */
+  public workRefusal(site: Site): string | null {
+    if (!this.canAct) return "CANNOT ACT"
+    if (!site.needsWork) return "NOTHING TO DO"
+    if (!site.built) {
+      const requires: readonly KnowledgeName[] = site.definition.requires
+      if (
+        requires.length > 0 &&
+        !requires.some((knowledge) => this.knowledges.has(knowledge))
+      ) {
+        const first = requires[0]
+        return `NEEDS ${first ? knowledges[first].displayName.toUpperCase() : "SKILL"}`
+      }
+      if (!site.paid) {
+        for (const [name, count] of Object.entries(site.definition.cost)) {
+          const item = name as ItemName
+          if (this.inventory.count(item) < (count ?? 0)) {
+            return `NEEDS ${count} ${items[item].displayName.toUpperCase()}`
+          }
+        }
+      }
+      return null
+    }
+    if (!site.paid && this.inventory.count("planks") < REPAIR_COST) {
+      return `NEEDS ${REPAIR_COST} PLANKS`
+    }
+    return null
+  }
+
+  /**
+   * Starts building (or repairing) `site`, paying its materials the first
+   * time. Noisy: the work sends waves that draw zombies.
+   */
+  public startWork(site: Site): boolean {
+    if (this._work === site) return true
+    const refusal = this.workRefusal(site)
+    if (refusal) {
+      this.notify(capitalize(refusal))
+      return false
+    }
+    if (dist(this.position, site.position) > INTERACT_RANGE * 1.1) {
+      this.notify("Too far")
+      return false
+    }
+    if (!site.paid) {
+      if (site.built) {
+        this.inventory.remove("planks", REPAIR_COST)
+        site.repairing = true
+      } else {
+        for (const [name, count] of Object.entries(site.definition.cost)) {
+          this.inventory.remove(name as ItemName, count ?? 0)
+        }
+      }
+      site.paid = true
+    }
+    this._cancelSearch()
+    this._work = site
+    this.velocity.set(0, 0)
+    this.lookAt(site.position)
+    this.perform("build", Number.POSITIVE_INFINITY)
+    return true
+  }
+
+  public stopWork(): void {
+    if (this._work) {
+      this._work = null
+      this.perform("idle", 0)
+    }
+    if (this._craftMs !== null) {
+      this._craftMs = null
+      this.inventory.add("scrap", CRAFT_SCRAP_COST)
+    }
+  }
+
+  /**
+   * Turns scrap metal into nails at a built workbench in reach.
+   */
+  public craft(workbench: Site): boolean {
+    if (!this.canAct || this._craftMs !== null) return false
+    if (workbench.kind !== "workbench" || !workbench.built) return false
+    if (dist(this.position, workbench.position) > INTERACT_RANGE * 1.1) {
+      this.notify("Too far")
+      return false
+    }
+    if (this.inventory.remove("scrap", CRAFT_SCRAP_COST) === 0) {
+      this.notify("Scrap metal needed")
+      return false
+    }
+    this._craftMs = CRAFT_MS
+    this.lookAt(workbench.position)
+    this.perform("build", CRAFT_MS)
+    return true
+  }
+
+  private _updateWork(ticker: Ticker): void {
+    if (this._craftMs !== null) {
+      this._craftMs -= ticker.deltaMS
+      if (this._craftMs <= 0) {
+        this._craftMs = null
+        const added = this.inventory.add("nails", CRAFT_NAILS)
+        this.notify(`+${added} Nails`)
+      }
+    }
+
+    const site = this._work
+    if (!site) return
+    if (site.isDestroyed || !site.needsWork || !this.canAct) {
+      this.stopWork()
+      return
+    }
+    const speed = this.buildSpeed(site)
+    const wasBuilt = site.built
+    if (!this._world.camp.work(site, ticker.deltaMS * speed)) return
+
+    this.notify(
+      `${site.definition.displayName} ${wasBuilt ? "repaired" : "built"}`,
+      true,
+    )
+    this.stopWork()
+    const step = this.plan[0]
+    if (step?.kind === "build" && step.site === site) this.completePlanStep()
+  }
+
+  /**
    * Long noisy work (searching, building) keeps sending waves.
    */
   private _repeatNoise(ticker: Ticker): void {
-    if (!this._search) return
+    if (!this._search && !this._work) return
     this._noiseCooldownMs -= ticker.deltaMS
     if (this._noiseCooldownMs > 0) return
     this._noiseCooldownMs = NOISE_REPEAT_MS
@@ -1088,4 +1249,8 @@ export default class Survivor extends Character {
 function isSharp(name: ItemName): boolean {
   const weapon: WeaponName | undefined = items[name].weapon
   return weapon !== undefined && (weapons[weapon].sharp ?? false)
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0) + text.slice(1).toLowerCase()
 }

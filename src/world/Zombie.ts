@@ -8,8 +8,11 @@ import {
 import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
+  CHARACTER_COLLISION_HALF_SIZE,
+  CHARACTER_COLLISION_OFFSET_Y,
   CRAWL_SPEED_FACTOR,
   HORDE_RADIUS,
+  TILE_SIZE,
   ZOMBIE_ATTACK_COOLDOWN_MS,
   ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
@@ -19,6 +22,7 @@ import {
   ZOMBIE_PATH_MAX_NODES,
   ZOMBIE_REPATH_MS,
   ZOMBIE_SPEED_RANGE,
+  ZOMBIE_STRUCTURE_DAMAGE,
   ZOMBIE_TARGET_REACHED_DISTANCE,
 } from "../utils/constants.ts"
 import { angleBetween, angleToVector, dist } from "../utils/math.ts"
@@ -72,6 +76,7 @@ export default class Zombie extends Character {
       world.terrain,
       ZOMBIE_PATH_MAX_NODES,
       ZOMBIE_REPATH_MS,
+      false,
     )
   }
 
@@ -153,8 +158,9 @@ export default class Zombie extends Character {
       this.heading += randomInRange(-1, 1) * ticker.deltaTime
     }
 
-    if (this.move(ticker) && !this.hasTarget) {
-      this.heading += randomInRange(90, 270)
+    if (this.move(ticker)) {
+      if (this.hasTarget) this._hitStructure()
+      else this.heading += randomInRange(90, 270)
     }
 
     this._detectionVisualizer.position.copyFrom(this.position)
@@ -210,10 +216,10 @@ export default class Zombie extends Character {
   }
 
   /**
-   * A zombie that meets a horde (zombies within `HORDE_RADIUS`) follows it:
-   * it heads where the closest chasing member goes, otherwise it walks with
-   * the horde (average heading, drawn to its center). Alone, it goes to the
-   * closest zombie it hears.
+   * Hordes form on their own: a zombie that sees (within `HORDE_RADIUS`) or
+   * hears another zombie walking somewhere with purpose (it has a target)
+   * follows it to the same place. Zombies wandering aimlessly ignore each
+   * other, so a single zombie hearing a human can gather a horde.
    */
   private _listenToHorde(): void {
     this._world.zombieGrid.query(
@@ -222,58 +228,41 @@ export default class Zombie extends Character {
       neighbours,
     )
 
-    let hordeSize = 0
-    let headingX = 0
-    let headingY = 0
-    let centerX = 0
-    let centerY = 0
     let leader: Zombie | null = null
     let leaderDistance = Number.POSITIVE_INFINITY
-    let heard: Zombie | null = null
-    let heardDistance = Number.POSITIVE_INFINITY
 
     for (const zombie of neighbours) {
-      if (zombie === this || zombie.isDestroyed || !zombie.isStanding) continue
+      if (zombie === this || zombie.isDestroyed || !zombie.hasTarget) continue
+      if (!zombie.isStanding) continue
       const distance = dist(this.position, zombie.position)
-
-      if (distance <= HORDE_RADIUS) {
-        hordeSize++
-        const radians = (zombie.heading * Math.PI) / 180
-        headingX += Math.cos(radians)
-        headingY += Math.sin(radians)
-        centerX += zombie.position.x
-        centerY += zombie.position.y
-        if (zombie.hasTarget && distance < leaderDistance) {
-          leader = zombie
-          leaderDistance = distance
-        }
-      } else if (distance < zombie.soundRadius && distance < heardDistance) {
-        heard = zombie
-        heardDistance = distance
+      const noticed = distance <= HORDE_RADIUS || distance < zombie.soundRadius
+      if (noticed && distance < leaderDistance) {
+        leader = zombie
+        leaderDistance = distance
       }
     }
 
-    if (leader) {
-      this._setTarget(leader.target)
-      return
-    }
+    if (leader) this._setTarget(leader.target)
+  }
 
-    if (hordeSize > 0) {
-      const toCenterX = centerX / hordeSize - this.position.x
-      const toCenterY = centerY / hordeSize - this.position.y
-      const length = Math.hypot(toCenterX, toCenterY) || 1
-      const pull = Math.min(1, length / HORDE_RADIUS)
-      this.heading =
-        (Math.atan2(
-          headingY / hordeSize + (toCenterY / length) * pull * 0.5,
-          headingX / hordeSize + (toCenterX / length) * pull * 0.5,
-        ) *
-          180) /
-        Math.PI
-      return
-    }
-
-    if (heard) this._setTarget(heard.position)
+  /**
+   * Blocked on its way: breaks the camp structure in front of it.
+   */
+  private _hitStructure(): void {
+    if (this._attackCooldown > 0) return
+    const reach = CHARACTER_COLLISION_HALF_SIZE + 8
+    const x = this.position.x + this.velocity.x * reach
+    const y =
+      this.position.y + CHARACTER_COLLISION_OFFSET_Y + this.velocity.y * reach
+    const site = this._world.camp.siteAt(
+      Math.floor(x / TILE_SIZE),
+      Math.floor(y / TILE_SIZE),
+    )
+    if (!site?.built || !site.definition.solid) return
+    this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
+    this.lookAt(site.position)
+    this.perform("fight")
+    this._world.camp.damage(site, ZOMBIE_STRUCTURE_DAMAGE)
   }
 
   private _setTarget(position: PointData): void {
