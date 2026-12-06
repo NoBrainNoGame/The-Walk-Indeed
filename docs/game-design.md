@@ -39,6 +39,11 @@ Légende :
   - **Tileset** pixel art généré par `tools/sprites/tiles.py` (`public/assets/tiles/tiles.png/json`) : herbe ×3, sol de forêt ×2, terre ×2, sable, eau animée (2 frames, `WATER_FRAME_MS`), route ×3 (marquages), plancher ×2, mur, et décors hauts (feuillu, sapin, rocher) triés en profondeur avec les personnages.
 - `[ ]` **Persistance différentielle** : la map se régénère depuis la seed ; seules les modifications du joueur (objets posés, murs, structures de camp) et l'état de la troupe sont sauvegardés.
 - `[~]` **Couches de rendu (`Survival`)** : `[x]` `floorStage` (tuiles de sol par chunk), `floorEffectsStage`, `debugStage`, `characterStage` (personnages, arbres et rochers triés par `zIndex`), `[ ]` `skyStage` (oiseaux, fumée) reste à peupler.
+- `[x]` **Ligne de vue & mémoire** (`src/world/vision.ts`, `src/world/FogOfWar.ts`) : le joueur ne voit que ce que ses survivants voient.
+  - Chaque survivant capable d'agir voit jusqu'à `VISION_RADIUS_TILES` = 13 tuiles ; les **murs** et les **arbres** bloquent la vue (ils sont vus, pas ce qu'il y a derrière). Lancer de rayons sur la grille, recalculé tous les `VISION_INTERVAL_MS` = 100 ms, vision partagée par toute la troupe. Un survivant évanoui ou mort ne voit plus rien.
+  - **Jamais vu** : noir complet (sol, murs, meubles, personnages).
+  - **Déjà vu, hors de vue** : le terrain reste affiché de mémoire, assombri (`REMEMBERED_FOG_ALPHA`). Les **personnages** (zombies, et plus tard les PNJ) restent figés à l'endroit où on les a vus et s'estompent en `CHARACTER_MEMORY_MS` = 2 s ; les **meubles** s'estompent ensuite en `FURNITURE_MEMORY_MS` = 30 s ; murs, sols et arbres restent en mémoire.
+  - Les survivants du joueur restent toujours visibles. Le brouillard est une texture de 16×16 pixels par chunk, agrandie sans lissage (un pixel par tuile, rendu pixel art). La mémoire des tuiles explorées fait partie de l'état à sauvegarder (phase 5).
 - `[x]` **Caméra (`src/world/Camera.ts`)** : suit le survivant sélectionné avec un lissage exponentiel (`CAMERA_SMOOTHING`) ; le monde est en coordonnées monde, la caméra expose le rectangle visible (`camera.view`). Culling automatique via le `CullerPlugin` de Pixi.
 - `[ ]` **Événements aléatoires** : apparition dynamique d'événements sur la map (loot de matériel, rencontres de survivants, dangers).
 

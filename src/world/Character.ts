@@ -39,6 +39,13 @@ export default abstract class Character extends Entity {
   public abstract maxHealth: number
   public abstract health: number
 
+  /**
+   * In a survivor's line of sight; out of sight, the character stays drawn at
+   * its last seen place while `memoryMs` runs out.
+   */
+  public seen = true
+  public memoryMs = 0
+
   protected _sprite!: AnimatedSprite
   private _spritesheet!: Spritesheet
   private _currentAction: ActionName = "idle"
@@ -175,6 +182,7 @@ export default abstract class Character extends Entity {
   }
 
   private _syncContainer(): void {
+    if (!this.seen) return
     this.container.position.copyFrom(this.position)
     this.container.zIndex = this.position.y
   }

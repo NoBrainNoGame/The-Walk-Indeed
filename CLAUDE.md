@@ -55,6 +55,8 @@ src/
 │   ├── generation.ts        # Pure, deterministic chunk generator (biomes, roads, buildings) (+ tests)
 │   ├── noise.ts             # Seeded value noise + fractal noise
 │   ├── collision.ts         # Feet-box collisions with sliding (+ tests)
+│   ├── vision.ts            # Line of sight raycasting on the tile grid (+ tests)
+│   ├── FogOfWar.ts          # Fog per chunk, explored memory, fading of unseen characters/furniture
 │   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
 │   ├── Survivor.ts          # Survivor: inventory, weapons, search, hunger, care, bites/infection/death, lessons
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
@@ -106,4 +108,5 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Terrain queries** (`terrain.isSolidAt`, `isWalkable`, `findWalkable`, `raycast`) work anywhere: chunk data is generated on demand.
 - **Catalog typing**: `items` and `weapons` are exported as `Record<Name, Item|Weapon>` so optional fields can be read on any entry; names come from the literal definitions.
 - **Headless testing**: the running `Survival` scene is exposed as `globalThis.__SURVIVAL__` (next to `__PIXI_APP__`) for Playwright checks.
+- **Line of sight**: world stages are ordered floor, floor effects, characters, `fog.layer`, debug, sky. Anything an enemy or NPC shows in the world must respect `fog.isVisible()` (characters use `seen` / `memoryMs`); the player's survivors are always visible.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.

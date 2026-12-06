@@ -118,3 +118,18 @@ export const FIRST_AID_STABILIZE_CHANCE = 0.6
 export const LOST_LEG_SPEED_FACTOR = 0.6
 
 export const TOAST_DURATION_MS = 3500
+
+/**
+ * Line of sight: survivors see up to this many tiles, walls and trees block
+ * the view. Seen tiles are remembered and drawn dimmed.
+ */
+export const VISION_RADIUS_TILES = 13
+export const VISION_INTERVAL_MS = 100
+export const REMEMBERED_FOG_ALPHA = 0.55
+export const FOG_COLOR = 0x0a080e
+/**
+ * How long a character or a piece of furniture out of sight stays drawn at
+ * its remembered place, fading out.
+ */
+export const CHARACTER_MEMORY_MS = 2000
+export const FURNITURE_MEMORY_MS = 30_000

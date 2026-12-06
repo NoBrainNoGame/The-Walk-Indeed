@@ -24,6 +24,7 @@ import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import { zombieWave } from "../world/difficulty.ts"
+import FogOfWar from "../world/FogOfWar.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor from "../world/Survivor.ts"
 import Terrain from "../world/Terrain.ts"
@@ -86,6 +87,11 @@ export default class Survival extends Scene {
    */
   public readonly terrain = new Terrain(this, seedFromUrl() ?? randomSeed())
 
+  /**
+   * What the survivors see and remember.
+   */
+  public readonly fog = new FogOfWar(this)
+
   private readonly _hud = new SurvivalHud(this)
   private readonly _shotTracer = new Graphics()
   private _shotTracerRemainingMs = 0
@@ -103,8 +109,9 @@ export default class Survival extends Scene {
     this.world.addChild(
       this.floorStage,
       this.floorEffectsStage,
-      this.debugStage,
       this.characterStage,
+      this.fog.layer,
+      this.debugStage,
       this.skyStage,
     )
     this.floorEffectsStage.addChild(this._shotTracer)
@@ -124,6 +131,8 @@ export default class Survival extends Scene {
 
     for (let i = 0; i < ZOMBIE_INITIAL_COUNT; i++) this.addZombie()
 
+    this.fog.update(this.camera.view, 0, true)
+
     this.addChild(this._hud)
   }
 
@@ -135,6 +144,7 @@ export default class Survival extends Scene {
     if (focus) this.camera.follow(focus.position, ticker.deltaMS)
     this.camera.update()
     this.terrain.update(this.camera.view, ticker.deltaMS)
+    this.fog.update(this.camera.view, ticker.deltaMS)
   }
 
   public override onUpdate(ticker: Ticker): void {
@@ -158,6 +168,7 @@ export default class Survival extends Scene {
   public override onDestroy(): void {
     debug.off("change", this._onDebugChange, this)
     this.terrain.destroy()
+    this.fog.destroy()
     super.onDestroy()
   }
 

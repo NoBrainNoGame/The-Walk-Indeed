@@ -90,6 +90,10 @@ export default class Terrain {
    */
   private readonly _opened = new Map<string, ItemStacks>()
   private readonly _containerSprites = new Map<string, Sprite>()
+  private readonly _propSprites = new Map<
+    Sprite,
+    { tx: number; ty: number; isContainer: boolean }
+  >()
   private _sheet!: Spritesheet
   private _waterFrame = 0
   private _waterCooldownMs = WATER_FRAME_MS
@@ -121,6 +125,35 @@ export default class Terrain {
       this._data.set(key, data)
     }
     return data
+  }
+
+  /**
+   * Blocks the line of sight: walls and trees.
+   */
+  public readonly isOpaqueTile = (tx: number, ty: number): boolean => {
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const data = this.chunk(cx, cy)
+    const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    const prop = data.props[index]
+    return (
+      data.ground[index] === Ground.Wall ||
+      prop === Prop.Tree ||
+      prop === Prop.Pine
+    )
+  }
+
+  public forEachProp(
+    callback: (
+      tx: number,
+      ty: number,
+      sprite: Sprite,
+      isContainer: boolean,
+    ) => void,
+  ): void {
+    for (const [sprite, { tx, ty, isContainer }] of this._propSprites) {
+      callback(tx, ty, sprite, isContainer)
+    }
   }
 
   public isSolidTile(tx: number, ty: number): boolean {
@@ -352,7 +385,13 @@ export default class Terrain {
             cullable: true,
           })
           sprite.zIndex = sprite.y - TILE_SIZE / 2
+          sprite.alpha = 0
           chunkView.props.push(sprite)
+          this._propSprites.set(sprite, {
+            tx,
+            ty,
+            isContainer: isContainerProp(prop),
+          })
           this._world.characterStage.addChild(sprite)
           if (isContainerProp(prop)) {
             this._containerSprites.set(chunkKey(tx, ty), sprite)
@@ -367,7 +406,10 @@ export default class Terrain {
 
   private _hide(key: string, chunkView: ChunkView): void {
     chunkView.floor.destroy({ children: true })
-    for (const prop of chunkView.props) prop.destroy()
+    for (const prop of chunkView.props) {
+      this._propSprites.delete(prop)
+      prop.destroy()
+    }
     for (const [key, sprite] of this._containerSprites) {
       if (sprite.destroyed) this._containerSprites.delete(key)
     }

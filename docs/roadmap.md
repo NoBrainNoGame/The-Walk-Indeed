@@ -77,6 +77,8 @@
 - [x] **HUD** : barres de PV et de satiété, arme et munitions, états médicaux, liste de la troupe, sac, aide contextuelle, notifications.
 - [x] Tests `Inventory.test.ts`, `medical.test.ts` (règles médicales et butin), conteneurs dans `generation.test.ts`.
 
+- [x] **Ligne de vue & mémoire** (demande ajoutée) : brouillard de guerre bloqué par les murs et les arbres, terrain mémorisé assombri, personnages puis meubles hors de vue qui s'estompent (`src/world/vision.ts`, `src/world/FogOfWar.ts`, `vision.test.ts`).
+
 **Reste pour plus tard** : se débarrasser d'un corps ; soif, cuisine et chasse ; objets au sol et échanges entre survivants (phase 4) ; opérer un autre survivant (phase 4, ordres).
 
 ---
