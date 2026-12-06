@@ -325,7 +325,19 @@ export const BOARD_RANGE = TILE_SIZE * 4
  * Rows at the bottom of the screen are magnified up to 1 + this.
  */
 export const PERSPECTIVE_TILT = 0.35
+
+/**
+ * Vertical edges of walls and houses lean away from the middle of the
+ * screen by this share of their height per px of distance, as seen by a
+ * camera looking down: their flanks facing the middle show.
+ */
+export const PERSPECTIVE_LEAN = 0.0012
 /**
  * Height of a house storey seen in 2.5D, in px.
  */
 export const STOREY_HEIGHT = TILE_SIZE
+
+/**
+ * Height of the walls inside houses (their brick face), in px.
+ */
+export const WALL_HEIGHT = TILE_SIZE / 2

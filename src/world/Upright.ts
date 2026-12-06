@@ -6,8 +6,10 @@ import {
   REMEMBERED_FOG_ALPHA,
   TILE_SIZE,
 } from "../utils/constants.ts"
+import Volume from "./Volume.ts"
 
 const FOG_REFRESH_MS = 100
+const VOLUME_MARGIN = TILE_SIZE * 6
 
 type Placement = {
   worldX: number
@@ -22,12 +24,6 @@ type Placement = {
   shownTint: number
 }
 
-/**
- * Part of an upright object lying on its own tile (a wall tile in a row of
- * walls), tinted by its own fog.
- */
-export type FogPart = { display: Container; tx: number; ty: number }
-
 function channel(shift: number): number {
   const fog = (FOG_COLOR >> shift) & 255
   return Math.round(
@@ -35,7 +31,8 @@ function channel(shift: number): number {
   )
 }
 
-const REMEMBERED_TINT = (channel(16) << 16) | (channel(8) << 8) | channel(0)
+export const REMEMBERED_TINT =
+  (channel(16) << 16) | (channel(8) << 8) | channel(0)
 
 function multiply(a: number, b: number): number {
   let color = 0
@@ -56,14 +53,12 @@ function multiply(a: number, b: number): number {
  */
 export default class Upright {
   private readonly _placements = new WeakMap<Container, Placement>()
-  private readonly _parts = new WeakMap<Container, FogPart[]>()
+  private readonly _volumes = new WeakSet<Volume>()
+  private readonly _tileState = (tx: number, ty: number) =>
+    this._world.fog.tileState(tx, ty)
   private _fogMs = 0
 
   public constructor(private readonly _world: Survival) {}
-
-  public setFogParts(display: Container, parts: FogPart[]): void {
-    this._parts.set(display, parts)
-  }
 
   public project(deltaMs: number): void {
     const view = this._world.camera.view
@@ -73,6 +68,14 @@ export default class Upright {
     if (refreshFog) this._fogMs = FOG_REFRESH_MS
 
     for (const child of this._world.characterStage.children) {
+      if (child instanceof Volume) {
+        if (refreshFog || !this._volumes.has(child)) {
+          this._volumes.add(child)
+          child.fog(this._tileState)
+        }
+        child.project(view, VOLUME_MARGIN)
+        continue
+      }
       let placement = this._placements.get(child)
       const fresh = !placement
       if (!placement) {
@@ -120,15 +123,6 @@ export default class Upright {
 
   private _fog(child: Container, placement: Placement): void {
     const fog = this._world.fog
-    const parts = this._parts.get(child)
-    if (parts) {
-      for (const part of parts) {
-        const state = fog.tileState(part.tx, part.ty)
-        part.display.renderable = state > 0
-        part.display.tint = state === 2 ? 0xffffff : REMEMBERED_TINT
-      }
-      return
-    }
     if (child.tint !== placement.shownTint) placement.tint = child.tint
     const state = fog.tileState(
       Math.floor(placement.worldX / TILE_SIZE),

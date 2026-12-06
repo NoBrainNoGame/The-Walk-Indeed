@@ -20,6 +20,7 @@ import {
   CHUNK_UNLOAD_MARGIN,
   LEVEL_OFFSET_TILES,
   TILE_SIZE,
+  WALL_HEIGHT,
   WATER_FRAME_MS,
   WINDOW_PEEK_TILES,
 } from "../utils/constants.ts"
@@ -37,7 +38,8 @@ import {
 } from "./generation.ts"
 import { tileLevel } from "./levels.ts"
 import { type ContainerKind, rollLoot } from "./loot.ts"
-import type { FogPart } from "./Upright.ts"
+import { REMEMBERED_TINT } from "./Upright.ts"
+import Volume from "./Volume.ts"
 
 const TILESET = "/assets/tiles/tiles.json"
 
@@ -47,7 +49,7 @@ type ChunkView = {
   floor: Container
   lights: Container
   props: Sprite[]
-  walls: Container[]
+  walls: Volume[]
   water: Sprite[]
 }
 
@@ -482,37 +484,107 @@ export default class Terrain {
    * diagonal neighbour of its corner. A wall with open ground below shows
    * its brick face in its lower half.
    */
-  private _showWall(tile: Container, tx: number, ty: number): void {
-    const face = !this._isWallTile(tx, ty + 1)
+  private _showWall(volume: Volume, tx: number, ty: number): void {
+    const T = TILE_SIZE
+    const half = T / 2
+    const H = WALL_HEIGHT
+    const x0 = tx * T
+    const y0 = ty * T
+    const x1 = x0 + T
+    const y1 = y0 + T
+    const window = this.groundTile(tx, ty) === Ground.Window
+    const windowFrame = this._texture(
+      `window-face-${this.generator.variantAt(tx, ty) === 0 ? "lit" : "dim"}`,
+    )
+    const flank = (x: number, side: -1 | 1) => {
+      const [far, near] = side < 0 ? [y0, y1] : [y1, y0]
+      for (const [a, b, corner] of [
+        [far, (far + near) / 2, "bl"],
+        [(far + near) / 2, near, "br"],
+      ] as const) {
+        volume.add(
+          this._texture(`wq-face-mid-${corner}`),
+          [x, a, H, x, b, H, x, b, 0, x, a, 0],
+          tx,
+          ty,
+          side,
+        )
+      }
+      if (window) {
+        volume.add(
+          windowFrame,
+          [x, far, H, x, near, H, x, near, 0, x, far, 0],
+          tx,
+          ty,
+          side,
+          0.5,
+          1,
+        )
+      }
+    }
+    if (!this._isWallTile(tx - 1, ty)) flank(x0, -1)
+    if (!this._isWallTile(tx + 1, ty)) flank(x1, 1)
+
+    if (!this._isWallTile(tx, ty + 1)) {
+      for (const sx of [-1, 1]) {
+        const kind = this._isWallTile(tx + sx, ty) ? "mid" : "end"
+        const left = sx < 0 ? x0 : x0 + half
+        volume.add(
+          this._texture(`wq-face-${kind}-${sx < 0 ? "bl" : "br"}`),
+          [left, y1, H, left + half, y1, H, left + half, y1, 0, left, y1, 0],
+          tx,
+          ty,
+        )
+      }
+      if (window) {
+        volume.add(
+          windowFrame,
+          [x0, y1, H, x1, y1, H, x1, y1, 0, x0, y1, 0],
+          tx,
+          ty,
+          0,
+          0.5,
+          1,
+        )
+      }
+    }
+
     for (const sy of [-1, 1]) {
       for (const sx of [-1, 1]) {
         const corner = `${sy < 0 ? "t" : "b"}${sx < 0 ? "l" : "r"}`
         const side = this._isWallTile(tx + sx, ty)
-        let kind: string
-        if (sy > 0 && face) {
-          kind = side ? "face-mid" : "face-end"
-        } else {
-          const vertical = this._isWallTile(tx, ty + sy)
-          const diagonal = this._isWallTile(tx + sx, ty + sy)
-          kind =
-            !side && !vertical
-              ? "outer"
-              : side && !vertical
-                ? "hedge"
-                : !side
-                  ? "vedge"
-                  : diagonal
-                    ? "full"
-                    : "inner"
-        }
-        tile.addChild(
-          new Sprite({
-            texture: this._texture(`wq-${kind}-${corner}`),
-            position: {
-              x: sx > 0 ? TILE_SIZE / 2 : 0,
-              y: sy > 0 ? TILE_SIZE / 2 : 0,
-            },
-          }),
+        const vertical = this._isWallTile(tx, ty + sy)
+        const diagonal = this._isWallTile(tx + sx, ty + sy)
+        const kind =
+          !side && !vertical
+            ? "outer"
+            : side && !vertical
+              ? "hedge"
+              : !side
+                ? "vedge"
+                : diagonal
+                  ? "full"
+                  : "inner"
+        const left = sx < 0 ? x0 : x0 + half
+        const top = sy < 0 ? y0 : y0 + half
+        volume.add(
+          this._texture(`wq-${kind}-${corner}`),
+          [
+            left,
+            top,
+            H,
+            left + half,
+            top,
+            H,
+            left + half,
+            top + half,
+            H,
+            left,
+            top + half,
+            H,
+          ],
+          tx,
+          ty,
         )
       }
     }
@@ -546,33 +618,15 @@ export default class Terrain {
       walls: [],
       water: [],
     }
-    const wallRows = new Map<number, { row: Container; parts: FogPart[] }>()
-    const wallTile = (lx: number, ly: number): Container => {
-      let entry = wallRows.get(ly)
-      if (!entry) {
-        const bottom = cy * CHUNK_SIZE + (ly + 1) * TILE_SIZE
-        entry = {
-          row: new Container({
-            label: "walls",
-            position: { x: cx * CHUNK_SIZE, y: bottom },
-            zIndex: bottom,
-            cullable: true,
-            cullableChildren: false,
-          }),
-          parts: [],
-        }
-        wallRows.set(ly, entry)
+    const wallRows = new Map<number, Volume>()
+    const wallRow = (ly: number): Volume => {
+      let row = wallRows.get(ly)
+      if (!row) {
+        row = new Volume(this._sheet.textureSource, REMEMBERED_TINT)
+        row.zIndex = cy * CHUNK_SIZE + (ly + 1) * TILE_SIZE
+        wallRows.set(ly, row)
       }
-      const tile = new Container({
-        position: { x: lx * TILE_SIZE, y: -TILE_SIZE },
-      })
-      entry.row.addChild(tile)
-      entry.parts.push({
-        display: tile,
-        tx: cx * CHUNK_TILES + lx,
-        ty: cy * CHUNK_TILES + ly,
-      })
-      return tile
+      return row
     }
     const lights: { tx: number; ty: number; lit: boolean }[] = []
     const below =
@@ -595,20 +649,10 @@ export default class Terrain {
               : (source?.variants[index] ?? 0) % frames.length
 
         if (!isVoid && (ground === Ground.Wall || ground === Ground.Window)) {
-          const tile = wallTile(lx, ly)
           const tx = cx * CHUNK_TILES + lx
           const ty = cy * CHUNK_TILES + ly
-          this._showWall(tile, tx, ty)
+          this._showWall(wallRow(ly), tx, ty)
           if (ground === Ground.Window) {
-            if (!this._isWallTile(tx, ty + 1)) {
-              tile.addChild(
-                new Sprite({
-                  texture: this._texture(
-                    `window-face-${variant === 0 ? "lit" : "dim"}`,
-                  ),
-                }),
-              )
-            }
             lights.push({ tx, ty, lit: variant === 0 })
           }
           continue
@@ -654,8 +698,7 @@ export default class Terrain {
       }
     }
 
-    for (const { row, parts } of wallRows.values()) {
-      this._world.upright.setFogParts(row, parts)
+    for (const row of wallRows.values()) {
       this._world.characterStage.addChild(row)
       chunkView.walls.push(row)
     }
@@ -668,7 +711,7 @@ export default class Terrain {
   private _hide(key: string, chunkView: ChunkView): void {
     chunkView.floor.destroy({ children: true })
     chunkView.lights.destroy({ children: true })
-    for (const row of chunkView.walls) row.destroy({ children: true })
+    for (const row of chunkView.walls) row.destroy()
     for (const prop of chunkView.props) {
       this._propSprites.delete(prop)
       prop.destroy()

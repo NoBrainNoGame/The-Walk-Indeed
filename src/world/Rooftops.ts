@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, type Ticker } from "pixi.js"
+import type { Ticker } from "pixi.js"
 import Entity from "../core/Entity.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
@@ -10,20 +10,16 @@ import {
 } from "../utils/constants.ts"
 import { type Building, Ground } from "./generation.ts"
 import { levelOf } from "./levels.ts"
+import { REMEMBERED_TINT } from "./Upright.ts"
+import Volume from "./Volume.ts"
 import { tileKey } from "./vision.ts"
 
 const REFRESH_MS = 200
 const FADE_PER_MS = 1 / 180
-const OUTLINE = 0x0b0716
 
 type RoofView = {
   building: Building
-  /**
-   * One upright strip per row of tiles (the front, then each roof row),
-   * each planted on its own row so the roof follows the ground's tilt.
-   */
-  parts: Container[]
-  alpha: number
+  volume: Volume
   /**
    * Seen from outside: shown whole while nobody sees inside.
    */
@@ -54,14 +50,12 @@ export default class Rooftops extends Entity {
     const step = ticker.deltaMS * FADE_PER_MS
     for (const view of this._views.values()) {
       const target = view.closed ? 1 : 0
-      view.alpha =
-        view.alpha < target
-          ? Math.min(target, view.alpha + step)
-          : Math.max(target, view.alpha - step)
-      for (const part of view.parts) {
-        part.alpha = view.alpha
-        part.visible = view.alpha > 0
-      }
+      const volume = view.volume
+      volume.alpha =
+        volume.alpha < target
+          ? Math.min(target, volume.alpha + step)
+          : Math.max(target, volume.alpha - step)
+      volume.renderable = volume.alpha > 0
     }
   }
 
@@ -171,93 +165,152 @@ export default class Rooftops extends Entity {
   }
 
   private _remove(view: RoofView): void {
-    for (const part of view.parts) part.destroy({ children: true })
+    view.volume.destroy()
   }
 
   private _create(building: Building): RoofView {
     const world = this._world
+    const generator = world.terrain.generator
     const sheet = world.terrain.sheet
-    const texture = (name: string) => sheet.textures[`tiles-${name}`]
+    const texture = (name: string) => {
+      const frame = sheet.textures[`tiles-${name}`]
+      if (!frame) throw new Error(`Missing tile texture ${name}`)
+      return frame
+    }
+    const T = TILE_SIZE
     const floors = building.levels.length
     const height = floors * STOREY_HEIGHT
-    const left = building.x * TILE_SIZE
-    const width = building.width * TILE_SIZE
-    const bottom = (building.y + building.height) * TILE_SIZE
-    const parts: Container[] = []
-    const strip = (rowBottom: number) => {
-      const part = new Container({
-        label: "rooftop",
-        position: { x: left, y: rowBottom },
-        zIndex: bottom + 0.5,
-        cullable: true,
-      })
-      parts.push(part)
-      return part
+    const x0 = building.x * T
+    const x1 = (building.x + building.width) * T
+    const y0 = building.y * T
+    const y1 = (building.y + building.height) * T
+    const right = building.x + building.width - 1
+    const southRow = building.y + building.height - 1
+    const volume = new Volume(sheet.textureSource, REMEMBERED_TINT)
+    volume.label = "house"
+    volume.zIndex = y1 + 0.5
+
+    const wallFrame = (tx: number, ty: number, floor: number) => {
+      const layout = building.levels[floor]
+      const ground =
+        layout?.[(ty - building.y) * building.width + tx - building.x] ??
+        Ground.Wall
+      if (ground !== Ground.Window) return "facade-wall"
+      const lit = generator.variantAt(tx + floor * LEVEL_OFFSET_TILES, ty) === 0
+      return lit ? "facade-window-lit" : "facade-window-dim"
     }
 
-    const front = strip(bottom)
-    const southRow = building.y + building.height - 1
     for (let floor = 0; floor < floors; floor++) {
-      const layout = building.levels[floor]
-      for (let i = 0; i < building.width; i++) {
-        const tx = building.x + i
+      const top = (floor + 1) * STOREY_HEIGHT
+      const bottom = floor * STOREY_HEIGHT
+      for (let ty = building.y; ty <= southRow; ty++) {
+        const north = ty * T
+        const south = north + T
+        volume.add(
+          texture(wallFrame(building.x, ty, floor)),
+          [
+            x0,
+            north,
+            top,
+            x0,
+            south,
+            top,
+            x0,
+            south,
+            bottom,
+            x0,
+            north,
+            bottom,
+          ],
+          building.x,
+          ty,
+          -1,
+        )
+        volume.add(
+          texture(wallFrame(right, ty, floor)),
+          [
+            x1,
+            south,
+            top,
+            x1,
+            north,
+            top,
+            x1,
+            north,
+            bottom,
+            x1,
+            south,
+            bottom,
+          ],
+          right,
+          ty,
+          1,
+        )
+      }
+      for (let tx = building.x; tx <= right; tx++) {
         const ground =
-          layout?.[(building.height - 1) * building.width + i] ?? Ground.Wall
-        let frame = "facade-wall"
-        if (ground === Ground.Window) {
-          const lit =
-            world.terrain.generator.variantAt(
-              tx + floor * LEVEL_OFFSET_TILES,
-              southRow,
-            ) === 0
-          frame = lit ? "facade-window-lit" : "facade-window-dim"
-        } else if (ground === Ground.Floor) {
-          const leftHalf =
-            world.terrain.generator.groundAt(tx - 1, southRow) !== Ground.Floor
-          frame = leftHalf ? "facade-door-l" : "facade-door-r"
+          building.levels[floor]?.[
+            (building.height - 1) * building.width + tx - building.x
+          ] ?? Ground.Wall
+        let frame = wallFrame(tx, southRow, floor)
+        if (ground === Ground.Floor) {
+          frame =
+            generator.groundAt(tx - 1, southRow) !== Ground.Floor
+              ? "facade-door-l"
+              : "facade-door-r"
         }
-        front.addChild(
-          new Sprite({
-            texture: texture(frame),
-            position: { x: i * TILE_SIZE, y: -(floor + 1) * STOREY_HEIGHT },
-          }),
+        const left = tx * T
+        volume.add(
+          texture(frame),
+          [
+            left,
+            y1,
+            top,
+            left + T,
+            y1,
+            top,
+            left + T,
+            y1,
+            bottom,
+            left,
+            y1,
+            bottom,
+          ],
+          tx,
+          southRow,
         )
       }
     }
 
-    const roofTop = building.y * TILE_SIZE - height
-    const rows = building.height
-    const ridge = Math.floor(rows / 2)
-    for (let row = 0; row < rows; row++) {
+    const ridge = Math.floor(building.height / 2)
+    for (let row = 0; row < building.height; row++) {
       const frame =
         row === ridge ? "roof-ridge" : row < ridge ? "roof-n" : "roof-s"
-      const part = strip(roofTop + (row + 1) * TILE_SIZE)
-      for (let i = 0; i < building.width; i++) {
-        part.addChild(
-          new Sprite({
-            texture: texture(frame),
-            position: { x: i * TILE_SIZE, y: -TILE_SIZE },
-          }),
+      const north = y0 + row * T
+      for (let tx = building.x; tx <= right; tx++) {
+        const left = tx * T
+        volume.add(
+          texture(frame),
+          [
+            left,
+            north,
+            height,
+            left + T,
+            north,
+            height,
+            left + T,
+            north + T,
+            height,
+            left,
+            north + T,
+            height,
+          ],
+          tx,
+          building.y + row,
         )
-      }
-      const outline = new Graphics()
-      outline
-        .rect(-3, -TILE_SIZE, 3, TILE_SIZE)
-        .rect(width, -TILE_SIZE, 3, TILE_SIZE)
-      if (row === 0) outline.rect(-3, -TILE_SIZE - 3, width + 6, 3)
-      if (row === rows - 1) {
-        outline.rect(-3, 0, width + 6, 3)
-        part.addChild(outline.fill(OUTLINE))
-        part.addChild(
-          new Graphics()
-            .rect(0, 3, width, 4)
-            .fill({ color: OUTLINE, alpha: 0.6 }),
-        )
-      } else {
-        part.addChild(outline.fill(OUTLINE))
       }
     }
-    for (const part of parts) world.characterStage.addChild(part)
-    return { building, parts, alpha: 1, closed: true }
+    world.characterStage.addChild(volume)
+    return { building, volume, closed: true }
   }
 }
