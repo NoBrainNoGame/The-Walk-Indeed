@@ -348,17 +348,28 @@ export default class Survivor extends Character {
   }
 
   /**
-   * Attacks with the current weapon. Firearms fire toward `aim` (or straight
-   * ahead), deviated by the shooter's skill; melee weapons strike `target`
-   * when in reach (or the best target around), and may miss.
+   * Attacks with the current weapon. A firearm only fires at a target (the
+   * given one, or the best one in sight), never into the void, and the shot
+   * is deviated by the shooter's skill. A melee weapon strikes `target` when
+   * in reach (or the best target around), and may miss.
    */
-  public attack(aim?: PointData, target?: AttackTarget | null): void {
+  public attack(target?: AttackTarget | null): void {
     if (!this.canAct || this._attackCooldownMs > 0) return
 
     const weapon = weapons[this.weapon]
     const skill = weaponSkill(weapon, this.preset.characteristics)
 
     if (weapon.type === "firearm") {
+      const aimed = target ?? this._world.findShotTarget(this, weapon.range)
+      if (!aimed) {
+        this.notify("No target in sight")
+        return
+      }
+      const refusal = this._world.shotRefusal(this, aimed, weapon.range)
+      if (refusal) {
+        this.notify(refusal)
+        return
+      }
       if (weapon.ammo && this.inventory.remove(weapon.ammo) === 0) {
         this.notify("Out of ammo")
         this._attackCooldownMs = weapon.cooldownMs
@@ -366,7 +377,7 @@ export default class Survivor extends Character {
       }
       this._cancelSearch()
       this._attackCooldownMs = weapon.cooldownMs
-      if (aim) this.lookAt(aim)
+      this.lookAt(aimed.position)
       this.perform(weapon.action)
       const angle = deviatedAngle(
         this.facingAngle,

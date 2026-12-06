@@ -142,8 +142,8 @@ export default class Survival extends Scene {
     this.container.addChild(this.world)
     this.container.eventMode = "static"
     this.container.hitArea = pixi.screen
-    this.container.cursor = "crosshair"
     this.container.on("pointertap", this._onPointerTap, this)
+    this.container.on("pointermove", this._onPointerMove, this)
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
@@ -466,34 +466,106 @@ export default class Survival extends Scene {
   }
 
   /**
-   * Click on a zombie: the incarnated survivor strikes it with its melee
-   * weapon when in reach, otherwise shoots it (drawing a loaded firearm if
-   * needed). A click elsewhere fires a firearm toward the pointer.
+   * Best target for a firearm: the closest visible one in range with a clear
+   * line of fire, preferably within the shooter's facing arc.
+   */
+  public findShotTarget(shooter: Survivor, range: number): AttackTarget | null {
+    let inArc: AttackTarget | null = null
+    let inArcDistance = Number.POSITIVE_INFINITY
+    let closest: AttackTarget | null = null
+    let closestDistance = Number.POSITIVE_INFINITY
+
+    const consider = (target: AttackTarget) => {
+      if (this.shotRefusal(shooter, target, range)) return
+      const distance = dist(shooter.position, target.position)
+      if (distance < closestDistance) {
+        closest = target
+        closestDistance = distance
+      }
+      const offset = Math.abs(
+        normalizeAngle(
+          angleBetween(shooter.position, target.position) - shooter.facingAngle,
+        ),
+      )
+      if (offset <= MELEE_ARC_DEGREES / 2 && distance < inArcDistance) {
+        inArc = target
+        inArcDistance = distance
+      }
+    }
+
+    for (const zombie of this.zombieGrid.query(
+      shooter.position,
+      range,
+      candidates,
+    )) {
+      if (!zombie.isDestroyed && zombie.seen) consider(zombie)
+    }
+    for (const survivor of this.survivors) {
+      if (survivor !== shooter && survivor.willRise) consider(survivor)
+    }
+
+    return inArc ?? closest
+  }
+
+  /**
+   * Why `shooter` cannot fire at `target` (out of range, wall in the way),
+   * or null when the shot is possible.
+   */
+  public shotRefusal(
+    shooter: Survivor,
+    target: AttackTarget,
+    range: number,
+  ): string | null {
+    const distance = dist(shooter.position, target.position)
+    if (distance > range) return "Too far"
+    if (distance < 1) return null
+    const reach = this.terrain.raycast(
+      shooter.position,
+      (target.position.x - shooter.position.x) / distance,
+      (target.position.y - shooter.position.y) / distance,
+      distance,
+    )
+    return reach >= distance - TILE_SIZE / 4 ? null : "No line of fire"
+  }
+
+  /**
+   * Clicks only act on a target (zombie, body about to rise): the incarnated
+   * survivor strikes it with its melee weapon when in reach, otherwise
+   * shoots it, drawing a loaded firearm if needed. Clicking the ground does
+   * nothing: no shot into the void.
    */
   private _onPointerTap(event: FederatedPointerEvent): void {
     if (this.paused || this.isGameOver) return
     const survivor = this.selectedSurvivor
     if (!survivor?.canAct) return
 
-    const point = {
-      x: event.global.x + this.camera.view.x,
-      y: event.global.y + this.camera.view.y,
-    }
-    const target = this._targetAt(point)
+    const target = this._targetAt(this._worldPoint(event))
+    if (!target) return
+
     const weapon = weapons[survivor.weapon]
-    const inReach =
-      target !== null &&
-      dist(survivor.position, target.position) <= weapon.range
+    const inReach = dist(survivor.position, target.position) <= weapon.range
 
     if (weapon.type !== "firearm" && !inReach) {
       const firearm = survivor.loadedFirearm
       if (firearm) survivor.equip(firearm)
     }
 
-    if (weapons[survivor.weapon].type === "firearm") {
-      survivor.attack(target?.position ?? point, target)
-    } else if (target) {
-      survivor.attack(target.position, target)
+    survivor.attack(target)
+  }
+
+  private _onPointerMove(event: FederatedPointerEvent): void {
+    const target =
+      this.paused || this.isGameOver
+        ? null
+        : this._targetAt(this._worldPoint(event))
+    const cursor = target ? "crosshair" : "default"
+    if (this.container.cursor !== cursor) this.container.cursor = cursor
+  }
+
+  private _worldPoint(event: FederatedPointerEvent): PointData {
+    return {
+      x: event.global.x + this.camera.view.x,
+      y: event.global.y + this.camera.view.y,
     }
   }
 

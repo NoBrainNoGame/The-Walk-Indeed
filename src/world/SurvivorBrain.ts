@@ -293,10 +293,10 @@ export default class SurvivorBrain {
 
     if (weapon.type === "firearm") {
       if (distance <= weapon.range && this._canSee(threat.position, distance)) {
-        survivor.attack(threat.position, threat)
+        survivor.attack(threat)
       }
     } else if (distance <= weapon.range) {
-      survivor.attack(threat.position, threat)
+      survivor.attack(threat)
     }
   }
 
