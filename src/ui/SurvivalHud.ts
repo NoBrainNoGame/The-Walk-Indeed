@@ -35,6 +35,7 @@ export default class SurvivalHud extends Entity {
   }
 
   public override async onSetup(): Promise<void> {
+    this._controls.text = `${CONTROLS} · Seed ${this._scene.terrain.seed}`
     this._container.addChild(this._status, this._controls, this._gameOver)
     this._scene.container.addChild(this._container)
   }
@@ -71,7 +72,7 @@ export default class SurvivalHud extends Entity {
         tint: 0xc0182a,
       }),
       pixelText({
-        text: `Survived ${formatTime(this._scene.time)} · ${this._scene.kills} zombies killed`,
+        text: `Survived ${formatTime(this._scene.time)} · ${this._scene.kills} zombies killed · Seed ${this._scene.terrain.seed}`,
         anchor: 0.5,
         position: { x: width / 2, y: height / 2 },
         scale: HUD_SCALE,

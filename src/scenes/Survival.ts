@@ -15,16 +15,18 @@ import {
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
   SPATIAL_GRID_CELL_SIZE,
+  SPAWN_ATTEMPTS,
   ZOMBIE_DESPAWN_DISTANCE,
   ZOMBIE_INITIAL_COUNT,
   ZOMBIE_SPAWN_MARGIN,
 } from "../utils/constants.ts"
 import { angleBetween, dist } from "../utils/math.ts"
-import { randomIntInRange } from "../utils/random.ts"
+import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor from "../world/Survivor.ts"
+import Terrain from "../world/Terrain.ts"
 import Zombie from "../world/Zombie.ts"
 
 export type AttackTarget = Zombie | Survivor
@@ -79,6 +81,11 @@ export default class Survival extends Scene {
 
   public readonly camera = new Camera(this.world)
 
+  /**
+   * Seeded world: `?seed=123` in the URL replays a given world.
+   */
+  public readonly terrain = new Terrain(this, seedFromUrl() ?? randomSeed())
+
   private readonly _hud = new SurvivalHud(this)
   private readonly _shotTracer = new Graphics()
   private _shotTracerRemainingMs = 0
@@ -105,9 +112,14 @@ export default class Survival extends Scene {
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
 
-    const leader = this.addSurvivor("rick", { select: true })
-    this.camera.snap(leader.position)
+    await this.terrain.load()
+
+    const start = this.terrain.findWalkable({ x: 0, y: 0 })
+    this.camera.snap(start)
     this.camera.update()
+    this.terrain.update(this.camera.view, 0, true)
+
+    this.addSurvivor("rick", { select: true, position: start })
 
     for (let i = 0; i < ZOMBIE_INITIAL_COUNT; i++) this.addZombie()
 
@@ -121,6 +133,7 @@ export default class Survival extends Scene {
     const focus = this.selectedSurvivor
     if (focus) this.camera.follow(focus.position, ticker.deltaMS)
     this.camera.update()
+    this.terrain.update(this.camera.view, ticker.deltaMS)
   }
 
   public override onUpdate(ticker: Ticker): void {
@@ -143,6 +156,7 @@ export default class Survival extends Scene {
 
   public override onDestroy(): void {
     debug.off("change", this._onDebugChange, this)
+    this.terrain.destroy()
     super.onDestroy()
   }
 
@@ -165,14 +179,14 @@ export default class Survival extends Scene {
   }
 
   /**
-   * Spawns a zombie at `position`, or just outside of the visible area.
+   * Spawns a zombie at `position`, or on free ground just outside of the
+   * visible area (none when no free spot is found).
    */
-  public addZombie(position?: PointData, sprite?: ZombieSprite): Zombie {
-    const zombie = new Zombie(
-      this,
-      position ?? this._randomOffscreenPosition(),
-      sprite,
-    )
+  public addZombie(position?: PointData, sprite?: ZombieSprite): Zombie | null {
+    const spawn = position ?? this._findOffscreenSpawn()
+    if (!spawn) return null
+
+    const zombie = new Zombie(this, spawn, sprite)
 
     this.zombies.push(zombie)
     this.addChild(zombie)
@@ -269,7 +283,8 @@ export default class Survival extends Scene {
     const dx = Math.cos(radians)
     const dy = Math.sin(radians)
 
-    const best = { target: null as AttackTarget | null, distance: range }
+    const reach = this.terrain.raycast(attacker.position, dx, dy, range)
+    const best = { target: null as AttackTarget | null, distance: reach }
 
     const consider = (target: AttackTarget) => {
       const ox = target.position.x - attacker.position.x
@@ -375,6 +390,14 @@ export default class Survival extends Scene {
     if (next) this.select(next)
   }
 
+  private _findOffscreenSpawn(): Point | null {
+    for (let attempt = 0; attempt < SPAWN_ATTEMPTS; attempt++) {
+      const position = this._randomOffscreenPosition()
+      if (this.terrain.isWalkable(position)) return position
+    }
+    return null
+  }
+
   private _randomOffscreenPosition(): Point {
     const { x, y, width, height } = this.camera.view
     const left = x - ZOMBIE_SPAWN_MARGIN
@@ -397,6 +420,14 @@ export default class Survival extends Scene {
   private _onDebugChange(enabled: boolean): void {
     this.debugStage.visible = enabled
   }
+}
+
+function seedFromUrl(): number | null {
+  const value = Number.parseInt(
+    new URLSearchParams(window.location.search).get("seed") ?? "",
+    10,
+  )
+  return Number.isFinite(value) ? value : null
 }
 
 function normalizeAngle(angle: number): number {

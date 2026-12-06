@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 0 ✅ | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
 | 1 ✅ | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
-| 2 | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
+| 2 ✅ | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
 | 3 | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
 | 4 | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
 | 5 | Camp & persistance | 3, 6 | Construire un camp et retrouver sa partie |
@@ -53,16 +53,17 @@
 
 ---
 
-## Phase 2 — Monde procédural par seed
+## Phase 2 — Monde procédural par seed ✅
 
-1. **Chunks** (GDD 3) : découpage du monde en chunks (ex. 16×16 tuiles de 48 px), chargés/déchargés autour de la caméra.
-2. **Génération déterministe** : PRNG seedé (`src/utils/random.ts` → ajouter un générateur type *mulberry32*) + bruit (simplex/value noise) pour biomes : herbe, terre, eau, forêt, routes.
-3. **Rendu des couches** : `floorStage` (sol), décors dans `characterStage` (triés en `zIndex` avec les personnages), `skyStage` (oiseaux, fumée — cosmétique).
-4. **Collisions** : tuiles bloquantes (eau, murs, arbres) pour joueurs et zombies ; glissement le long des obstacles.
-5. **Structures** : routes et bâtiments placés par règles déterministes (préparation de la fouille en phase 3).
-6. **Assets** : tileset sol/décor à produire ou sourcer (pixel art arcade rétro, cohérent avec les planches générées par `tools/sprites/generate.py`).
+- [x] **Chunks** de 16×16 tuiles de 48 px, affichés/retirés autour de la caméra (budget de chargement par frame), données oubliées au loin et régénérées à l'identique (`src/world/Terrain.ts`).
+- [x] **Génération déterministe** : `mulberry32` + `hash2d` (`src/utils/random.ts`), bruit de valeur fractal (`src/world/noise.ts`) ; biomes prairie, forêt, terre, lacs bordés de sable (`src/world/generation.ts`, ~0,2 ms par chunk).
+- [x] **Rendu des couches** : sol dans `floorStage`, arbres et rochers dans `characterStage` triés avec les personnages.
+- [x] **Collisions** : eau, murs, arbres et rochers bloquants pour tous, glissement le long des obstacles, tirs arrêtés par les obstacles, apparitions sur cases libres (`src/world/collision.ts`).
+- [x] **Structures** : grille de routes à trous (carrefour garanti au départ, ponts), quartiers de maisons fermées avec une porte.
+- [x] **Assets** : tileset pixel art généré par `tools/sprites/tiles.py` (eau animée).
+- [x] Graine aléatoire affichée dans le HUD, rejouable via `?seed=…` ; tests `generation.test.ts` et `collision.test.ts`.
 
-**Définition de terminé** : même seed → même monde ; on peut marcher indéfiniment sans chute de performance.
+**Reste pour plus tard** : `skyStage` cosmétique (oiseaux, fumée) en phase 7 ; contenu des bâtiments en phase 3 ; pathfinding des zombies autour des obstacles en phase 4 (A*) ; saisie de la seed à l'écran titre en phase 5.
 
 ---
 

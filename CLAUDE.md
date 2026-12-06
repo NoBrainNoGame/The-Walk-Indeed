@@ -51,6 +51,10 @@ src/
 ├── world/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
 │   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
+│   ├── Terrain.ts           # Seeded infinite terrain: chunk display/unload, solid tiles, raycast
+│   ├── generation.ts        # Pure, deterministic chunk generator (biomes, roads, buildings) (+ tests)
+│   ├── noise.ts             # Seeded value noise + fractal noise
+│   ├── collision.ts         # Feet-box collisions with sliding (+ tests)
 │   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
 │   ├── Survivor.ts          # Survivor: preset, weapons, bites/infection/death, lessons
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
@@ -74,10 +78,10 @@ src/
     ├── constants.ts         # Gameplay constants (tile size, radiuses, speeds, counts)
     ├── enums.ts             # Direction, GamepadButton, GamepadAxis, GameAction
     ├── math.ts              # dist, angleBetween, vectorAngle, angleToVector, angleToDirection
-    └── random.ts            # randomInRange, randomIntInRange, randomEntry
+    └── random.ts            # randomInRange/IntInRange/Entry + seeded mulberry32, hash2d, randomSeed
 ```
 
-Assets live in `public/assets/` (`sprites/*.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fonts/pixel.fnt|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
 **Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales, use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
@@ -94,4 +98,6 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `fonts/pixel.fnt|png`, `a
 - **Avoid per-frame allocations in `onUpdate`**: reuse `Filter` instances, `Point`s, scratch arrays and shared `GraphicsContext`s.
 - **Only `Container`s have children** in PixiJS v8: wrap a `Sprite` and its `Text` in a `Container`.
 - **PixiJS v8 `TextStyle`**: Use `stroke: { color, width }` instead of the deprecated `strokeThickness`.
+- **World generation must stay deterministic**: anything derived from the map uses the seed (`hash2d`, `fractalNoise`, `mulberry32`), never `Math.random()`. Gameplay randomness (zombie spawns, bites) may use `Math.random()`.
+- **Terrain queries** (`terrain.isSolidAt`, `isWalkable`, `findWalkable`, `raycast`) work anywhere: chunk data is generated on demand.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.

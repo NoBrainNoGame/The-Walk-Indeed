@@ -20,6 +20,7 @@ import {
 } from "../utils/constants.ts"
 import { Direction } from "../utils/enums.ts"
 import { angleToDirection, vectorAngle } from "../utils/math.ts"
+import { moveWithCollisions } from "./collision.ts"
 
 const HIT_TINT = 0xff4444
 
@@ -129,12 +130,22 @@ export default abstract class Character extends Entity {
     this._face(angleToDirection(this.facingAngle))
   }
 
-  protected move(ticker: Ticker): void {
+  /**
+   * Moves along `velocity`, sliding along the terrain's obstacles.
+   * Returns true when an obstacle blocked part of the move.
+   */
+  protected move(ticker: Ticker): boolean {
     const step = this.speed * ticker.deltaTime
     const moving = this.velocity.x !== 0 || this.velocity.y !== 0
 
-    this.position.x += this.velocity.x * step
-    this.position.y += this.velocity.y * step
+    const blocked =
+      moving &&
+      moveWithCollisions(
+        this.position,
+        this.velocity.x * step,
+        this.velocity.y * step,
+        this._world.terrain.isSolidAt,
+      )
 
     if (moving) {
       this.facingAngle = vectorAngle(this.velocity)
@@ -147,6 +158,8 @@ export default abstract class Character extends Entity {
     if (this._actionRemainingMs <= 0) this._setAction(moving ? "walk" : "idle")
 
     this._syncContainer()
+
+    return blocked
   }
 
   /**

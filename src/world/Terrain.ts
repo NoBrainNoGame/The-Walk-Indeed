@@ -1,0 +1,298 @@
+import {
+  Assets,
+  Container,
+  Point,
+  type PointData,
+  type Rectangle,
+  Sprite,
+  type Spritesheet,
+  type Texture,
+} from "pixi.js"
+import type Survival from "../scenes/Survival.ts"
+import {
+  CHUNK_DATA_KEEP_RADIUS,
+  CHUNK_LOAD_MARGIN,
+  CHUNK_LOADS_PER_FRAME,
+  CHUNK_SIZE,
+  CHUNK_TILES,
+  CHUNK_UNLOAD_MARGIN,
+  TILE_SIZE,
+  WATER_FRAME_MS,
+} from "../utils/constants.ts"
+import { isAreaFree, type SolidTest } from "./collision.ts"
+import {
+  type ChunkData,
+  Ground,
+  isSolidGround,
+  Prop,
+  RoadMarking,
+  tileIndex,
+  WorldGenerator,
+} from "./generation.ts"
+
+const TILESET = "/assets/tiles/tiles.json"
+
+type ChunkView = {
+  cx: number
+  cy: number
+  floor: Container
+  props: Sprite[]
+  water: Sprite[]
+}
+
+const groundFrames: Record<Ground, readonly string[]> = {
+  [Ground.Grass]: ["grass-0", "grass-1", "grass-2"],
+  [Ground.Forest]: ["forest-0", "forest-1"],
+  [Ground.Dirt]: ["dirt-0", "dirt-1"],
+  [Ground.Sand]: ["sand-0", "sand-0"],
+  [Ground.Water]: ["water-0", "water-1"],
+  [Ground.Road]: ["road-0", "road-h", "road-v"],
+  [Ground.Floor]: ["floor-0", "floor-1"],
+  [Ground.Wall]: ["wall-0", "wall-0"],
+}
+
+const propFrames: Record<Exclude<Prop, 0>, string> = {
+  [Prop.Tree]: "tree",
+  [Prop.Pine]: "pine",
+  [Prop.Rock]: "rock",
+}
+
+const pending: Point[] = []
+
+function chunkKey(cx: number, cy: number): string {
+  return `${cx},${cy}`
+}
+
+/**
+ * Infinite seeded terrain: generates chunk data on demand, shows the chunks
+ * around the camera and answers collision queries.
+ */
+export default class Terrain {
+  public readonly generator: WorldGenerator
+  public readonly isSolidAt: SolidTest = (x, y) =>
+    this.isSolidTile(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE))
+
+  private readonly _data = new Map<string, ChunkData>()
+  private readonly _views = new Map<string, ChunkView>()
+  private _sheet!: Spritesheet
+  private _waterFrame = 0
+  private _waterCooldownMs = WATER_FRAME_MS
+
+  public constructor(
+    private readonly _world: Survival,
+    public readonly seed: number,
+  ) {
+    this.generator = new WorldGenerator(seed)
+  }
+
+  public get loadedChunks(): number {
+    return this._views.size
+  }
+
+  public async load(): Promise<void> {
+    this._sheet = await Assets.load<Spritesheet>(TILESET)
+  }
+
+  public chunk(cx: number, cy: number): ChunkData {
+    const key = chunkKey(cx, cy)
+    let data = this._data.get(key)
+    if (!data) {
+      data = this.generator.generateChunk(cx, cy)
+      this._data.set(key, data)
+    }
+    return data
+  }
+
+  public isSolidTile(tx: number, ty: number): boolean {
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const data = this.chunk(cx, cy)
+    const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    return (
+      isSolidGround(data.ground[index] ?? 0) ||
+      (data.props[index] ?? 0) !== Prop.None
+    )
+  }
+
+  public isWalkable(position: PointData): boolean {
+    return isAreaFree(position.x, position.y, this.isSolidAt)
+  }
+
+  /**
+   * Closest walkable tile center around `near`, searched in growing rings.
+   */
+  public findWalkable(near: PointData, maxRadiusTiles = 20): Point {
+    const tx = Math.floor(near.x / TILE_SIZE)
+    const ty = Math.floor(near.y / TILE_SIZE)
+    const candidate = new Point()
+
+    for (let radius = 0; radius <= maxRadiusTiles; radius++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue
+          candidate.set(
+            (tx + dx + 0.5) * TILE_SIZE,
+            (ty + dy + 0.5) * TILE_SIZE - TILE_SIZE / 4,
+          )
+          if (this.isWalkable(candidate)) return candidate
+        }
+      }
+    }
+
+    return candidate.set(near.x, near.y)
+  }
+
+  /**
+   * Distance travelled from `from` along a unit direction before hitting a
+   * solid tile, capped at `range`.
+   */
+  public raycast(from: PointData, dx: number, dy: number, range: number) {
+    const step = TILE_SIZE / 4
+    for (let distance = step; distance < range; distance += step) {
+      if (this.isSolidAt(from.x + dx * distance, from.y + dy * distance)) {
+        return distance
+      }
+    }
+    return range
+  }
+
+  /**
+   * Shows the chunks around `view`, hides far ones and animates water.
+   */
+  public update(view: Rectangle, deltaMs: number, immediate = false): void {
+    const left = Math.floor(view.x / CHUNK_SIZE)
+    const top = Math.floor(view.y / CHUNK_SIZE)
+    const right = Math.floor((view.x + view.width) / CHUNK_SIZE)
+    const bottom = Math.floor((view.y + view.height) / CHUNK_SIZE)
+    const centerX = (left + right) / 2
+    const centerY = (top + bottom) / 2
+
+    pending.length = 0
+    for (
+      let cy = top - CHUNK_LOAD_MARGIN;
+      cy <= bottom + CHUNK_LOAD_MARGIN;
+      cy++
+    ) {
+      for (
+        let cx = left - CHUNK_LOAD_MARGIN;
+        cx <= right + CHUNK_LOAD_MARGIN;
+        cx++
+      ) {
+        if (!this._views.has(chunkKey(cx, cy))) pending.push(new Point(cx, cy))
+      }
+    }
+
+    pending.sort(
+      (a, b) =>
+        Math.hypot(a.x - centerX, a.y - centerY) -
+        Math.hypot(b.x - centerX, b.y - centerY),
+    )
+
+    const budget = immediate ? pending.length : CHUNK_LOADS_PER_FRAME
+    for (const chunk of pending.slice(0, budget)) this._show(chunk.x, chunk.y)
+
+    for (const [key, chunkView] of this._views) {
+      const { cx, cy } = chunkView
+      if (
+        cx < left - CHUNK_UNLOAD_MARGIN ||
+        cx > right + CHUNK_UNLOAD_MARGIN ||
+        cy < top - CHUNK_UNLOAD_MARGIN ||
+        cy > bottom + CHUNK_UNLOAD_MARGIN
+      ) {
+        this._hide(key, chunkView)
+      }
+    }
+
+    for (const [key, data] of this._data) {
+      if (
+        Math.abs(data.cx - centerX) > CHUNK_DATA_KEEP_RADIUS ||
+        Math.abs(data.cy - centerY) > CHUNK_DATA_KEEP_RADIUS
+      ) {
+        this._data.delete(key)
+      }
+    }
+
+    this._animateWater(deltaMs)
+  }
+
+  public destroy(): void {
+    for (const [key, chunkView] of this._views) this._hide(key, chunkView)
+    this._data.clear()
+  }
+
+  private _texture(name: string): Texture {
+    const texture = this._sheet.textures[`tiles-${name}`]
+    if (!texture) throw new Error(`Missing tile texture ${name}`)
+    return texture
+  }
+
+  private _show(cx: number, cy: number): void {
+    const data = this.chunk(cx, cy)
+    const floor = new Container({
+      label: `chunk ${cx},${cy}`,
+      position: { x: cx * CHUNK_SIZE, y: cy * CHUNK_SIZE },
+      cullable: true,
+      cullableChildren: false,
+    })
+    const chunkView: ChunkView = { cx, cy, floor, props: [], water: [] }
+
+    for (let ly = 0; ly < CHUNK_TILES; ly++) {
+      for (let lx = 0; lx < CHUNK_TILES; lx++) {
+        const index = tileIndex(lx, ly)
+        const ground = (data.ground[index] ?? Ground.Grass) as Ground
+        const frames = groundFrames[ground]
+        const variant =
+          ground === Ground.Water
+            ? this._waterFrame
+            : ground === Ground.Road
+              ? (data.variants[index] ?? RoadMarking.None)
+              : (data.variants[index] ?? 0) % frames.length
+
+        const tile = new Sprite({
+          texture: this._texture(frames[variant] ?? frames[0] ?? "grass-0"),
+          position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
+        })
+        floor.addChild(tile)
+        if (ground === Ground.Water) chunkView.water.push(tile)
+
+        const prop = (data.props[index] ?? Prop.None) as Prop
+        if (prop !== Prop.None) {
+          const sprite = new Sprite({
+            texture: this._texture(propFrames[prop]),
+            anchor: { x: 0.5, y: 1 },
+            position: {
+              x: cx * CHUNK_SIZE + (lx + 0.5) * TILE_SIZE,
+              y: cy * CHUNK_SIZE + (ly + 1) * TILE_SIZE,
+            },
+            cullable: true,
+          })
+          sprite.zIndex = sprite.y - TILE_SIZE / 2
+          chunkView.props.push(sprite)
+          this._world.characterStage.addChild(sprite)
+        }
+      }
+    }
+
+    this._world.floorStage.addChild(floor)
+    this._views.set(chunkKey(cx, cy), chunkView)
+  }
+
+  private _hide(key: string, chunkView: ChunkView): void {
+    chunkView.floor.destroy({ children: true })
+    for (const prop of chunkView.props) prop.destroy()
+    this._views.delete(key)
+  }
+
+  private _animateWater(deltaMs: number): void {
+    this._waterCooldownMs -= deltaMs
+    if (this._waterCooldownMs > 0) return
+
+    this._waterCooldownMs += WATER_FRAME_MS
+    this._waterFrame = 1 - this._waterFrame
+
+    const texture = this._texture(`water-${this._waterFrame}`)
+    for (const chunkView of this._views.values()) {
+      for (const tile of chunkView.water) tile.texture = texture
+    }
+  }
+}

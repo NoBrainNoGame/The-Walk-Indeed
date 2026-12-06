@@ -116,7 +116,9 @@ export default class Zombie extends Character {
       this.heading += randomInRange(-1, 1) * ticker.deltaTime
     }
 
-    this.move(ticker)
+    if (this.move(ticker) && !this.hasTarget) {
+      this.heading += randomInRange(90, 270)
+    }
 
     this._detectionVisualizer.position.copyFrom(this.position)
   }

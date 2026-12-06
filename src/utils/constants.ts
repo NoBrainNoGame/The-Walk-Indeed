@@ -58,3 +58,36 @@ export const TITLE_PIXEL_HEIGHT = 200
 export const TITLE_ZOMBIE_COUNT = 9
 export const TITLE_BLINK_MS = 400
 export const TITLE_WINDOW_FLICKER_MS = 500
+
+export const CHUNK_TILES = 16
+export const CHUNK_SIZE = CHUNK_TILES * TILE_SIZE
+export const CHUNK_LOAD_MARGIN = 1
+export const CHUNK_UNLOAD_MARGIN = 2
+export const CHUNK_DATA_KEEP_RADIUS = 6
+export const CHUNK_LOADS_PER_FRAME = 2
+export const WATER_FRAME_MS = 600
+
+/**
+ * Roads run every ROAD_SPACING tiles (when the seed keeps them) and are
+ * 2 * ROAD_HALF_WIDTH + 1 tiles wide.
+ */
+export const ROAD_SPACING = 40
+export const ROAD_HALF_WIDTH = 1
+export const ROAD_CHANCE = 0.65
+export const TOWN_THRESHOLD = -0.1
+export const BUILDING_LOTS_PER_SIDE = 3
+export const BUILDING_CHANCE = 0.7
+export const WATER_LEVEL = -0.42
+export const SHORE_LEVEL = -0.35
+export const FOREST_LEVEL = 0.2
+export const DIRT_LEVEL = -0.4
+export const TREE_CHANCE_IN_FOREST = 0.3
+export const TREE_CHANCE = 0.015
+export const ROCK_CHANCE = 0.006
+
+/**
+ * Characters collide with the terrain through a square box around their feet.
+ */
+export const CHARACTER_COLLISION_HALF_SIZE = 10
+export const CHARACTER_COLLISION_OFFSET_Y = 10
+export const SPAWN_ATTEMPTS = 8
