@@ -45,6 +45,7 @@ const save: GameSave = {
       scavenged: false,
     },
   ],
+  removed: ["4,5"],
   survivors: [
     {
       preset: "rick",

@@ -516,6 +516,8 @@ function describeStep(step: SurvivorTask): string {
       return `${step.site.built ? "Repair" : "Build"} the ${step.site.definition.displayName.toLowerCase()}`
     case "talk":
       return `Talk to ${step.stranger.preset.displayName}`
+    case "salvage":
+      return "Take apart"
   }
 }
 

@@ -12,6 +12,7 @@ import {
 } from "pixi.js"
 import Entity from "../core/Entity.ts"
 import { pixi } from "../core/pixi.ts"
+import { type ItemName, items } from "../data/items.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
@@ -57,6 +58,7 @@ type Subject =
   | { kind: "site"; site: Site }
   | { kind: "ground"; point: PointData }
   | { kind: "stranger"; survivor: Survivor }
+  | { kind: "salvage"; tx: number; ty: number }
 
 const ROW_HEIGHT = 22
 const PADDING = 8
@@ -166,7 +168,7 @@ export default class ActionPrompts extends Entity {
    */
   public openMenu(point: PointData): void {
     this._hovered = null
-    this._menu = this._subjectAt(point) ?? {
+    this._menu = this._subjectAt(point, true) ?? {
       kind: "ground",
       point: { x: point.x, y: point.y },
     }
@@ -176,7 +178,7 @@ export default class ActionPrompts extends Entity {
     this._menu = null
   }
 
-  private _subjectAt(point: PointData): Subject | null {
+  private _subjectAt(point: PointData, menu = false): Subject | null {
     const world = this._world
 
     for (const survivor of world.survivors) {
@@ -211,10 +213,17 @@ export default class ActionPrompts extends Entity {
       if (site.needsWork || (site.built && site.kind === "workbench")) {
         return { kind: "site", site }
       }
+      if (menu) return { kind: "salvage", tx: site.tx, ty: site.ty }
     }
     const spot = world.terrain.findContainer(point, TILE_SIZE * 0.6)
     if (spot && !world.terrain.isOpened(spot.tx, spot.ty)) {
       return { kind: "container", spot }
+    }
+    if (menu) {
+      for (const below of [ty, ty + 1]) {
+        if (world.salvageAt(tx, below))
+          return { kind: "salvage", tx, ty: below }
+      }
     }
     return null
   }
@@ -279,6 +288,8 @@ export default class ActionPrompts extends Entity {
         return subject.survivor.canAct && !subject.survivor.hostile
           ? this._strangerPrompt(subject.survivor)
           : null
+      case "salvage":
+        return this._salvagePrompt(subject.tx, subject.ty)
     }
   }
 
@@ -500,6 +511,50 @@ export default class ActionPrompts extends Entity {
     }
   }
 
+  private _salvagePrompt(tx: number, ty: number): Prompt | null {
+    const target = this._world.salvageAt(tx, ty)
+    if (!target) return null
+    const center = { x: (tx + 0.5) * TILE_SIZE, y: (ty + 0.5) * TILE_SIZE }
+    const loot = Object.entries(target.items)
+      .map(([name, count]) => `${count} ${items[name as ItemName].displayName}`)
+      .join(" ")
+      .toUpperCase()
+    return {
+      key: "hover",
+      title: `TAKE APART THE ${target.label.toUpperCase()}${loot ? `: ${loot}` : ""}`,
+      titleColor: palette.active,
+      anchor: center,
+      options: this._salvageOptions(tx, ty),
+    }
+  }
+
+  private _salvageOptions(tx: number, ty: number): Option[] {
+    const target = this._world.salvageAt(tx, ty)
+    if (!target) return []
+    const center = { x: (tx + 0.5) * TILE_SIZE, y: (ty + 0.5) * TILE_SIZE }
+    const seconds = Math.ceil(target.ms / 1000)
+    return this._members().map(({ survivor, color }) => {
+      const working =
+        survivor.salvageProgress !== null &&
+        survivor.plan[0]?.kind === "salvage"
+      const far = dist(survivor.position, center) > INTERACT_RANGE
+      return {
+        color,
+        actor: shortName(survivor),
+        text: target.refusal
+          ? target.refusal.toUpperCase()
+          : working
+            ? "WORKING"
+            : far
+              ? `TAKE APART ${Math.round(dist(survivor.position, center) / TILE_SIZE)}M`
+              : `TAKE APART ${seconds}S`,
+        run: target.refusal
+          ? null
+          : this._assign(survivor, { kind: "salvage", tx, ty }),
+      }
+    })
+  }
+
   private _sitePrompt(site: Site): Prompt {
     const name = site.definition.displayName.toUpperCase()
     if (!site.needsWork) {
@@ -508,17 +563,20 @@ export default class ActionPrompts extends Entity {
         title: `${name}: CRAFT ${CRAFT_NAILS} NAILS`,
         titleColor: palette.active,
         anchor: site.position,
-        options: this._members().map(({ survivor, color }) => {
-          const near =
-            dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
-          const scrap = survivor.inventory.count("scrap") >= CRAFT_SCRAP_COST
-          return {
-            color,
-            actor: shortName(survivor),
-            text: !near ? "TOO FAR" : scrap ? "CRAFT NOW" : "NEEDS SCRAP",
-            run: near && scrap ? () => survivor.craft(site) : null,
-          }
-        }),
+        options: [
+          ...this._members().map(({ survivor, color }) => {
+            const near =
+              dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
+            const scrap = survivor.inventory.count("scrap") >= CRAFT_SCRAP_COST
+            return {
+              color,
+              actor: shortName(survivor),
+              text: !near ? "TOO FAR" : scrap ? "CRAFT NOW" : "NEEDS SCRAP",
+              run: near && scrap ? () => survivor.craft(site) : null,
+            }
+          }),
+          ...this._menuSalvage(site),
+        ],
       }
     }
     const verb = site.built ? "REPAIR" : "BUILD"
@@ -540,8 +598,15 @@ export default class ActionPrompts extends Entity {
       title: `${verb} THE ${name}`,
       titleColor: site.built ? palette.title : palette.active,
       anchor: site.position,
-      options,
+      options: [...options, ...this._menuSalvage(site)],
     }
+  }
+
+  /**
+   * In the right-click menu, a site can also be taken down.
+   */
+  private _menuSalvage(site: Site): Option[] {
+    return this._menu ? this._salvageOptions(site.tx, site.ty) : []
   }
 
   private _teammatePrompt(patient: Survivor): Prompt {

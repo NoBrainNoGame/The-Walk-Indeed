@@ -238,6 +238,26 @@ export default class SurvivorBrain {
       return true
     }
 
+    if (step.kind === "salvage") {
+      if (survivor.salvageProgress !== null) {
+        this._goal = null
+        return true
+      }
+      const center = {
+        x: (step.tx + 0.5) * TILE_SIZE,
+        y: (step.ty + 0.5) * TILE_SIZE,
+      }
+      if (dist(survivor.position, center) <= INTERACT_RANGE * 0.95) {
+        this._goal = null
+        if (!survivor.startSalvage(step.tx, step.ty)) {
+          survivor.completePlanStep()
+        }
+      } else {
+        this._goal = { point: center, arrive: INTERACT_RANGE * 0.8 }
+      }
+      return true
+    }
+
     const { spot } = step
     if (survivor.searchProgress !== null) {
       this._planSearchStarted = true

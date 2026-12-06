@@ -64,6 +64,10 @@ export type GameSave = {
    * Vehicles moved, damaged, refueled or scavenged.
    */
   vehicles: VehicleSave[]
+  /**
+   * Tiles taken apart ("tx,ty"): walls, windows, furniture, trees.
+   */
+  removed: string[]
 }
 
 /**
@@ -113,6 +117,7 @@ export function parseSave(json: string | null): GameSave | null {
       nextRaidAt: save.nextRaidAt ?? 0,
       metStrangers: save.metStrangers ?? [],
       vehicles: save.vehicles ?? [],
+      removed: save.removed ?? [],
     }
   } catch {
     return null

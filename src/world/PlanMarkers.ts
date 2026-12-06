@@ -55,7 +55,11 @@ export default class PlanMarkers {
           graphics.rect(x - 2, y - 30, 4, 12).rect(x - 6, y - 26, 12, 4)
         } else if (step.kind === "attack") {
           bracket(graphics, x, y, 18)
-        } else if (step.kind === "search" || step.kind === "build") {
+        } else if (
+          step.kind === "search" ||
+          step.kind === "build" ||
+          step.kind === "salvage"
+        ) {
           bracket(graphics, x, y, TILE_SIZE / 2)
         } else {
           graphics.rect(x - 4, y - 4, 8, 8)
@@ -122,6 +126,10 @@ function stepPoint(
       if (!isVisible(step.stranger.position)) return false
       point.x = step.stranger.position.x
       point.y = step.stranger.position.y
+      return true
+    case "salvage":
+      point.x = (step.tx + 0.5) * TILE_SIZE
+      point.y = (step.ty + 0.5) * TILE_SIZE
       return true
   }
 }

@@ -106,6 +106,11 @@ export default class Terrain {
    * world diff to save (phase 5).
    */
   private readonly _opened = new Map<string, ItemStacks>()
+  /**
+   * Tiles taken apart (walls, windows, furniture, trees), by chunk: part of
+   * the world diff to save.
+   */
+  private readonly _removed = new Map<string, Set<number>>()
   private readonly _containerSprites = new Map<string, Sprite>()
   private readonly _propSprites = new Map<
     Sprite,
@@ -151,9 +156,77 @@ export default class Terrain {
     let data = this._data.get(key)
     if (!data) {
       data = this.generator.generateChunk(cx, cy)
+      for (const index of this._removed.get(key) ?? []) {
+        this._clear(data, index)
+      }
       this._data.set(key, data)
     }
     return data
+  }
+
+  /**
+   * Takes what stands on a tile away for good: a wall or window becomes
+   * floor, furniture or a tree disappears. The chunks around are redrawn.
+   */
+  public removeTile(tx: number, ty: number): void {
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const key = chunkKey(cx, cy)
+    const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    let removed = this._removed.get(key)
+    if (!removed) {
+      removed = new Set()
+      this._removed.set(key, removed)
+    }
+    removed.add(index)
+    this._clear(this.chunk(cx, cy), index)
+    this._opened.delete(chunkKey(tx, ty))
+
+    const redraw = new Set<string>()
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const ncx = Math.floor((tx + dx) / CHUNK_TILES)
+        const ncy = Math.floor((ty + dy) / CHUNK_TILES)
+        const nkey = chunkKey(ncx, ncy)
+        if (redraw.has(nkey)) continue
+        redraw.add(nkey)
+        const view = this._views.get(nkey)
+        if (!view) continue
+        this._hide(nkey, view)
+        this._show(ncx, ncy)
+      }
+    }
+  }
+
+  /**
+   * Tiles taken apart, as "tx,ty" (world diff to save).
+   */
+  public get removedTiles(): string[] {
+    const tiles: string[] = []
+    for (const [key, indices] of this._removed) {
+      const [cx = 0, cy = 0] = key.split(",").map(Number)
+      for (const index of indices) {
+        const lx = index % CHUNK_TILES
+        const ly = Math.floor(index / CHUNK_TILES)
+        tiles.push(`${cx * CHUNK_TILES + lx},${cy * CHUNK_TILES + ly}`)
+      }
+    }
+    return tiles
+  }
+
+  public restoreRemoved(tiles: string[]): void {
+    for (const tile of tiles) {
+      const [tx = 0, ty = 0] = tile.split(",").map(Number)
+      this.removeTile(tx, ty)
+    }
+  }
+
+  private _clear(data: ChunkData, index: number): void {
+    data.props[index] = Prop.None
+    const ground = data.ground[index]
+    if (ground === Ground.Wall || ground === Ground.Window) {
+      data.ground[index] = Ground.Floor
+    }
   }
 
   public groundTile(tx: number, ty: number): Ground {

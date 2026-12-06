@@ -54,6 +54,7 @@ import {
   SURVIVOR_MAX_HEALTH,
   SURVIVOR_PATH_MAX_NODES,
   SURVIVOR_SPEED,
+  TILE_SIZE,
   ZOMBIE_BITE_DAMAGE,
 } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
@@ -227,6 +228,12 @@ export default class Survivor extends Character {
   private _teacher: Survivor | null = null
   private _search: Search | null = null
   private _work: Site | null = null
+  private _salvage: {
+    tx: number
+    ty: number
+    remainingMs: number
+    totalMs: number
+  } | null = null
   private _craftMs: number | null = null
   private _noiseCooldownMs = 0
   private readonly _brain: SurvivorBrain
@@ -411,6 +418,44 @@ export default class Survivor extends Character {
     return medicalTraining((knowledge) => this.knowledges.has(knowledge))
   }
 
+  /**
+   * Share of the current salvage work done, or null.
+   */
+  public get salvageProgress(): number | null {
+    return this._salvage
+      ? 1 - this._salvage.remainingMs / this._salvage.totalMs
+      : null
+  }
+
+  /**
+   * Starts taking apart what stands on tile (tx, ty), in reach.
+   */
+  public startSalvage(tx: number, ty: number): boolean {
+    if (!this.canAct) return false
+    if (this._salvage?.tx === tx && this._salvage.ty === ty) return true
+    const target = this._world.salvageAt(tx, ty)
+    if (!target) return false
+    if (target.refusal) {
+      this.notify(target.refusal)
+      return false
+    }
+    const center = {
+      x: (tx + 0.5) * TILE_SIZE,
+      y: (ty + 0.5) * TILE_SIZE,
+    }
+    if (dist(this.position, center) > INTERACT_RANGE * 1.1) {
+      this.notify("Too far")
+      return false
+    }
+    this.stopWork()
+    this._cancelSearch()
+    this._salvage = { tx, ty, remainingMs: target.ms, totalMs: target.ms }
+    this.velocity.set(0, 0)
+    this.lookAt(center)
+    this.perform("build", Number.POSITIVE_INFINITY)
+    return true
+  }
+
   public get searchProgress(): number | null {
     return this._search
       ? 1 - this._search.remainingMs / SEARCH_DURATION_MS
@@ -518,7 +563,7 @@ export default class Survivor extends Character {
    */
   public attack(target?: AttackTarget | null): void {
     if (!this.canAct || this._attackCooldownMs > 0) return
-    if (this._work || this._craftMs !== null) this.stopWork()
+    if (this._work || this._salvage || this._craftMs !== null) this.stopWork()
 
     const weapon = weapons[this.weapon]
     const skill = weaponSkill(weapon, this.preset.characteristics)
@@ -873,6 +918,7 @@ export default class Survivor extends Character {
       (patient) => patient.isAlive,
       (stranger) =>
         stranger.canAct && stranger.faction === "stranger" && !stranger.hostile,
+      (tx, ty) => this._world.salvageAt(tx, ty) !== null,
     )
 
     const steering = input.movement.x !== 0 || input.movement.y !== 0
@@ -930,6 +976,7 @@ export default class Survivor extends Character {
     this._followLesson(ticker)
     this._updateSearch(ticker)
     this._updateWork(ticker)
+    this._updateSalvage(ticker)
     this._repeatNoise(ticker)
 
     this._soundVisualizer.position.copyFrom(this.position)
@@ -1070,6 +1117,10 @@ export default class Survivor extends Character {
   }
 
   public stopWork(): void {
+    if (this._salvage) {
+      this._salvage = null
+      this.perform("idle", 0)
+    }
     if (this._work) {
       this._work = null
       this.perform("idle", 0)
@@ -1133,7 +1184,7 @@ export default class Survivor extends Character {
    * Long noisy work (searching, building) keeps sending waves.
    */
   private _repeatNoise(ticker: Ticker): void {
-    if (!this._search && !this._work) return
+    if (!this._search && !this._work && !this._salvage) return
     this._noiseCooldownMs -= ticker.deltaMS
     if (this._noiseCooldownMs > 0) return
     this._noiseCooldownMs = NOISE_REPEAT_MS
@@ -1141,6 +1192,28 @@ export default class Survivor extends Character {
       this.position,
       actions[this.currentAction].soundVolume,
     )
+  }
+
+  private _updateSalvage(ticker: Ticker): void {
+    const salvage = this._salvage
+    if (!salvage) return
+    if (!this.canAct) {
+      this.stopWork()
+      return
+    }
+    salvage.remainingMs -= ticker.deltaMS
+    if (salvage.remainingMs > 0) return
+    this._salvage = null
+    this.perform("idle", 0)
+    this._world.salvage(this, salvage.tx, salvage.ty)
+    const step = this.plan[0]
+    if (
+      step?.kind === "salvage" &&
+      step.tx === salvage.tx &&
+      step.ty === salvage.ty
+    ) {
+      this.completePlanStep()
+    }
   }
 
   private _updateSearch(ticker: Ticker): void {

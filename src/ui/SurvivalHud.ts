@@ -594,6 +594,10 @@ export default class SurvivalHud extends Entity {
 
     const progress = survivor.searchProgress
     if (progress !== null) return `SEARCHING... ${Math.floor(progress * 100)}%`
+    const salvage = survivor.salvageProgress
+    if (salvage !== null) {
+      return `TAKING APART... ${Math.floor(salvage * 100)}%`
+    }
 
     const vehicle = this._scene.vehicleHint(survivor)
     if (vehicle) return vehicle

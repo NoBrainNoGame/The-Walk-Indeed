@@ -75,6 +75,7 @@ src/
 │   ├── infection.ts         # Bite chance/zones and infection timeline (+ tests)
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   ├── Camp.ts              # Camp sites/structures: placement rules, work, damage, watchtower, save
+│   ├── salvage.ts           # What taking apart walls, furniture, trees, camp structures gives (+ tests)
 │   ├── save.ts              # Save format (seed + world diff + troop), localStorage, start options (+ tests)
 │   ├── levels.ts            # Upper floors: level of a position, ground projection, LEVEL_OFFSET
 │   ├── perspective.ts       # 2.5D tilt mapping between flat and tilted screen (+ tests)

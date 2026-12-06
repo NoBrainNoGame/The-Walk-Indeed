@@ -16,7 +16,7 @@ import {
   type CharacterPreset,
   characters,
 } from "../data/characters.ts"
-import { items } from "../data/items.ts"
+import { type ItemName, items } from "../data/items.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
 import {
   generateStranger,
@@ -83,6 +83,12 @@ import { zombieWave } from "../world/difficulty.ts"
 import { rollVehicles } from "../world/driving.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
+import {
+  containerKinds,
+  Ground,
+  isContainerProp,
+  Prop,
+} from "../world/generation.ts"
 import { groundDist, groundX, levelOf } from "../world/levels.ts"
 import PerspectiveFilter from "../world/PerspectiveFilter.ts"
 import PlanMarkers from "../world/PlanMarkers.ts"
@@ -92,6 +98,14 @@ import Rooftops from "../world/Rooftops.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
+import {
+  mergeItems,
+  type SalvageTarget,
+  salvageProps,
+  salvageTable,
+  structureSalvage,
+  structureSalvageMs,
+} from "../world/salvage.ts"
 import {
   clearSave,
   type GameSave,
@@ -484,6 +498,7 @@ export default class Survival extends Scene {
     this.time = save.time
     this.kills = save.kills
     this.terrain.restoreOpened(save.opened)
+    this.terrain.restoreRemoved(save.removed)
     this.camp.restore(save.camp)
     let selected: Survivor | null = null
     this.humanKills = save.humanKills
@@ -530,6 +545,7 @@ export default class Survival extends Scene {
       kills: this.kills,
       troopAuto: this.troopAuto,
       opened: this.terrain.openedContainers,
+      removed: this.terrain.removedTiles,
       camp: this.camp.save(),
       humanKills: this.humanKills,
       nextRaidAt: this._nextRaidAt,
@@ -683,6 +699,14 @@ export default class Survival extends Scene {
       this.openDialogue(actor, task.stranger)
       return true
     }
+    if (task.kind === "salvage") {
+      const center = {
+        x: (task.tx + 0.5) * TILE_SIZE,
+        y: (task.ty + 0.5) * TILE_SIZE,
+      }
+      if (dist(actor.position, center) > INTERACT_RANGE) return false
+      return actor.startSalvage(task.tx, task.ty)
+    }
     if (task.kind === "build") {
       if (dist(actor.position, task.site.position) > INTERACT_RANGE) {
         return false
@@ -708,6 +732,77 @@ export default class Survival extends Scene {
       return true
     }
     return false
+  }
+
+  /**
+   * What can be taken apart on tile (tx, ty): a camp structure (built or
+   * not), a wall or window, furniture or a tree. `refusal` says why not yet.
+   */
+  public salvageAt(tx: number, ty: number): SalvageTarget | null {
+    const site = this.camp.siteAt(tx, ty)
+    if (site && !site.isDestroyed) {
+      const definition = site.definition
+      return {
+        label: definition.displayName,
+        ms: structureSalvageMs(definition.buildMs),
+        items: structureSalvage(
+          definition.cost,
+          site.built,
+          site.paid,
+          site.health / site.maxHealth,
+        ),
+        refusal: null,
+      }
+    }
+    const prop = this.terrain.propAt(tx, ty)
+    const propKind = salvageProps[prop]
+    if (propKind) {
+      const salvage = salvageTable[propKind]
+      const items = { ...salvage.items }
+      if (isContainerProp(prop)) {
+        if (!this.terrain.isOpened(tx, ty)) {
+          return { ...salvage, items, refusal: "Search it first" }
+        }
+        const left = this.terrain.openContainer({
+          tx,
+          ty,
+          kind: containerKinds[prop],
+        })
+        mergeItems(items, left)
+      }
+      return { ...salvage, items, refusal: null }
+    }
+    if (prop !== Prop.None) return null
+    const ground = this.terrain.groundTile(tx, ty)
+    if (ground === Ground.Wall) return { ...salvageTable.wall, refusal: null }
+    if (ground === Ground.Window) {
+      return { ...salvageTable.window, refusal: null }
+    }
+    return null
+  }
+
+  /**
+   * `survivor` finished taking tile (tx, ty) apart: it is gone for good and
+   * its materials go to the bag (what does not fit is left behind).
+   */
+  public salvage(survivor: Survivor, tx: number, ty: number): void {
+    const target = this.salvageAt(tx, ty)
+    if (!target || target.refusal) return
+    const site = this.camp.siteAt(tx, ty)
+    if (site) this.camp.remove(site)
+    else this.terrain.removeTile(tx, ty)
+    const x = (tx + 0.5) * TILE_SIZE
+    const y = (ty + 0.5) * TILE_SIZE
+    this.effects.splinters(x, y)
+    survivor.notify(`${target.label} taken apart`, true)
+    let leftBehind = false
+    for (const [name, count] of Object.entries(target.items)) {
+      const item = name as ItemName
+      const added = survivor.inventory.add(item, count ?? 0)
+      if (added > 0) survivor.notify(`+${added} ${items[item].displayName}`)
+      if (added < (count ?? 0)) leftBehind = true
+    }
+    if (leftBehind) survivor.notify("Too heavy: some left behind")
   }
 
   /**

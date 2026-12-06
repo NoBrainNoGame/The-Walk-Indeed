@@ -341,3 +341,8 @@ export const STOREY_HEIGHT = TILE_SIZE
  * Height of the walls inside houses (their brick face), in px.
  */
 export const WALL_HEIGHT = TILE_SIZE / 2
+
+/**
+ * Share of a built camp structure's cost given back when taken down.
+ */
+export const SALVAGE_REFUND = 0.5
