@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { isAreaFree, moveWithCollisions } from "./collision.ts"
+import { isAreaFree, moveWithCollisions, separation } from "./collision.ts"
 
 const wallAtX100 = (x: number) => x >= 100
 
@@ -20,5 +20,28 @@ describe("moveWithCollisions", () => {
     const position = { x: 0, y: 0 }
     for (let i = 0; i < 100; i++) moveWithCollisions(position, 3, 0, wallAtX100)
     expect(isAreaFree(position.x, position.y, wallAtX100)).toBe(true)
+  })
+})
+
+describe("separation", () => {
+  test("pushes overlapping characters apart, half each", () => {
+    const out = { x: 0, y: 0 }
+    expect(separation({ x: 0, y: 0 }, { x: 10, y: 0 }, 20, 1, 100, out)).toBe(
+      true,
+    )
+    expect(out).toEqual({ x: -5, y: -0 })
+  })
+
+  test("leaves characters far enough apart alone", () => {
+    const out = { x: 0, y: 0 }
+    expect(separation({ x: 0, y: 0 }, { x: 25, y: 0 }, 20, 1, 100, out)).toBe(
+      false,
+    )
+  })
+
+  test("separates characters on the exact same spot and caps the push", () => {
+    const out = { x: 0, y: 0 }
+    separation({ x: 5, y: 5 }, { x: 5, y: 5 }, 20, 1, 3, out)
+    expect(Math.hypot(out.x, out.y)).toBe(3)
   })
 })

@@ -1,5 +1,6 @@
 import type { Point, PointData } from "pixi.js"
 import {
+  CHARACTER_COLLISION_HALF_SIZE,
   CHARACTER_COLLISION_OFFSET_Y,
   TILE_SIZE,
   WAYPOINT_REACHED_DISTANCE,
@@ -10,6 +11,8 @@ import type Terrain from "./Terrain.ts"
 import type { TilePoint } from "./vision.ts"
 
 const waypoint = { x: 0, y: 0 }
+const origin = { x: 0, y: 0 }
+const SIDES = [0, -1, 1] as const
 
 /**
  * Steers a character toward a goal: straight when nothing is in the way,
@@ -89,19 +92,24 @@ export default class PathFollower {
     return this._aim(position, waypoint, velocity)
   }
 
+  /**
+   * Whether the whole feet box can slide straight to `to`: one ray from the
+   * center and one from each side, so that corners are not cut.
+   */
   private _isClear(from: PointData, to: PointData): boolean {
     const distance = dist(from, to)
     if (distance < 1) return true
     const dx = (to.x - from.x) / distance
     const dy = (to.y - from.y) / distance
-    return (
-      this._terrain.raycast(
-        { x: from.x, y: from.y + CHARACTER_COLLISION_OFFSET_Y },
-        dx,
-        dy,
-        distance,
-      ) >= distance
-    )
+    const side = CHARACTER_COLLISION_HALF_SIZE + 1
+    for (const offset of SIDES) {
+      origin.x = from.x - dy * side * offset
+      origin.y = from.y + CHARACTER_COLLISION_OFFSET_Y + dx * side * offset
+      if (this._terrain.raycast(origin, dx, dy, distance) < distance) {
+        return false
+      }
+    }
+    return true
   }
 
   private _aim(position: PointData, target: PointData, velocity: Point) {

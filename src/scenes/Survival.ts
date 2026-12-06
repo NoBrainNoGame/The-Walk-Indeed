@@ -17,9 +17,12 @@ import ActionPrompts from "../ui/ActionPrompts.ts"
 import Planner from "../ui/Planner.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
+  CHARACTER_FEET_RADIUS,
   CLICK_TARGET_RADIUS,
   INTERACT_RANGE,
   MELEE_ARC_DEGREES,
+  SEPARATION_MAX_PUSH,
+  SEPARATION_STRENGTH,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
   SPATIAL_GRID_CELL_SIZE,
@@ -37,6 +40,7 @@ import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import type { Gait } from "../world/Character.ts"
+import { separation } from "../world/collision.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
@@ -51,6 +55,8 @@ import Zombie from "../world/Zombie.ts"
 export type AttackTarget = Zombie | Survivor
 
 const candidates: Zombie[] = []
+const separationNeighbours: Zombie[] = []
+const separationPush = { x: 0, y: 0 }
 
 export default class Survival extends Scene {
   public readonly survivors: Survivor[] = []
@@ -252,6 +258,7 @@ export default class Survival extends Scene {
     if (!this.isGameOver) this.time += ticker.deltaMS
 
     this._rebuildZombieGrid()
+    this._separateCharacters()
     this._updateShotTracer(ticker)
 
     if (this.isGameOver) return
@@ -587,6 +594,39 @@ export default class Survival extends Scene {
     if (this._shotTracerRemainingMs <= 0) return
     this._shotTracerRemainingMs -= ticker.deltaMS
     if (this._shotTracerRemainingMs <= 0) this._shotTracer.clear()
+  }
+
+  /**
+   * Keeps standing characters from overlapping: each one steps out of the
+   * feet circle of its neighbours (zombies found through the grid).
+   */
+  private _separateCharacters(): void {
+    const reach = CHARACTER_FEET_RADIUS * 2
+    const push = separationPush
+    const step = (self: Survivor | Zombie, other: Survivor | Zombie) => {
+      if (other === self || !other.isStanding) return
+      if (
+        separation(
+          self.position,
+          other.position,
+          reach,
+          SEPARATION_STRENGTH,
+          SEPARATION_MAX_PUSH,
+          push,
+        )
+      ) {
+        self.nudge(push.x, push.y)
+      }
+    }
+    const separate = (self: Survivor | Zombie) => {
+      if (!self.isStanding) return
+      for (const survivor of this.survivors) step(self, survivor)
+      this.zombieGrid.query(self.position, reach, separationNeighbours)
+      for (const zombie of separationNeighbours) step(self, zombie)
+    }
+
+    for (const survivor of this.survivors) separate(survivor)
+    for (const zombie of this.zombies) separate(zombie)
   }
 
   private _rebuildZombieGrid(): void {

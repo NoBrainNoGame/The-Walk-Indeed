@@ -206,6 +206,22 @@ export default abstract class Character extends Entity {
   }
 
   /**
+   * On their feet (or crawling): takes room that others cannot enter.
+   */
+  public get isStanding(): boolean {
+    return this._pose === null && !this.isDestroyed
+  }
+
+  /**
+   * Pushes the character by `dx, dy` (not through obstacles), used to keep
+   * characters from overlapping.
+   */
+  public nudge(dx: number, dy: number): void {
+    moveWithCollisions(this.position, dx, dy, this._world.terrain.isSolidAt)
+    this._syncContainer()
+  }
+
+  /**
    * Walking style: missing limbs or crawling on the ground.
    */
   public setGait(gait: Gait): void {

@@ -199,3 +199,11 @@ export const BLOOD_PARTICLES_PER_HIT = 7
 export const BLOOD_PARTICLE_MS = 450
 export const FLOATING_TEXT_MS = 900
 export const PROMPT_HOVER_GRACE_MS = 400
+
+/**
+ * Radius of the circle around a character's feet that other standing
+ * characters cannot enter (they are pushed apart).
+ */
+export const CHARACTER_FEET_RADIUS = 10
+export const SEPARATION_STRENGTH = 0.5
+export const SEPARATION_MAX_PUSH = 3

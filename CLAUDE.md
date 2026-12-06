@@ -54,7 +54,7 @@ src/
 │   ├── Terrain.ts           # Seeded infinite terrain: chunk display/unload, solid tiles, raycast
 │   ├── generation.ts        # Pure, deterministic chunk generator (biomes, roads, buildings) (+ tests)
 │   ├── noise.ts             # Seeded value noise + fractal noise
-│   ├── collision.ts         # Feet-box collisions with sliding (+ tests)
+│   ├── collision.ts         # Feet-box collisions with sliding, feet-circle separation (+ tests)
 │   ├── vision.ts            # Line of sight raycasting on the tile grid (+ tests)
 │   ├── FogOfWar.ts          # Fog per chunk, explored memory, fading of unseen characters/furniture
 │   ├── Character.ts         # Animated character: health, facing, gait/pose (limbs, crawl, ground), hit flash, movement
@@ -113,6 +113,7 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
 - **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
 - **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.
+- **Personal space**: `Survival._separateCharacters()` pushes standing characters apart each frame (`Character.nudge`, feet circle `CHARACTER_FEET_RADIUS`); never stack characters on purpose.
 - **Neighbour queries** go through `SpatialGrid` (rebuilt each frame in `Survival.onUpdate`), never through a full scan of `zombies`. Expensive AI decisions are throttled (`ZOMBIE_DECISION_INTERVAL_MS`).
 - **Do not destroy shared `Assets` textures**: never call `.destroy(true)` (or `{ texture: true }`) on objects using textures from `Assets.load()`. Use `.destroy()` or `.destroy({ children: true })`.
 - **Avoid per-frame allocations in `onUpdate`**: reuse `Filter` instances, `Point`s, scratch arrays and shared `GraphicsContext`s.

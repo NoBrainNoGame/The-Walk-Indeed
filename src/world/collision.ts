@@ -45,3 +45,37 @@ export function moveWithCollisions(
 
   return blocked
 }
+
+/**
+ * How far `a` and `b` must each move (in opposite directions) so that their
+ * feet circles stop overlapping, scaled by `strength` and capped at
+ * `maxPush`. Writes `a`'s share into `out` (`b` takes the opposite) and
+ * returns false when they do not overlap.
+ */
+export function separation(
+  a: PointData,
+  b: PointData,
+  minDistance: number,
+  strength: number,
+  maxPush: number,
+  out: { x: number; y: number },
+): boolean {
+  let dx = a.x - b.x
+  let dy = a.y - b.y
+  let distance = Math.hypot(dx, dy)
+  if (distance >= minDistance) return false
+
+  if (distance < 0.001) {
+    dx = 1
+    dy = 0
+    distance = 1
+  } else {
+    dx /= distance
+    dy /= distance
+  }
+
+  const push = Math.min(maxPush, ((minDistance - distance) / 2) * strength)
+  out.x = dx * push
+  out.y = dy * push
+  return true
+}
