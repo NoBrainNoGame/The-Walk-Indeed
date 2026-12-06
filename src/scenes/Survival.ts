@@ -11,7 +11,7 @@ import { debug } from "../core/debug.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import Scene from "../core/Scene.ts"
-import type { CharacterName } from "../data/characters.ts"
+import { type CharacterName, characters } from "../data/characters.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
 import {
   type StructureName,
@@ -24,6 +24,7 @@ import Planner from "../ui/Planner.ts"
 import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
+  AUTOSAVE_MS,
   CHARACTER_FEET_RADIUS,
   CLICK_TARGET_RADIUS,
   INTERACT_RANGE,
@@ -59,6 +60,13 @@ import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
+import {
+  clearSave,
+  type GameSave,
+  SAVE_VERSION,
+  takeStartOptions,
+  writeSave,
+} from "../world/save.ts"
 import Terrain from "../world/Terrain.ts"
 import Zombie from "../world/Zombie.ts"
 
@@ -121,10 +129,22 @@ export default class Survival extends Scene {
 
   public readonly camera = new Camera(this.world)
 
+  private readonly _start = takeStartOptions()
+  private readonly _loaded =
+    this._start?.kind === "continue" ? this._start.save : null
+  private _autosaveMs = 0
+
   /**
-   * Seeded world: `?seed=123` in the URL replays a given world.
+   * Seeded world: the saved one, the seed typed on the title screen, or
+   * `?seed=123` in the URL replays a given world.
    */
-  public readonly terrain = new Terrain(this, seedFromUrl() ?? randomSeed())
+  public readonly terrain = new Terrain(
+    this,
+    this._loaded?.seed ??
+      (this._start?.kind === "new" ? this._start.seed : null) ??
+      seedFromUrl() ??
+      randomSeed(),
+  )
 
   /**
    * What the survivors see and remember.
@@ -247,6 +267,7 @@ export default class Survival extends Scene {
       this._pointerWorld.y = event.global.y + this.camera.view.y
     })
     pixi.canvas.addEventListener("contextmenu", this._onContextMenu)
+    window.addEventListener("beforeunload", this._onBeforeUnload)
     pixi.canvas.addEventListener("wheel", this._onWheel, { passive: true })
     this._pointerCatcher.on(
       "globalpointermove",
@@ -261,24 +282,11 @@ export default class Survival extends Scene {
 
     await this.terrain.load()
 
-    const start = this.terrain.findWalkable({ x: 0, y: 0 })
-    this.camera.snap(start)
+    const loaded = this._loaded
+    if (loaded) this._restore(loaded)
+    else this._startNewRun()
     this.camera.update()
     this.terrain.update(this.camera.view, 0, true)
-
-    this.addSurvivor("rick", { select: true, position: start })
-    this.addSurvivor("carl", {
-      position: this.terrain.findWalkable({
-        x: start.x - TILE_SIZE * 1.5,
-        y: start.y + TILE_SIZE,
-      }),
-    })
-    this.addSurvivor("daryl", {
-      position: this.terrain.findWalkable({
-        x: start.x + TILE_SIZE * 1.5,
-        y: start.y + TILE_SIZE,
-      }),
-    })
 
     for (let i = 0; i < ZOMBIE_INITIAL_COUNT; i++) this.addZombie()
 
@@ -346,11 +354,81 @@ export default class Survival extends Scene {
 
     if (!this.survivors.some((survivor) => survivor.isAlive)) {
       this.isGameOver = true
+      clearSave()
       this._hud.showGameOver()
+      return
+    }
+
+    this._autosaveMs += ticker.deltaMS
+    if (this._autosaveMs >= AUTOSAVE_MS) {
+      this._autosaveMs = 0
+      this.save()
     }
   }
 
+  private _startNewRun(): void {
+    const start = this.terrain.findWalkable({ x: 0, y: 0 })
+    this.camera.snap(start)
+
+    this.addSurvivor("rick", { select: true, position: start })
+    this.addSurvivor("carl", {
+      position: this.terrain.findWalkable({
+        x: start.x - TILE_SIZE * 1.5,
+        y: start.y + TILE_SIZE,
+      }),
+    })
+    this.addSurvivor("daryl", {
+      position: this.terrain.findWalkable({
+        x: start.x + TILE_SIZE * 1.5,
+        y: start.y + TILE_SIZE,
+      }),
+    })
+  }
+
+  private _restore(save: GameSave): void {
+    this.time = save.time
+    this.kills = save.kills
+    this.terrain.restoreOpened(save.opened)
+    this.camp.restore(save.camp)
+    let selected: Survivor | null = null
+    for (const entry of save.survivors) {
+      if (!(entry.preset in characters)) continue
+      const survivor = this.addSurvivor(entry.preset, {
+        position: { x: entry.x, y: entry.y },
+      })
+      survivor.restore(entry)
+      if (entry.selected) selected = survivor
+    }
+    if (selected) this.select(selected)
+    else if (save.troopAuto) this.toggleTroopAuto()
+    const focus = selected ?? this.survivors[0]
+    this.camera.snap(focus ? focus.position : { x: 0, y: 0 })
+  }
+
+  /**
+   * Seed, world diff (opened containers, camp) and troop, kept in
+   * localStorage so that the run can be continued from the title screen.
+   */
+  public save(): void {
+    if (!this.isSetup || this.isGameOver) return
+    const survivors = this.survivors.filter((survivor) => !survivor.isDestroyed)
+    if (survivors.length === 0) return
+    writeSave({
+      version: SAVE_VERSION,
+      seed: this.terrain.seed,
+      time: this.time,
+      kills: this.kills,
+      troopAuto: this.troopAuto,
+      opened: this.terrain.openedContainers,
+      camp: this.camp.save(),
+      survivors: survivors.map((survivor) => survivor.toSave()),
+    })
+  }
+
+  private readonly _onBeforeUnload = () => this.save()
+
   public override onDestroy(): void {
+    window.removeEventListener("beforeunload", this._onBeforeUnload)
     debug.off("change", this._onDebugChange, this)
     pixi.canvas.removeEventListener("contextmenu", this._onContextMenu)
     pixi.canvas.removeEventListener("wheel", this._onWheel)
@@ -621,6 +699,7 @@ export default class Survival extends Scene {
 
   public setPaused(paused: boolean): void {
     this.closeMenu()
+    if (paused) this.save()
     this.paused = paused
     if (paused) {
       this._planner.open()
@@ -665,6 +744,7 @@ export default class Survival extends Scene {
   }
 
   public backToTitle(): void {
+    this.save()
     this.switchScene("title")
   }
 

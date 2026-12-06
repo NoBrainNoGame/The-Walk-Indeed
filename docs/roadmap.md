@@ -101,7 +101,7 @@
 
 ---
 
-## Phase 5 — Camp & persistance différentielle
+## Phase 5 — Camp & persistance différentielle ✅
 
 1. **Construction** (GDD 6, état exclusif *Construction* reporté de la phase 4) : barricades, murs, poste de guet, atelier ; mode placement sur grille, coût en matériaux, durée liée à l'état *Construction*.
 2. **Interaction zombies ↔ structures** : les zombies attaquent les barricades ; réparation.
@@ -109,6 +109,8 @@
 4. **Écran titre** : *Continuer* / *Nouvelle partie* (choix ou saisie de seed).
 
 **Définition de terminé** : on quitte, on revient, le camp et la troupe sont intacts et le monde est identique.
+
+**Livré** : mode construction (`B`, barre de structures, fantôme vert/rouge, file de chantiers), feu de camp, barricade, mur de planches, poste de guet (+7 tuiles de vue), atelier (ferraille → clous), coût payé une fois par chantier et travail coopératif, vitesse ×1,5 pour l'ingénierie/la mécanique, zombies qui foncent sur le camp et cassent ce qui les bloque, réparation, comportements *rentrer au camp* et *patrouiller*, sauvegarde auto en `localStorage` et écran titre *Continue* / *New game* / saisie de seed. En bonus : ondes de bruit visibles, hordes qui ne se forment qu'autour d'un zombie qui marche vers quelque chose, menu d'actions au clic droit qui met en pause. **Reste** : sauvegarder la mémoire du brouillard et les zombies.
 
 ---
 

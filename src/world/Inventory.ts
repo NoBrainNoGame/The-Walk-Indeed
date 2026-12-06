@@ -29,6 +29,16 @@ export default class Inventory {
     return total
   }
 
+  /**
+   * Replaces the content (loading a save).
+   */
+  public restore(entries: [ItemName, number][]): void {
+    this._counts.clear()
+    for (const [name, count] of entries) {
+      if (name in items && count > 0) this._counts.set(name, count)
+    }
+  }
+
   public count(name: ItemName): number {
     return this._counts.get(name) ?? 0
   }

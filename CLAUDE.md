@@ -46,7 +46,7 @@ src/
 │   └── debug.ts             # `debug` singleton, toggled with F3
 ├── scenes/
 │   ├── index.ts             # Scene registry (name -> class), a fresh instance per switch
-│   ├── TitleScreen.ts       # Main menu, music toggle, "Start new game"
+│   ├── TitleScreen.ts       # Main menu: continue, new game, seed input, music toggle
 │   └── Survival.ts          # Gameplay: world stages, camera, spawner, targeting, mouse attacks, pause, game over
 ├── world/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
@@ -72,7 +72,9 @@ src/
 │   ├── medical.ts           # Amputation, hemorrhage, healing and hunger rules (+ tests)
 │   ├── infection.ts         # Bite chance/zones and infection timeline (+ tests)
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
-│   └── Zombie.ts            # Zombie AI (throttled listening, horde following, A* chasing, biting)
+│   ├── Camp.ts              # Camp sites/structures: placement rules, work, damage, watchtower, save
+│   ├── save.ts              # Save format (seed + world diff + troop), localStorage, start options (+ tests)
+│   └── Zombie.ts            # Zombie AI (hearing noise, purposeful-horde following, A* chasing through the camp, biting, breaking structures)
 ├── ui/
 │   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
 │   ├── Button.ts            # Clickable pixel-font text
@@ -90,6 +92,7 @@ src/
 │   ├── orders.ts            # Order kinds, auto-mode preferences (behaviour, attitude, firearms, flee)
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
+│   ├── structures.ts        # Camp structures catalog (cost, health, build time, solid/opaque, knowledge)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
     ├── constants.ts         # Gameplay constants (tile size, radiuses, speeds, counts)
@@ -128,4 +131,8 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Hits** go through `receiveHit({ damage, from, gore })`; gore kills blow the head up through `Survival.effects`.
 - **Orders from the UI** go through `Survival.assignTask(actor, task)` (immediate when the incarnated survivor is in reach, else first in the task list).
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).
+- **Noise**: anything audible goes through `Survival.makeNoise(position, volume)` (visible wave + zombies in range `hear()` it). Zombies only follow other zombies that have a target.
+- **Camp**: structures live on the tile grid in `Camp`; built solid/opaque ones are reported to `Terrain.structures` (pathfinding, collisions, fog). Zombies path with `withStructures = false` so they hit the camp instead of walking around it.
+- **Right-click menu** pins an `ActionPrompts` bubble and freezes the world (`Survival.menuOpen`), like the planner.
+- **Saves**: `Survival.save()` writes `src/world/save.ts`'s `GameSave`; the title screen passes `setStartOptions()` (scenes take no constructor args). Anything new that must survive a reload goes in the save.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.

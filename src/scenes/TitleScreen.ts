@@ -31,6 +31,12 @@ import {
   randomInRange,
   randomIntInRange,
 } from "../utils/random.ts"
+import {
+  clearSave,
+  type GameSave,
+  loadSave,
+  setStartOptions,
+} from "../world/save.ts"
 
 const MUSIC = "main"
 
@@ -51,6 +57,7 @@ const MENU_ACTIVE = 0xffd23c
 const MUTED = 0x7a6c8c
 
 type MenuItem = {
+  id: string
   label: () => string
   activate: () => void
   text: BitmapText
@@ -86,6 +93,19 @@ export default class TitleScreen extends Scene {
   private _height = 0
   private _clock = 0
   private _flickerCooldown = 0
+  private readonly _save: GameSave | null = loadSave()
+  private _seed = ""
+  private readonly _onKeyDown = (event: KeyboardEvent) => {
+    const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
+    const seedIndex = this._menu.findIndex((item) => item.id === "seed")
+    if (digit !== undefined) {
+      if (this._seed.length < 9) this._seed += digit
+      this._select(seedIndex)
+    } else if (event.code === "Backspace" && this._selected === seedIndex) {
+      this._seed = this._seed.slice(0, -1)
+    } else return
+    this._refreshLabels()
+  }
 
   public override async onSetup(): Promise<void> {
     await super.onSetup()
@@ -95,6 +115,7 @@ export default class TitleScreen extends Scene {
     if (!sound.exists(MUSIC)) sound.add(MUSIC, "/assets/main.mp3")
     if (getSetting("music")) sound.play(MUSIC, { loop: true })
     settingEmitter.on("music", this._onMusicChange, this)
+    window.addEventListener("keydown", this._onKeyDown)
 
     const names: ZombieSprite[] = [
       ...civilianZombieSprites,
@@ -156,6 +177,7 @@ export default class TitleScreen extends Scene {
     pixi.renderer.off("resize", this._layout, this)
     this._windowGraphics.destroy()
     settingEmitter.off("music", this._onMusicChange, this)
+    window.removeEventListener("keydown", this._onKeyDown)
     sound.stop(MUSIC)
     super.onDestroy()
   }
@@ -390,16 +412,52 @@ export default class TitleScreen extends Scene {
     const menuScale = this._height >= 160 ? 2 : 1
     this._menuScale = menuScale
     const menuY = Math.round(this._height * 0.52)
-    this._menu = [
+    const save = this._save
+    const items: Omit<MenuItem, "text">[] = []
+    if (save) {
+      items.push({
+        id: "continue",
+        label: () => `CONTINUE  ${formatClock(save.time)}`,
+        activate: () => {
+          setStartOptions({ kind: "continue", save })
+          this.switchScene("survival")
+        },
+      })
+    }
+    items.push(
       {
+        id: "new",
         label: () => "NEW GAME",
-        activate: () => this.switchScene("survival"),
+        activate: () => {
+          const seed = Number.parseInt(this._seed, 10)
+          clearSave()
+          setStartOptions({
+            kind: "new",
+            seed: Number.isFinite(seed) ? seed : null,
+          })
+          this.switchScene("survival")
+        },
       },
       {
+        id: "seed",
+        label: () =>
+          this._seed
+            ? `SEED: ${this._seed}`
+            : this._menu[this._selected]?.id === "seed"
+              ? "SEED: TYPE DIGITS"
+              : "SEED: RANDOM",
+        activate: () => {
+          this._seed = ""
+          this._refreshLabels()
+        },
+      },
+      {
+        id: "music",
         label: () => `MUSIC: ${getSetting("music") ? "ON" : "OFF"}`,
         activate: () => setSetting("music", !getSetting("music")),
       },
-    ].map((item, index) => {
+    )
+    this._menu = items.map((item, index) => {
       const text = pixelText({
         text: item.label(),
         anchor: { x: 0, y: 0.5 },
@@ -430,7 +488,7 @@ export default class TitleScreen extends Scene {
 
     this._world.addChild(
       pixelText({
-        text: "Z/S CHOOSE  ·  ENTER/E SELECT",
+        text: "Z/S CHOOSE  ·  ENTER/E SELECT  ·  0-9 SEED",
         anchor: { x: 0.5, y: 1 },
         tint: MUTED,
         position: { x: center, y: this._height - 2 },
@@ -456,6 +514,7 @@ export default class TitleScreen extends Scene {
 
   private _select(index: number): void {
     this._selected = index
+    this._refreshLabels()
     this._menu.forEach((item, i) => {
       item.text.tint = i === index ? MENU_ACTIVE : MENU_IDLE
     })
@@ -474,6 +533,15 @@ export default class TitleScreen extends Scene {
     if (enabled) sound.play(MUSIC, { loop: true })
     else sound.stop(MUSIC)
 
+    this._refreshLabels()
+  }
+
+  private _refreshLabels(): void {
     for (const item of this._menu) item.text.text = item.label()
   }
+}
+
+function formatClock(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }

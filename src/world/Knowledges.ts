@@ -44,6 +44,16 @@ export default class Knowledges {
     return this._taught
   }
 
+  /**
+   * Replaces what is known (loading a save).
+   */
+  public restore(known: KnowledgeName[], taught: KnowledgeName[]): void {
+    this._known.clear()
+    for (const knowledge of known) this._known.add(knowledge)
+    this._taught.clear()
+    for (const knowledge of taught) this._taught.add(knowledge)
+  }
+
   public get lesson(): Readonly<Lesson> | null {
     return this._lesson
   }

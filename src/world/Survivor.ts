@@ -93,6 +93,7 @@ import {
   togglePlannedAction,
 } from "./plan.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
+import type { SurvivorSave } from "./save.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 
 const selectionFilter = new OutlineFilter({ thickness: 2, color: 0xff0000 })
@@ -134,6 +135,7 @@ export default class Survivor extends Character {
   public override health = SURVIVOR_MAX_HEALTH
 
   public readonly preset: CharacterPreset
+  public readonly presetName: CharacterName
   public readonly knowledges: Knowledges
   public readonly inventory: Inventory
   public readonly lostLimbs: Limb[] = []
@@ -207,6 +209,7 @@ export default class Survivor extends Character {
   ) {
     super(world, characters[presetName].sprite, initialPosition)
     this.preset = characters[presetName]
+    this.presetName = presetName
     this.knowledges = new Knowledges(
       backgrounds[this.preset.background].knowledges,
     )
@@ -218,6 +221,56 @@ export default class Survivor extends Character {
     )
     this.order.anchor = { x: initialPosition.x, y: initialPosition.y }
     this._brain = new SurvivorBrain(this, world)
+  }
+
+  public toSave(): SurvivorSave {
+    return {
+      preset: this.presetName,
+      x: this.position.x,
+      y: this.position.y,
+      health: this.health,
+      satiety: this.satiety,
+      items: this.inventory.entries(),
+      weaponIndex: this._weaponIndex,
+      lostLimbs: [...this.lostLimbs],
+      headless: this.headless,
+      condition: this.condition,
+      deathCause: this.deathCause,
+      riseAt: this.riseAt,
+      infection: this.infection && { ...this.infection },
+      hemorrhage: this.hemorrhage && { ...this.hemorrhage },
+      known: [...this.knowledges.known],
+      taught: [...this.knowledges.taught],
+      preferences: { ...this.preferences },
+      order: {
+        kind: this.order.kind,
+        anchor: { x: this.order.anchor.x, y: this.order.anchor.y },
+        direction: this.order.direction,
+      },
+      selected: this.selected,
+    }
+  }
+
+  /**
+   * Puts back a saved state (before setup: looks follow at first update).
+   */
+  public restore(save: SurvivorSave): void {
+    this.health = save.health
+    this.satiety = save.satiety
+    this.inventory.restore(save.items)
+    this._weaponIndex = save.weaponIndex
+    this.lostLimbs.splice(0, this.lostLimbs.length, ...save.lostLimbs)
+    this.headless = save.headless
+    this.condition = save.condition
+    this.deathCause = save.deathCause
+    this.riseAt = save.riseAt
+    this.infection = save.infection
+    this.hemorrhage = save.hemorrhage
+    this.knowledges.restore(save.known, save.taught)
+    this.preferences = { ...defaultPreferences, ...save.preferences }
+    this.order.kind = save.order.kind
+    this.order.anchor = { ...save.order.anchor }
+    this.order.direction = save.order.direction
   }
 
   public get selected(): boolean {
