@@ -47,7 +47,7 @@ src/
 ├── scenes/
 │   ├── index.ts             # Scene registry (name -> class), a fresh instance per switch
 │   ├── TitleScreen.ts       # Main menu, music toggle, "Start new game"
-│   └── Survival.ts          # Gameplay: world stages, camera, spawner, targeting, game over
+│   └── Survival.ts          # Gameplay: world stages, camera, spawner, targeting, mouse attacks, pause, game over
 ├── world/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
 │   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
@@ -58,16 +58,21 @@ src/
 │   ├── vision.ts            # Line of sight raycasting on the tile grid (+ tests)
 │   ├── FogOfWar.ts          # Fog per chunk, explored memory, fading of unseen characters/furniture
 │   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
-│   ├── Survivor.ts          # Survivor: inventory, weapons, search, hunger, care, bites/infection/death, lessons
+│   ├── Survivor.ts          # Survivor: inventory, weapons, orders, search, hunger, care (self/teammates), bites/infection/death, lessons
+│   ├── SurvivorBrain.ts     # Auto mode: orders, preferences, target lock & chaining, panic, medic, watch
+│   ├── PathFollower.ts      # Steering toward a goal: straight line or A* path around obstacles
+│   ├── pathfinding.ts       # A* on the tile grid, 8 directions, no corner cutting (+ tests)
+│   ├── combat.ts            # Weapon skill from characteristics, melee hit/damage, shot spread (+ tests)
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
 │   ├── Inventory.ts         # Weight-limited item stacks (+ tests)
 │   ├── loot.ts              # Container loot tables, deterministic rollLoot (tested in medical.test.ts)
 │   ├── medical.ts           # Amputation, hemorrhage, healing and hunger rules (+ tests)
 │   ├── infection.ts         # Bite chance/zones and infection timeline (+ tests)
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
-│   └── Zombie.ts            # Zombie AI (throttled listening, horde following, biting)
+│   └── Zombie.ts            # Zombie AI (throttled listening, horde following, A* chasing, biting)
 ├── ui/
 │   ├── Button.ts            # Clickable pixel-font text
+│   ├── Planner.ts           # Planning menu (Tab/Start, pauses the game): orders & auto preferences
 │   ├── pixelFont.ts         # Pixel bitmap font loading + pixelText() helper
 │   └── SurvivalHud.ts       # Survival HUD and game over overlay
 ├── data/                    # Static game data & persisted settings
@@ -77,6 +82,7 @@ src/
 │   ├── backgrounds.ts       # Pre-outbreak jobs and the knowledges they give
 │   ├── characters.ts        # Survivor presets (sprite, background, characteristics, starting items)
 │   ├── items.ts             # Items catalog (weapons, ammo, food, medical, materials)
+│   ├── orders.ts            # Order kinds, auto-mode preferences (behaviour, attitude, firearms, flee)
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
@@ -95,7 +101,9 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 
 - **Entity lifecycle**: `setup()` awaits `onSetup()`, recursively sets up `children`, then sets `isSetup = true`. `update(ticker)` only runs when `isSetup` is true. Adding a child to an already-setup parent triggers `entity.setup()` asynchronously. `removeChild()` destroys the child; `destroy()` empties `children`.
 - **Scenes are instantiated on each switch** (`new scenes[name]()`), so scene state never leaks between runs. A scene asks for a switch with `this.switchScene(name)`.
-- **Scene time**: gameplay timers use `Survival.time` (ms, frozen on game over, will exclude pause), never `Date.now()`.
+- **Scene time**: gameplay timers use `Survival.time` (ms, frozen on game over and while `Survival.paused`), never `Date.now()`.
+- **Pause**: while the planner is open, `Survival.update` only updates the HUD and the planner: world entities, fog and terrain are frozen.
+- **Survivor control**: the selected survivor reads input; every other one is driven by its `SurvivorBrain` (moves via `PathFollower`).
 - **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
 - **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
 - **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.

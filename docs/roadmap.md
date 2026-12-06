@@ -14,7 +14,7 @@
 | 1 ✅ | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
 | 2 ✅ | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
 | 3 ✅ | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
-| 4 | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
+| 4 ✅ | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
 | 5 | Camp & persistance | 3, 6 | Construire un camp et retrouver sa partie |
 | 6 | Rencontres & diplomatie | 4.2 | Recruter, négocier ou attaquer des survivants |
 | 7 | Événements, contenu & finitions | 3, 5.2, 7 | Version « contenu complet » |
@@ -83,7 +83,7 @@
 
 ---
 
-## Phase 4 — Troupe & ordres tactiques
+## Phase 4 — Troupe & ordres tactiques ✅
 
 1. **Personnage incarné** (GDD 4.1) : un seul `Survivor` contrôlé à la fois ; changement de personnage incarné (clic, gâchettes manette).
 2. **Mode auto** : les autres membres exécutent leur ordre, sinon appliquent leurs **préférences de mode auto** (suivre, rester, rentrer au camp, patrouiller ; attitude ; armes à feu ; seuil de fuite). Pathfinding sur la grille de tuiles (A* sur chunks chargés).
@@ -97,11 +97,13 @@
 
 **Définition de terminé** : avec 3 survivants, on ouvre le menu (pause), on poste 2 membres en veille, on reprend et on incarne le 3ᵉ pendant que les autres agissent seuls.
 
+**Livré** : troupe de 3, changement d'incarné (`W`/`X`, `LT`/`RT`, clic), mode auto avec A*, ordres (suivre, tenir, veilles cône/360°, fouille, medic, leçon), préférences (comportement, attitude, armes à feu, seuil de fuite), défense auto par verrouillage de la cible la plus proche puis enchaînement, panique (`mentalHealth`, `leadership`), soins entre coéquipiers, planificateur en pause, leçons. En bonus : compétence propre à chaque arme et tir à la souris. **Reporté en phase 5** : l'état *Construction* et les connaissances `mechanics`/`engineering` (qui n'ont de sens qu'avec le camp), *rentrer au camp* et *patrouiller*.
+
 ---
 
 ## Phase 5 — Camp & persistance différentielle
 
-1. **Construction** (GDD 6) : barricades, murs, poste de guet, atelier ; mode placement sur grille, coût en matériaux, durée liée à l'état *Construction*.
+1. **Construction** (GDD 6, état exclusif *Construction* reporté de la phase 4) : barricades, murs, poste de guet, atelier ; mode placement sur grille, coût en matériaux, durée liée à l'état *Construction*.
 2. **Interaction zombies ↔ structures** : les zombies attaquent les barricades ; réparation.
 3. **Sauvegarde** (GDD 3) : seed + diff du monde (structures posées, conteneurs vidés, objets au sol) + état de la troupe (stats, inventaires, positions), sérialisés en JSON dans `localStorage` (puis IndexedDB si trop volumineux).
 4. **Écran titre** : *Continuer* / *Nouvelle partie* (choix ou saisie de seed).

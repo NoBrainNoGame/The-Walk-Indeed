@@ -1,0 +1,592 @@
+import type { Point, PointData, Ticker } from "pixi.js"
+import { watchDirections } from "../data/orders.ts"
+import { weapons } from "../data/weapons.ts"
+import type Survival from "../scenes/Survival.ts"
+import {
+  AMPUTATION_WAIT_FOR_MEDIC_MS,
+  ANCHOR_LEASH,
+  AUTO_HEAL_BELOW,
+  AWARENESS_RADIUS,
+  BRAIN_DECISION_MS,
+  DEFENSIVE_RADIUS,
+  FIREARM_MIN_DISTANCE,
+  FLEE_DISTANCE,
+  FOLLOW_DISTANCE,
+  HUNGRY_THRESHOLD,
+  INTERACT_RANGE,
+  LEADER_INFLUENCE_RADIUS,
+  LESSON_FOLLOW_DISTANCE,
+  PANIC_CHECK_MS,
+  PANIC_DURATION_MS,
+  PANIC_RADIUS,
+  SEARCH_AREA_RADIUS,
+  SELF_DEFENSE_RADIUS,
+  TARGET_CHAIN_RADIUS,
+  TARGET_LOSE_RADIUS,
+  TILE_SIZE,
+  WANDER_RADIUS_TILES,
+  WATCH_ALL_AROUND_RADIUS,
+  WATCH_CONE_HALF_ANGLE,
+  WATCH_CONE_RADIUS,
+} from "../utils/constants.ts"
+import { angleBetween, dist } from "../utils/math.ts"
+import { randomInRange } from "../utils/random.ts"
+import { weaponSkill } from "./combat.ts"
+import type Survivor from "./Survivor.ts"
+import type { ContainerSpot } from "./Terrain.ts"
+import type Zombie from "./Zombie.ts"
+
+const nearby: Zombie[] = []
+
+type Goal = { point: PointData; arrive: number } | null
+
+export function watchAngle(direction: number): number {
+  return (direction % watchDirections.length) * 45
+}
+
+function angleGap(a: number, b: number): number {
+  return Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
+}
+
+/**
+ * Decides what a survivor in auto mode does: fight or flee according to its
+ * preferences, otherwise carry out its order or its default behaviour.
+ */
+export default class SurvivorBrain {
+  private _decisionMs = Math.random() * BRAIN_DECISION_MS
+  private _panicCheckMs = PANIC_CHECK_MS
+  private _threat: Zombie | null = null
+  private _goal: Goal = null
+  private _wanderPoint: Point | null = null
+  private _wanderCooldownMs = 0
+  private _lookAroundMs = 0
+  private _searchSpot: ContainerSpot | null = null
+
+  public constructor(
+    private readonly _survivor: Survivor,
+    private readonly _world: Survival,
+  ) {}
+
+  public get threat(): Zombie | null {
+    return this._threat
+  }
+
+  public reset(): void {
+    this._goal = null
+    this._threat = null
+    this._wanderPoint = null
+    this._searchSpot = null
+    this._survivor.path.clear()
+  }
+
+  public update(ticker: Ticker): void {
+    const survivor = this._survivor
+    const now = this._world.time
+
+    this._panicCheckMs -= ticker.deltaMS
+    if (this._panicCheckMs <= 0) {
+      this._panicCheckMs = PANIC_CHECK_MS
+      this._checkPanic(now)
+    }
+
+    this._decisionMs -= ticker.deltaMS
+    if (this._decisionMs <= 0) {
+      this._decisionMs = BRAIN_DECISION_MS
+      this._decide(now)
+    }
+
+    const goal = this._goal
+    if (goal && survivor.searchProgress === null) {
+      survivor.path.steer(
+        survivor.position,
+        goal.point,
+        goal.arrive,
+        ticker.deltaMS,
+        survivor.velocity,
+      )
+    } else {
+      survivor.velocity.set(0, 0)
+    }
+
+    this._fight()
+    this._lookAround(ticker)
+  }
+
+  private _decide(now: number): void {
+    const survivor = this._survivor
+    const preferences = survivor.preferences
+    const threat = this._acquireTarget()
+
+    if (now < survivor.panicUntil && threat) {
+      this._threat = null
+      this._flee(threat)
+      return
+    }
+
+    if (threat) {
+      const distance = dist(survivor.position, threat.position)
+      const healthRatio = survivor.health / survivor.maxHealth
+      const anchored = this._isAnchored()
+      const locked = threat === this._threat
+
+      if (healthRatio < preferences.fleeBelow && distance < DEFENSIVE_RADIUS) {
+        this._threat = null
+        this._flee(threat)
+        return
+      }
+
+      const engage =
+        locked ||
+        preferences.attitude === "aggressive" ||
+        (preferences.attitude === "defensive" &&
+          (distance <= DEFENSIVE_RADIUS || anchored)) ||
+        distance <= SELF_DEFENSE_RADIUS
+
+      if (engage) {
+        this._threat = threat
+        this._engage(threat, distance, anchored)
+        return
+      }
+
+      if (
+        preferences.attitude === "stealthy" &&
+        !anchored &&
+        distance <= DEFENSIVE_RADIUS
+      ) {
+        this._flee(threat)
+        return
+      }
+    }
+
+    this._threat = null
+    if (this._takeCareOfSelf()) return
+    this._carryOutOrder()
+  }
+
+  /**
+   * Keeps fighting the locked zombie until it dies or gets away; once it is
+   * dead, chains to the closest zombie around. Otherwise looks for one.
+   */
+  private _acquireTarget(): Zombie | null {
+    const survivor = this._survivor
+    const current = this._threat
+
+    if (current && !current.isDestroyed) {
+      if (dist(survivor.position, current.position) <= TARGET_LOSE_RADIUS) {
+        return current
+      }
+      this._threat = null
+      return this._detect(this._detectionRadius())
+    }
+
+    if (current) {
+      this._threat = null
+      const next = this._detect(
+        Math.max(TARGET_CHAIN_RADIUS, this._detectionRadius()),
+      )
+      if (next) this._threat = next
+      return next
+    }
+
+    return this._detect(this._detectionRadius())
+  }
+
+  private _detectionRadius(): number {
+    const order = this._survivor.order.kind
+    if (order === "watchCone") return WATCH_CONE_RADIUS
+    if (order === "watch360") return WATCH_ALL_AROUND_RADIUS
+    return AWARENESS_RADIUS
+  }
+
+  /**
+   * Closest zombie in `radius` that the survivor (or its troop) can see; the
+   * watch cone only extends sight in its direction.
+   */
+  private _detect(radius: number): Zombie | null {
+    const survivor = this._survivor
+    const order = survivor.order.kind
+    const cone = watchAngle(survivor.order.direction)
+
+    let best: Zombie | null = null
+    let bestDistance = radius
+
+    for (const zombie of this._world.zombieGrid.query(
+      survivor.position,
+      radius,
+      nearby,
+    )) {
+      if (zombie.isDestroyed) continue
+      const distance = dist(survivor.position, zombie.position)
+      if (distance > bestDistance) continue
+      if (
+        order === "watchCone" &&
+        distance > Math.max(AWARENESS_RADIUS, TARGET_CHAIN_RADIUS) &&
+        angleGap(angleBetween(survivor.position, zombie.position), cone) >
+          WATCH_CONE_HALF_ANGLE
+      ) {
+        continue
+      }
+      if (!zombie.seen && !this._canSee(zombie.position, distance)) continue
+      best = zombie
+      bestDistance = distance
+    }
+
+    return best
+  }
+
+  private _canSee(target: PointData, distance: number): boolean {
+    const from = this._survivor.position
+    if (distance < 1) return true
+    return (
+      this._world.terrain.raycast(
+        from,
+        (target.x - from.x) / distance,
+        (target.y - from.y) / distance,
+        distance,
+      ) >=
+      distance - TILE_SIZE / 4
+    )
+  }
+
+  private _engage(threat: Zombie, distance: number, anchored: boolean): void {
+    const survivor = this._survivor
+    const firearm = this._usableFirearm()
+
+    if (firearm && distance > FIREARM_MIN_DISTANCE) {
+      survivor.equip(firearm)
+      const inRange =
+        distance <= weapons[firearm].range * 0.9 &&
+        this._canSee(threat.position, distance)
+      this._goal = inRange
+        ? null
+        : { point: threat.position, arrive: TILE_SIZE * 2 }
+      return
+    }
+
+    const melee = this._bestMelee()
+    survivor.equip(melee)
+    const reach = weapons[melee].range * 0.85
+    const anchor = survivor.order.anchor
+
+    if (
+      anchored &&
+      dist(anchor, threat.position) > ANCHOR_LEASH &&
+      distance > reach
+    ) {
+      this._goal = { point: anchor, arrive: TILE_SIZE / 3 }
+      return
+    }
+
+    this._goal =
+      distance > reach * 0.8
+        ? { point: threat.position, arrive: reach * 0.7 }
+        : null
+  }
+
+  private _fight(): void {
+    const survivor = this._survivor
+    const threat = this._threat
+    if (!threat || threat.isDestroyed) return
+
+    const weapon = weapons[survivor.weapon]
+    const distance = dist(survivor.position, threat.position)
+
+    if (weapon.type === "firearm") {
+      if (distance <= weapon.range && this._canSee(threat.position, distance)) {
+        survivor.attack(threat.position, threat)
+      }
+    } else if (distance <= weapon.range) {
+      survivor.attack(threat.position, threat)
+    }
+  }
+
+  private _usableFirearm() {
+    const survivor = this._survivor
+    if (!survivor.preferences.firearms) return null
+    if (survivor.preferences.attitude === "stealthy") return null
+    return survivor.loadedFirearm
+  }
+
+  private _bestMelee() {
+    const survivor = this._survivor
+    const characteristics = survivor.preset.characteristics
+    let best = survivor.weapons[survivor.weapons.length - 1] ?? "fists"
+    let bestScore = -1
+    for (const name of survivor.weapons) {
+      const weapon = weapons[name]
+      if (weapon.type !== "melee") continue
+      const score = weapon.damage * (50 + weaponSkill(weapon, characteristics))
+      if (score > bestScore) {
+        best = name
+        bestScore = score
+      }
+    }
+    return best
+  }
+
+  private _flee(threat: Zombie): void {
+    const survivor = this._survivor
+    const leader = this._world.selectedSurvivor
+    const away = angleBetween(threat.position, survivor.position)
+    const radians = (away * Math.PI) / 180
+
+    if (
+      leader &&
+      leader !== survivor &&
+      dist(leader.position, threat.position) >
+        dist(survivor.position, threat.position)
+    ) {
+      this._goal = { point: leader.position, arrive: FOLLOW_DISTANCE }
+      return
+    }
+
+    this._goal = {
+      point: {
+        x: survivor.position.x + Math.cos(radians) * FLEE_DISTANCE,
+        y: survivor.position.y + Math.sin(radians) * FLEE_DISTANCE,
+      },
+      arrive: TILE_SIZE / 2,
+    }
+  }
+
+  private _takeCareOfSelf(): boolean {
+    const survivor = this._survivor
+
+    if (survivor.amputationTimeLeft !== null && survivor.hasBlade) {
+      const medicComing = this._world.survivors.some(
+        (other) =>
+          other !== survivor && other.canAct && other.order.kind === "medic",
+      )
+      const urgent =
+        (survivor.amputationTimeLeft ?? 0) < AMPUTATION_WAIT_FOR_MEDIC_MS
+      if (!medicComing || urgent) {
+        survivor.care(survivor)
+        return true
+      }
+    }
+
+    if (survivor.satiety < HUNGRY_THRESHOLD && survivor.hasFood) {
+      survivor.eat()
+      return false
+    }
+
+    if (
+      survivor.health < survivor.maxHealth * AUTO_HEAL_BELOW &&
+      survivor.hasMedicalSupplies
+    ) {
+      survivor.care(survivor)
+    }
+
+    return false
+  }
+
+  private _carryOutOrder(): void {
+    const survivor = this._survivor
+    const order = survivor.order
+
+    switch (order.kind) {
+      case "follow":
+        this._follow()
+        return
+      case "hold":
+      case "watchCone":
+      case "watch360":
+        this._goal = { point: order.anchor, arrive: TILE_SIZE / 3 }
+        return
+      case "search":
+        this._search()
+        return
+      case "medic":
+        if (!this._treatTeammates()) this._behave()
+        return
+      case "learn":
+        this._learn()
+        return
+      case "none":
+        this._behave()
+        return
+    }
+  }
+
+  private _behave(): void {
+    switch (this._survivor.preferences.behaviour) {
+      case "follow":
+        this._follow()
+        return
+      case "stay":
+        this._goal = {
+          point: this._survivor.order.anchor,
+          arrive: TILE_SIZE / 2,
+        }
+        return
+      case "wander":
+        this._wander()
+        return
+    }
+  }
+
+  private _follow(): void {
+    const survivor = this._survivor
+    const leader = this._world.selectedSurvivor
+    if (!leader || leader === survivor) {
+      this._goal = null
+      return
+    }
+    this._goal =
+      dist(survivor.position, leader.position) > FOLLOW_DISTANCE
+        ? { point: leader.position, arrive: FOLLOW_DISTANCE * 0.7 }
+        : null
+  }
+
+  private _wander(): void {
+    const survivor = this._survivor
+    this._wanderCooldownMs -= BRAIN_DECISION_MS
+    if (!this._wanderPoint || this._wanderCooldownMs <= 0) {
+      this._wanderCooldownMs = randomInRange(4000, 7000)
+      const anchor = survivor.order.anchor
+      this._wanderPoint = this._world.terrain.findWalkable(
+        {
+          x: anchor.x + randomInRange(-1, 1) * WANDER_RADIUS_TILES * TILE_SIZE,
+          y: anchor.y + randomInRange(-1, 1) * WANDER_RADIUS_TILES * TILE_SIZE,
+        },
+        3,
+      )
+    }
+    this._goal = { point: this._wanderPoint, arrive: TILE_SIZE / 2 }
+  }
+
+  private _search(): void {
+    const survivor = this._survivor
+    if (survivor.searchProgress !== null) return
+
+    const terrain = this._world.terrain
+    const spot = this._searchSpot
+    if (spot && terrain.isOpened(spot.tx, spot.ty)) this._searchSpot = null
+
+    if (!this._searchSpot) {
+      this._searchSpot = terrain.findContainer(
+        survivor.order.anchor,
+        SEARCH_AREA_RADIUS,
+        (tx, ty) => !terrain.isOpened(tx, ty),
+      )
+      if (!this._searchSpot) {
+        survivor.notify("Nothing left to search here")
+        survivor.setOrder("none")
+        return
+      }
+    }
+
+    const target = this._searchSpot
+    const center = {
+      x: (target.tx + 0.5) * TILE_SIZE,
+      y: (target.ty + 0.5) * TILE_SIZE,
+    }
+    if (dist(survivor.position, center) <= INTERACT_RANGE * 0.9) {
+      this._goal = null
+      survivor.interact(target)
+    } else {
+      this._goal = { point: center, arrive: INTERACT_RANGE * 0.8 }
+    }
+  }
+
+  private _treatTeammates(): boolean {
+    const survivor = this._survivor
+    let patient: Survivor | null = null
+    let best = 0
+
+    for (const other of this._world.survivors) {
+      if (other === survivor) continue
+      const urgency = other.careUrgency(survivor)
+      if (urgency > best) {
+        patient = other
+        best = urgency
+      }
+    }
+
+    if (!patient) return false
+
+    if (dist(survivor.position, patient.position) <= INTERACT_RANGE) {
+      this._goal = null
+      survivor.care(patient)
+    } else {
+      this._goal = { point: patient.position, arrive: INTERACT_RANGE * 0.8 }
+    }
+    return true
+  }
+
+  private _learn(): void {
+    const survivor = this._survivor
+    const teacher = survivor.teacher
+    if (!teacher || !survivor.knowledges.lesson) {
+      survivor.setOrder("none")
+      return
+    }
+    this._goal =
+      dist(survivor.position, teacher.position) > LESSON_FOLLOW_DISTANCE * 0.6
+        ? { point: teacher.position, arrive: LESSON_FOLLOW_DISTANCE * 0.4 }
+        : null
+  }
+
+  private _isAnchored(): boolean {
+    const kind = this._survivor.order.kind
+    return (
+      kind === "hold" ||
+      kind === "watchCone" ||
+      kind === "watch360" ||
+      (kind === "none" && this._survivor.preferences.behaviour === "stay")
+    )
+  }
+
+  private _lookAround(ticker: Ticker): void {
+    const survivor = this._survivor
+    if (this._threat) {
+      survivor.lookAt(this._threat.position)
+      return
+    }
+    if (survivor.velocity.x !== 0 || survivor.velocity.y !== 0) return
+
+    const order = survivor.order
+    if (order.kind === "watchCone") {
+      survivor.faceAngle(watchAngle(order.direction))
+    } else if (order.kind === "watch360") {
+      this._lookAroundMs -= ticker.deltaMS
+      if (this._lookAroundMs <= 0) {
+        this._lookAroundMs = 1500
+        survivor.faceAngle(survivor.facingAngle + 90)
+      }
+    }
+  }
+
+  private _checkPanic(now: number): void {
+    const survivor = this._survivor
+    if (now < survivor.panicUntil) return
+
+    let count = 0
+    for (const zombie of this._world.zombieGrid.query(
+      survivor.position,
+      PANIC_RADIUS,
+      nearby,
+    )) {
+      if (dist(zombie.position, survivor.position) <= PANIC_RADIUS) count++
+    }
+
+    const mentalHealth = survivor.preset.characteristics.mentalHealth
+    if (count < 2 + Math.floor(mentalHealth / 25)) return
+
+    const leader = this._world.selectedSurvivor
+    const leadership =
+      leader &&
+      leader !== survivor &&
+      leader.canAct &&
+      dist(leader.position, survivor.position) <= LEADER_INFLUENCE_RADIUS
+        ? leader.preset.characteristics.leadership
+        : 0
+    const chance = (1 - mentalHealth / 100) * 0.5 * (1 - leadership / 200)
+
+    if (Math.random() < chance) {
+      survivor.panicUntil = now + PANIC_DURATION_MS
+      survivor.perform("scream")
+      survivor.notify("Panics!")
+    }
+  }
+}

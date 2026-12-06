@@ -4,11 +4,14 @@ import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import { backgrounds } from "../data/backgrounds.ts"
 import { items } from "../data/items.ts"
+import { knowledges } from "../data/knowledges.ts"
+import { orderKinds } from "../data/orders.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   HUNGRY_THRESHOLD,
   INTERACT_RANGE,
+  LESSON_DURATION_MS,
   TOAST_DURATION_MS,
 } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
@@ -33,7 +36,7 @@ const FOOD_COLOR = 0xd89a3a
 const DARK = 0x140a10
 
 const CONTROLS =
-  "ZQSD move · E attack · R weapon · F search · A eat · C care · F3 debug"
+  "ZQSD move · E/click attack · R weapon · F search · A eat · C care · W/X switch · Tab plan"
 
 type Toast = { text: BitmapText; remainingMs: number }
 
@@ -79,7 +82,7 @@ export default class SurvivalHud extends Entity {
   }
 
   public override async onSetup(): Promise<void> {
-    this._controls.text = `${CONTROLS} · Seed ${this._scene.terrain.seed}`
+    this._controls.text = CONTROLS
     this._controls.tint = MUTED
     this._healthLabel.tint = MUTED
     this._foodLabel.tint = MUTED
@@ -122,7 +125,7 @@ export default class SurvivalHud extends Entity {
 
     setText(
       this._stats,
-      `Time ${formatTime(scene.time)}   Kills ${scene.kills}   Zombies ${scene.zombies.length}`,
+      `Time ${formatTime(scene.time)}   Kills ${scene.kills}   Zombies ${scene.zombies.length}   Seed ${scene.terrain.seed}`,
     )
     setText(this._troop, scene.survivors.map(troopLine).join("\n"))
 
@@ -348,7 +351,20 @@ function troopLine(survivor: Survivor): string {
       : survivor.condition === "fainted"
         ? "fainted"
         : `${Math.ceil(survivor.health)} HP`
-  return `${survivor.selected ? "> " : ""}${survivor.preset.displayName} ${state}`
+  const name = `${survivor.selected ? "> " : ""}${survivor.preset.displayName} ${state}`
+  if (!survivor.canAct || survivor.selected) return name
+
+  const lesson = survivor.knowledges.lesson
+  const activity = survivor.isPanicking
+    ? "PANIC"
+    : survivor.autoTarget
+      ? "fighting"
+      : lesson
+        ? `learning ${knowledges[lesson.knowledge].displayName} ${Math.floor((lesson.elapsedMs / LESSON_DURATION_MS) * 100)}%`
+        : survivor.order.kind === "none"
+          ? survivor.preferences.behaviour
+          : orderKinds[survivor.order.kind]
+  return `${name} · ${activity}`
 }
 
 function statusLines(survivor: Survivor, now: number): string[] {

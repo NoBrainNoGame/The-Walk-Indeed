@@ -133,3 +133,47 @@ export const FOG_COLOR = 0x0a080e
  */
 export const CHARACTER_MEMORY_MS = 2000
 export const FURNITURE_MEMORY_MS = 30_000
+
+/**
+ * Melee: chance to land a blow and damage multiplier both grow with the
+ * weapon skill (0-100).
+ */
+export const MELEE_HIT_CHANCE_RANGE = [0.55, 0.95] as const
+export const MELEE_DAMAGE_FACTOR_RANGE = [0.5, 1.5] as const
+/**
+ * Firearms: the spread left at skill 100 (share of `spreadDegrees`).
+ */
+export const MIN_SPREAD_SHARE = 0.1
+export const CLICK_TARGET_RADIUS = TILE_SIZE * 0.6
+
+export const PATH_MAX_NODES = 1500
+export const PATH_REPATH_MS = 800
+export const WAYPOINT_REACHED_DISTANCE = TILE_SIZE * 0.3
+export const ZOMBIE_PATH_MAX_NODES = 300
+export const ZOMBIE_REPATH_MS = 1500
+
+/**
+ * Troop AI (survivors in auto mode).
+ */
+export const BRAIN_DECISION_MS = 250
+export const AWARENESS_RADIUS = TILE_SIZE * 5
+export const WATCH_CONE_RADIUS = TILE_SIZE * 11
+export const WATCH_CONE_HALF_ANGLE = 40
+export const WATCH_ALL_AROUND_RADIUS = TILE_SIZE * 7
+export const DEFENSIVE_RADIUS = TILE_SIZE * 3
+export const SELF_DEFENSE_RADIUS = TILE_SIZE * 1.3
+export const FIREARM_MIN_DISTANCE = TILE_SIZE * 1.6
+export const FOLLOW_DISTANCE = TILE_SIZE * 2.5
+export const ANCHOR_LEASH = TILE_SIZE * 3
+export const WANDER_RADIUS_TILES = 4
+export const FLEE_DISTANCE = TILE_SIZE * 5
+export const SEARCH_AREA_RADIUS = TILE_SIZE * 10
+export const SURVIVOR_PATH_MAX_NODES = 1500
+export const PANIC_CHECK_MS = 1000
+export const PANIC_RADIUS = TILE_SIZE * 4
+export const PANIC_DURATION_MS = 4000
+export const LEADER_INFLUENCE_RADIUS = TILE_SIZE * 8
+export const AUTO_HEAL_BELOW = 0.5
+export const AMPUTATION_WAIT_FOR_MEDIC_MS = 20_000
+export const TARGET_CHAIN_RADIUS = TILE_SIZE * 7
+export const TARGET_LOSE_RADIUS = TILE_SIZE * 12

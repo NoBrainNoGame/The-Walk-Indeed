@@ -1,6 +1,7 @@
 import {
   Assets,
   Container,
+  type FederatedPointerEvent,
   Graphics,
   type PointData,
   Sprite,
@@ -18,8 +19,15 @@ import {
 } from "../data/characters.ts"
 import { type ItemName, items } from "../data/items.ts"
 import type { KnowledgeName } from "../data/knowledges.ts"
+import {
+  type AutoPreferences,
+  defaultPreferences,
+  type Order,
+  type OrderKind,
+} from "../data/orders.ts"
 import { type WeaponName, weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
+import type { AttackTarget } from "../scenes/Survival.ts"
 import { pixelText } from "../ui/pixelFont.ts"
 import {
   AMPUTATION_WINDOW_MS,
@@ -28,10 +36,12 @@ import {
   INTERACT_RANGE,
   LESSON_FOLLOW_DISTANCE,
   LOST_LEG_SPEED_FACTOR,
+  PATH_REPATH_MS,
   SEARCH_DURATION_MS,
   SLOW_HEMORRHAGE_MS,
   STARVATION_DAMAGE_PER_MINUTE,
   SURVIVOR_MAX_HEALTH,
+  SURVIVOR_PATH_MAX_NODES,
   SURVIVOR_SPEED,
   ZOMBIE_BITE_DAMAGE,
 } from "../utils/constants.ts"
@@ -39,6 +49,13 @@ import { GameAction } from "../utils/enums.ts"
 import { dist } from "../utils/math.ts"
 import { randomEntry } from "../utils/random.ts"
 import Character from "./Character.ts"
+import {
+  deviatedAngle,
+  meleeDamage,
+  meleeHitChance,
+  shotSpread,
+  weaponSkill,
+} from "./combat.ts"
 import Inventory from "./Inventory.ts"
 import {
   biteChance,
@@ -56,6 +73,8 @@ import {
   medicalTraining,
   stabilizeChance,
 } from "./medical.ts"
+import PathFollower from "./PathFollower.ts"
+import SurvivorBrain from "./SurvivorBrain.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 
 const selectionFilter = new OutlineFilter({ thickness: 2, color: 0xff0000 })
@@ -114,11 +133,24 @@ export default class Survivor extends Character {
    */
   public riseAt: number | null = null
 
+  /**
+   * Auto mode, used when the survivor is not the incarnated one.
+   */
+  public preferences: AutoPreferences = { ...defaultPreferences }
+  public readonly order: Order = {
+    kind: "none",
+    anchor: { x: 0, y: 0 },
+    direction: 0,
+  }
+  public panicUntil = 0
+  public readonly path: PathFollower
+
   private _selected = false
   private _weaponIndex = 0
   private _attackCooldownMs = 0
   private _teacher: Survivor | null = null
   private _search: Search | null = null
+  private readonly _brain: SurvivorBrain
   private readonly _soundVisualizer = new Graphics({ cullable: true })
   private readonly _actionBubble = new Container({
     position: { x: 11, y: -44 },
@@ -140,6 +172,13 @@ export default class Survivor extends Character {
       backgrounds[this.preset.background].knowledges,
     )
     this.inventory = new Inventory(this.preset.items)
+    this.path = new PathFollower(
+      world.terrain,
+      SURVIVOR_PATH_MAX_NODES,
+      PATH_REPATH_MS,
+    )
+    this.order.anchor = { x: initialPosition.x, y: initialPosition.y }
+    this._brain = new SurvivorBrain(this, world)
   }
 
   public get selected(): boolean {
@@ -147,7 +186,9 @@ export default class Survivor extends Character {
   }
 
   public set selected(value: boolean) {
+    if (this._selected && !value) this.setOrder(this.order.kind)
     this._selected = value
+    if (value) this.velocity.set(0, 0)
     if (this._sprite) this._sprite.filters = value ? [selectionFilter] : []
   }
 
@@ -172,9 +213,55 @@ export default class Survivor extends Character {
     return usable[this._weaponIndex % usable.length] ?? "fists"
   }
 
+  /**
+   * A carried firearm with ammo left, if any.
+   */
+  public get loadedFirearm(): WeaponName | null {
+    return (
+      this.weapons.find((name) => {
+        const weapon = weapons[name]
+        return (
+          weapon.type === "firearm" &&
+          (!weapon.ammo || this.inventory.has(weapon.ammo))
+        )
+      }) ?? null
+    )
+  }
+
   public get ammo(): number | null {
     const ammo = weapons[this.weapon].ammo
     return ammo ? this.inventory.count(ammo) : null
+  }
+
+  public get teacher(): Survivor | null {
+    return this._teacher
+  }
+
+  /**
+   * Zombie the survivor is currently fighting in auto mode.
+   */
+  public get autoTarget(): AttackTarget | null {
+    return this._selected ? null : this._brain.threat
+  }
+
+  public get isPanicking(): boolean {
+    return this._world.time < this.panicUntil
+  }
+
+  public get hasBlade(): boolean {
+    return this.inventory.entries().some(([name]) => isSharp(name))
+  }
+
+  public get hasFood(): boolean {
+    return this.inventory
+      .entries()
+      .some(([name]) => (items[name].nutrition ?? 0) > 0)
+  }
+
+  public get hasMedicalSupplies(): boolean {
+    return this.inventory
+      .entries()
+      .some(([name]) => (items[name].healing ?? 0) > 0)
   }
 
   public get medicalTraining(): MedicalTraining {
@@ -237,34 +324,83 @@ export default class Survivor extends Character {
     this._teacher = null
   }
 
+  /**
+   * Gives an order; the anchor is the current position.
+   */
+  public setOrder(kind: OrderKind, direction = this.order.direction): void {
+    if (this.order.kind === "learn" && kind !== "learn") this.cancelLesson()
+    this.order.kind = kind
+    this.order.direction = direction
+    this.order.anchor = { x: this.position.x, y: this.position.y }
+    if (kind === "medic" && this.medicalTraining === "none") {
+      this.knowledges.needs.add("firstAid")
+    }
+    this._brain.reset()
+  }
+
   public switchWeapon(): void {
     this._weaponIndex = (this._weaponIndex + 1) % this.weapons.length
   }
 
-  public attack(): void {
+  public equip(weapon: WeaponName): void {
+    const index = this.weapons.indexOf(weapon)
+    if (index !== -1) this._weaponIndex = index
+  }
+
+  /**
+   * Attacks with the current weapon. Firearms fire toward `aim` (or straight
+   * ahead), deviated by the shooter's skill; melee weapons strike `target`
+   * when in reach (or the best target around), and may miss.
+   */
+  public attack(aim?: PointData, target?: AttackTarget | null): void {
     if (!this.canAct || this._attackCooldownMs > 0) return
 
     const weapon = weapons[this.weapon]
+    const skill = weaponSkill(weapon, this.preset.characteristics)
 
-    if (weapon.ammo) {
-      if (this.inventory.remove(weapon.ammo) === 0) return
+    if (weapon.type === "firearm") {
+      if (weapon.ammo && this.inventory.remove(weapon.ammo) === 0) {
+        this.notify("Out of ammo")
+        this._attackCooldownMs = weapon.cooldownMs
+        return
+      }
+      this._cancelSearch()
+      this._attackCooldownMs = weapon.cooldownMs
+      if (aim) this.lookAt(aim)
+      this.perform(weapon.action)
+      const angle = deviatedAngle(
+        this.facingAngle,
+        shotSpread(weapon, skill),
+        Math.random(),
+      )
+      this._world
+        .shoot(this, weapon.range, angle)
+        ?.receiveHit(weapon.damage, this.position)
+      return
+    }
+
+    let victim: AttackTarget | null = null
+    if (target) {
+      if (dist(this.position, target.position) > weapon.range) {
+        this.notify("Too far")
+        return
+      }
+      victim = target
+      this.lookAt(target.position)
+    } else {
+      victim = this._world.findMeleeTarget(this, weapon.range)
     }
 
     this._cancelSearch()
-
     this._attackCooldownMs = weapon.cooldownMs
     this.perform(weapon.action)
 
-    if (weapon.type === "firearm") {
-      const hit = this._world.shoot(this, weapon.range)
-      hit?.receiveHit(weapon.damage, this.position)
-    } else {
-      const skill = this.preset.characteristics.closeCombatSkill
-      const damage = weapon.damage * (0.5 + skill / 100)
-      this._world
-        .findMeleeTarget(this, weapon.range)
-        ?.receiveHit(damage, this.position)
+    if (!victim) return
+    if (Math.random() >= meleeHitChance(skill)) {
+      this.notify("Missed")
+      return
     }
+    victim.receiveHit(meleeDamage(weapon, skill), this.position)
   }
 
   /**
@@ -320,13 +456,11 @@ export default class Survivor extends Character {
   /**
    * Starts searching the closest container in reach.
    */
-  public interact(): void {
+  public interact(target?: ContainerSpot): void {
     if (!this.canAct || this._search) return
 
-    const spot = this._world.terrain.findContainer(
-      this.position,
-      INTERACT_RANGE,
-    )
+    const spot =
+      target ?? this._world.terrain.findContainer(this.position, INTERACT_RANGE)
     if (!spot) return
 
     this.lookAt({
@@ -351,11 +485,11 @@ export default class Survivor extends Character {
       .sort((a, b) => (items[a].nutrition ?? 0) - (items[b].nutrition ?? 0))
 
     if (foods.length === 0) {
-      this._notify("No food")
+      this.notify("No food")
       return
     }
     if (missing < 5) {
-      this._notify("Not hungry")
+      this.notify("Not hungry")
       return
     }
 
@@ -367,20 +501,58 @@ export default class Survivor extends Character {
     this.inventory.remove(food)
     this.satiety = Math.min(100, this.satiety + (items[food].nutrition ?? 0))
     this.perform("eat")
-    this._notify(`Ate ${items[food].displayName}`)
+    this.notify(`Ate ${items[food].displayName}`)
   }
 
   /**
-   * Treats the most urgent problem: amputate a bitten limb, stop a
-   * hemorrhage, or heal wounds with medical items. For now survivors treat
-   * themselves; teammates will be able to operate once orders exist.
+   * Treats the most urgent problem of `patient` (itself by default) with the
+   * medic's own training and supplies: amputate a bitten limb, stop a
+   * hemorrhage, or heal wounds with medical items.
    */
-  public care(): void {
-    if (!this.canAct) return
+  public care(patient: Survivor = this): void {
+    if (!this.canAct || !patient.isAlive) return
 
-    if (this.amputationTimeLeft !== null) this._amputate()
-    else if (this.hemorrhage) this._stabilize()
-    else this._heal()
+    if (
+      patient !== this &&
+      dist(this.position, patient.position) > INTERACT_RANGE
+    ) {
+      this.notify("Too far")
+      return
+    }
+    if (patient !== this) this.lookAt(patient.position)
+
+    if (patient.amputationTimeLeft !== null) this._amputate(patient)
+    else if (patient.hemorrhage) this._stabilize(patient)
+    else this._heal(patient)
+  }
+
+  /**
+   * How much `medic` can do for this survivor right now (0: nothing).
+   */
+  public careUrgency(medic: Survivor): number {
+    if (!this.canAct) return 0
+    if (this.amputationTimeLeft !== null && medic.hasBlade) return 3
+    const training = medic.medicalTraining
+    if (
+      this.hemorrhage &&
+      training !== "none" &&
+      !(training === "firstAid" && this.hemorrhage.firstAidTried)
+    ) {
+      return 2
+    }
+    if (this.health < this.maxHealth * 0.6 && medic.hasMedicalSupplies) return 1
+    return 0
+  }
+
+  /**
+   * Shows a message about this survivor: always when incarnated, otherwise
+   * only when `important`, prefixed with the survivor's name.
+   */
+  public notify(message: string, important = false): void {
+    if (this._selected) this._world.notify(message)
+    else if (important) {
+      this._world.notify(`${this.preset.displayName}: ${message}`)
+    }
   }
 
   public override async onSetup(): Promise<void> {
@@ -390,7 +562,10 @@ export default class Survivor extends Character {
 
     this._sprite.eventMode = "static"
     this._sprite.cursor = "pointer"
-    this._sprite.on("pointertap", () => this._world.select(this))
+    this._sprite.on("pointertap", (event: FederatedPointerEvent) => {
+      event.stopPropagation()
+      if (!this._world.paused && this.canAct) this._world.select(this)
+    })
     this.selected = this._selected
 
     this._actionBubble.addChild(
@@ -425,7 +600,9 @@ export default class Survivor extends Character {
         this.switchWeapon()
       if (input.isActionJustPressed(GameAction.Interact)) this.interact()
       if (input.isActionJustPressed(GameAction.Eat)) this.eat()
-      if (input.isActionJustPressed(GameAction.Care)) this.care()
+      if (input.isActionJustPressed(GameAction.Care)) {
+        this.care(this._nearbyPatient() ?? this)
+      }
       const firearm = weapons[this.weapon].type === "firearm"
       if (
         firearm
@@ -434,7 +611,7 @@ export default class Survivor extends Character {
       )
         this.attack()
     } else {
-      this.velocity.set(0, 0)
+      this._brain.update(ticker)
     }
 
     this.move(ticker)
@@ -496,9 +673,24 @@ export default class Survivor extends Character {
       }
     }
 
-    if (taken.length === 0 && !leftBehind) this._notify("Nothing left here")
-    for (const line of taken) this._notify(`+${line}`)
-    if (leftBehind) this._notify("Too heavy: some items left behind")
+    if (taken.length === 0 && !leftBehind) this.notify("Nothing left here")
+    for (const line of taken) this.notify(`+${line}`)
+    if (leftBehind) this.notify("Too heavy: some items left behind")
+  }
+
+  private _nearbyPatient(): Survivor | null {
+    let best: Survivor | null = null
+    let bestUrgency = 0
+    for (const other of this._world.survivors) {
+      if (other === this) continue
+      if (dist(other.position, this.position) > INTERACT_RANGE) continue
+      const urgency = other.careUrgency(this)
+      if (urgency > bestUrgency) {
+        best = other
+        bestUrgency = urgency
+      }
+    }
+    return best
   }
 
   private _cancelSearch(): void {
@@ -507,9 +699,9 @@ export default class Survivor extends Character {
     this.perform("idle", 0)
   }
 
-  private _amputate(): void {
-    if (!this.inventory.entries().some(([name]) => isSharp(name))) {
-      this._notify("A blade is needed to amputate")
+  private _amputate(patient: Survivor): void {
+    if (!this.hasBlade) {
+      this.notify("A blade is needed to amputate")
       return
     }
 
@@ -517,32 +709,34 @@ export default class Survivor extends Character {
     const outcome = amputationOutcome(training, Math.random())
     const limb: Limb = randomEntry(["arm", "leg"] as const)
     const now = this._world.time
+    const tell = (message: string) => this._tellCare(patient, message)
 
-    this.infection = null
-    this.lostLimbs.push(limb)
-    if (limb === "leg") this.speed = SURVIVOR_SPEED * LOST_LEG_SPEED_FACTOR
-    this.health = Math.max(1, this.health - 20)
-    this.flash()
-    this.refreshTint()
-    this.perform("scream")
+    patient.infection = null
+    patient.lostLimbs.push(limb)
+    if (limb === "leg") patient.speed = SURVIVOR_SPEED * LOST_LEG_SPEED_FACTOR
+    patient.health = Math.max(1, patient.health - 20)
+    patient.flash()
+    patient.refreshTint()
+    patient.perform("scream")
+    if (patient !== this) this.perform("heal")
 
-    this._notify(
+    tell(
       `Amputated ${limb} (${Math.round(amputationChance(training) * 100)}% skill)`,
     )
 
     if (outcome === "clean") {
-      this._notify("Clean cut: infection stopped")
+      tell("Clean cut: infection stopped")
       return
     }
 
-    this.hemorrhage = {
+    patient.hemorrhage = {
       deadline:
         now +
         (outcome === "slowHemorrhage" ? SLOW_HEMORRHAGE_MS : HEMORRHAGE_MS),
       slow: outcome === "slowHemorrhage",
       firstAidTried: false,
     }
-    this._notify(
+    tell(
       outcome === "slowHemorrhage"
         ? "Infection stopped, but slowly bleeding"
         : "Hemorrhage! Needs first aid or medicine",
@@ -550,17 +744,17 @@ export default class Survivor extends Character {
     if (training === "none") this.knowledges.needs.add("firstAid")
   }
 
-  private _stabilize(): void {
-    const hemorrhage = this.hemorrhage
+  private _stabilize(patient: Survivor): void {
+    const hemorrhage = patient.hemorrhage
     if (!hemorrhage) return
 
     const training = this.medicalTraining
     if (training === "none") {
-      this._notify("Only first aid or medicine can stop the bleeding")
+      this.notify("Only first aid or medicine can stop the bleeding")
       return
     }
     if (training === "firstAid" && hemorrhage.firstAidTried) {
-      this._notify("First aid failed: a doctor is needed")
+      this.notify("First aid failed: a doctor is needed")
       return
     }
 
@@ -568,17 +762,17 @@ export default class Survivor extends Character {
     this.perform("heal")
 
     if (Math.random() < stabilizeChance(training)) {
-      this.hemorrhage = null
-      this._notify("Bleeding stopped")
+      patient.hemorrhage = null
+      this._tellCare(patient, "Bleeding stopped")
     } else {
-      this._notify("Could not stop the bleeding")
+      this._tellCare(patient, "Could not stop the bleeding")
     }
   }
 
-  private _heal(): void {
-    const missing = this.maxHealth - this.health
+  private _heal(patient: Survivor): void {
+    const missing = patient.maxHealth - patient.health
     if (missing < 1) {
-      this._notify("Not wounded")
+      this.notify("Not wounded")
       return
     }
 
@@ -590,7 +784,7 @@ export default class Survivor extends Character {
       .sort((a, b) => (items[a].healing ?? 0) - (items[b].healing ?? 0))
 
     if (medicine.length === 0) {
-      this._notify("No medical supplies")
+      this.notify("No medical supplies")
       return
     }
 
@@ -606,13 +800,19 @@ export default class Survivor extends Character {
     if (!item) return
 
     this.inventory.remove(item)
-    this.health = Math.min(this.maxHealth, this.health + amount(item))
+    patient.health = Math.min(patient.maxHealth, patient.health + amount(item))
     this.perform("heal")
-    this._notify(`Used ${items[item].displayName}`)
+    this._tellCare(patient, `Used ${items[item].displayName}`)
   }
 
-  private _notify(message: string): void {
-    if (this._selected) this._world.notify(message)
+  private _tellCare(patient: Survivor, message: string): void {
+    if (patient === this) {
+      this.notify(message)
+      return
+    }
+    this._world.notify(
+      `${this.preset.displayName} on ${patient.preset.displayName}: ${message}`,
+    )
   }
 
   private _updateCondition(): void {

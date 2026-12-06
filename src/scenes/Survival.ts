@@ -1,25 +1,36 @@
 import {
   Container,
+  type FederatedPointerEvent,
   Graphics,
   Point,
   type PointData,
   type Ticker,
 } from "pixi.js"
 import { debug } from "../core/debug.ts"
+import { input } from "../core/input.ts"
+import { pixi } from "../core/pixi.ts"
 import Scene from "../core/Scene.ts"
 import type { CharacterName } from "../data/characters.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
+import { weapons } from "../data/weapons.ts"
+import Planner from "../ui/Planner.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
+  CLICK_TARGET_RADIUS,
   MELEE_ARC_DEGREES,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
   SPATIAL_GRID_CELL_SIZE,
   SPAWN_ATTEMPTS,
+  TILE_SIZE,
+  WATCH_ALL_AROUND_RADIUS,
+  WATCH_CONE_HALF_ANGLE,
+  WATCH_CONE_RADIUS,
   ZOMBIE_DESPAWN_DISTANCE,
   ZOMBIE_INITIAL_COUNT,
   ZOMBIE_SPAWN_MARGIN,
 } from "../utils/constants.ts"
+import { GameAction } from "../utils/enums.ts"
 import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
@@ -27,6 +38,7 @@ import { zombieWave } from "../world/difficulty.ts"
 import FogOfWar from "../world/FogOfWar.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor from "../world/Survivor.ts"
+import { watchAngle } from "../world/SurvivorBrain.ts"
 import Terrain from "../world/Terrain.ts"
 import Zombie from "../world/Zombie.ts"
 
@@ -46,6 +58,11 @@ export default class Survival extends Scene {
   public time = 0
   public kills = 0
   public isGameOver = false
+
+  /**
+   * The planning menu is open: the world is frozen.
+   */
+  public paused = false
 
   /**
    * Moved by the camera; holds every world stage.
@@ -93,7 +110,10 @@ export default class Survival extends Scene {
   public readonly fog = new FogOfWar(this)
 
   private readonly _hud = new SurvivalHud(this)
+  private readonly _planner = new Planner(this)
   private readonly _shotTracer = new Graphics()
+  private readonly _watchZones = new Graphics()
+  private readonly _targetMarkers = new Graphics()
   private _shotTracerRemainingMs = 0
   private _spawnCooldownMs = 0
 
@@ -114,8 +134,16 @@ export default class Survival extends Scene {
       this.debugStage,
       this.skyStage,
     )
-    this.floorEffectsStage.addChild(this._shotTracer)
+    this.floorEffectsStage.addChild(
+      this._watchZones,
+      this._targetMarkers,
+      this._shotTracer,
+    )
     this.container.addChild(this.world)
+    this.container.eventMode = "static"
+    this.container.hitArea = pixi.screen
+    this.container.cursor = "crosshair"
+    this.container.on("pointertap", this._onPointerTap, this)
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
@@ -128,15 +156,39 @@ export default class Survival extends Scene {
     this.terrain.update(this.camera.view, 0, true)
 
     this.addSurvivor("rick", { select: true, position: start })
+    this.addSurvivor("carl", {
+      position: this.terrain.findWalkable({
+        x: start.x - TILE_SIZE * 1.5,
+        y: start.y + TILE_SIZE,
+      }),
+    })
+    this.addSurvivor("daryl", {
+      position: this.terrain.findWalkable({
+        x: start.x + TILE_SIZE * 1.5,
+        y: start.y + TILE_SIZE,
+      }),
+    })
 
     for (let i = 0; i < ZOMBIE_INITIAL_COUNT; i++) this.addZombie()
 
     this.fog.update(this.camera.view, 0, true)
 
-    this.addChild(this._hud)
+    this.addChild(this._hud, this._planner)
   }
 
   public override update(ticker: Ticker): void {
+    if (!this.isSetup) return
+
+    if (!this.isGameOver && input.isActionJustPressed(GameAction.Menu)) {
+      this.setPaused(!this.paused)
+    }
+
+    if (this.paused) {
+      this._hud.update(ticker)
+      this._planner.update(ticker)
+      return
+    }
+
     super.update(ticker)
     if (!this.isSetup) return
 
@@ -157,7 +209,9 @@ export default class Survival extends Scene {
 
     this._spawnZombies(ticker)
     this._despawnFarZombies()
+    this._switchSurvivorFromInput()
     this._ensureSelection()
+    this._drawTroopOverlays()
 
     if (!this.survivors.some((survivor) => survivor.isAlive)) {
       this.isGameOver = true
@@ -220,6 +274,12 @@ export default class Survival extends Scene {
     this.survivors.splice(index, 1)
     this.removeChild(survivor)
     this.addZombie(survivor.position, `${survivor.preset.sprite}-zombie`)
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused
+    if (paused) this._planner.open()
+    else this._planner.close()
   }
 
   public select(...survivors: Survivor[]): void {
@@ -295,10 +355,14 @@ export default class Survival extends Scene {
   }
 
   /**
-   * Fires along the attacker's facing angle and returns the first target hit.
+   * Fires along `angle` (degrees) and returns the first target hit.
    */
-  public shoot(attacker: Survivor, range: number): AttackTarget | null {
-    const radians = (attacker.facingAngle * Math.PI) / 180
+  public shoot(
+    attacker: Survivor,
+    range: number,
+    angle = attacker.facingAngle,
+  ): AttackTarget | null {
+    const radians = (angle * Math.PI) / 180
     const dx = Math.cos(radians)
     const dy = Math.sin(radians)
 
@@ -399,6 +463,131 @@ export default class Survival extends Scene {
     this.removeChild(zombie)
 
     return true
+  }
+
+  /**
+   * Click on a zombie: the incarnated survivor strikes it with its melee
+   * weapon when in reach, otherwise shoots it (drawing a loaded firearm if
+   * needed). A click elsewhere fires a firearm toward the pointer.
+   */
+  private _onPointerTap(event: FederatedPointerEvent): void {
+    if (this.paused || this.isGameOver) return
+    const survivor = this.selectedSurvivor
+    if (!survivor?.canAct) return
+
+    const point = {
+      x: event.global.x + this.camera.view.x,
+      y: event.global.y + this.camera.view.y,
+    }
+    const target = this._targetAt(point)
+    const weapon = weapons[survivor.weapon]
+    const inReach =
+      target !== null &&
+      dist(survivor.position, target.position) <= weapon.range
+
+    if (weapon.type !== "firearm" && !inReach) {
+      const firearm = survivor.loadedFirearm
+      if (firearm) survivor.equip(firearm)
+    }
+
+    if (weapons[survivor.weapon].type === "firearm") {
+      survivor.attack(target?.position ?? point, target)
+    } else if (target) {
+      survivor.attack(target.position, target)
+    }
+  }
+
+  private _targetAt(point: PointData): AttackTarget | null {
+    let best: AttackTarget | null = null
+    let bestDistance = CLICK_TARGET_RADIUS
+
+    for (const zombie of this.zombieGrid.query(
+      point,
+      CLICK_TARGET_RADIUS,
+      candidates,
+    )) {
+      if (zombie.isDestroyed || !zombie.seen) continue
+      const distance = dist(point, zombie.position)
+      if (distance <= bestDistance) {
+        best = zombie
+        bestDistance = distance
+      }
+    }
+
+    for (const survivor of this.survivors) {
+      if (!survivor.willRise) continue
+      const distance = dist(point, survivor.position)
+      if (distance <= bestDistance) {
+        best = survivor
+        bestDistance = distance
+      }
+    }
+
+    return best
+  }
+
+  private _switchSurvivorFromInput(): void {
+    const step = input.isActionJustPressed(GameAction.NextSurvivor)
+      ? 1
+      : input.isActionJustPressed(GameAction.PreviousSurvivor)
+        ? -1
+        : 0
+    if (step === 0) return
+
+    const able = this.survivors.filter((survivor) => survivor.canAct)
+    if (able.length < 2) return
+    const current = this.selectedSurvivor
+    const index = current ? able.indexOf(current) : -1
+    const next = able[(index + step + able.length) % able.length]
+    if (next) this.select(next)
+  }
+
+  /**
+   * Watch zones of posted survivors and the zombies the troop is fighting.
+   */
+  private _drawTroopOverlays(): void {
+    const zones = this._watchZones.clear()
+    const markers = this._targetMarkers.clear()
+
+    for (const survivor of this.survivors) {
+      if (!survivor.canAct || survivor.selected) continue
+      const { kind, anchor, direction } = survivor.order
+      const { x, y } = survivor.position
+
+      if (kind === "watchCone") {
+        const angle = (watchAngle(direction) * Math.PI) / 180
+        const half = (WATCH_CONE_HALF_ANGLE * Math.PI) / 180
+        zones
+          .moveTo(x, y)
+          .arc(x, y, WATCH_CONE_RADIUS, angle - half, angle + half)
+          .lineTo(x, y)
+          .fill({ color: 0xffd23c, alpha: 0.08 })
+          .stroke({ color: 0xffd23c, width: 2, alpha: 0.35 })
+      } else if (kind === "watch360") {
+        zones
+          .circle(x, y, WATCH_ALL_AROUND_RADIUS)
+          .fill({ color: 0xffd23c, alpha: 0.05 })
+          .stroke({ color: 0xffd23c, width: 2, alpha: 0.3 })
+      } else if (kind === "hold") {
+        zones
+          .rect(anchor.x - 6, anchor.y - 6, 12, 12)
+          .stroke({ color: 0xffd23c, width: 2, alpha: 0.5 })
+      }
+
+      const target = survivor.autoTarget
+      if (
+        target &&
+        !target.isDestroyed &&
+        this.fog.isVisible(target.position)
+      ) {
+        const tx = Math.round(target.position.x)
+        const ty = Math.round(target.position.y) + 20
+        markers
+          .rect(tx - 12, ty - 2, 6, 4)
+          .rect(tx + 6, ty - 2, 6, 4)
+          .fill({ color: 0xe0404a, alpha: 0.8 })
+      }
+    }
   }
 
   private _ensureSelection(): void {

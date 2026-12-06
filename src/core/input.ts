@@ -16,6 +16,8 @@ const keyboardMap = new Map<string, GameAction>([
   ["escape", GameAction.Cancel],
   ["enter", GameAction.Select],
   ["tab", GameAction.Menu],
+  ["w", GameAction.PreviousSurvivor],
+  ["x", GameAction.NextSurvivor],
 ])
 
 const gamepadMap = new Map<GamepadButton, GameAction>([
@@ -26,6 +28,8 @@ const gamepadMap = new Map<GamepadButton, GameAction>([
   [GamepadButton.RB, GameAction.Care],
   [GamepadButton.Y, GameAction.SwitchWeapon],
   [GamepadButton.Start, GameAction.Menu],
+  [GamepadButton.LT, GameAction.PreviousSurvivor],
+  [GamepadButton.RT, GameAction.NextSurvivor],
   [GamepadButton.DPadUp, GameAction.MoveUp],
   [GamepadButton.DPadDown, GameAction.MoveDown],
   [GamepadButton.DPadLeft, GameAction.MoveLeft],

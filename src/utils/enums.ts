@@ -44,4 +44,6 @@ export enum GameAction {
   Interact,
   Eat,
   Care,
+  PreviousSurvivor,
+  NextSurvivor,
 }

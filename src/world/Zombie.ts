@@ -13,12 +13,15 @@ import {
   ZOMBIE_DECISION_INTERVAL_MS,
   ZOMBIE_DETECTION_RADIUS,
   ZOMBIE_MAX_HEALTH,
+  ZOMBIE_PATH_MAX_NODES,
+  ZOMBIE_REPATH_MS,
   ZOMBIE_SPEED_RANGE,
   ZOMBIE_TARGET_REACHED_DISTANCE,
 } from "../utils/constants.ts"
 import { angleBetween, angleToVector, dist } from "../utils/math.ts"
 import { randomEntry, randomInRange } from "../utils/random.ts"
 import Character from "./Character.ts"
+import PathFollower from "./PathFollower.ts"
 import type Survivor from "./Survivor.ts"
 
 const detectionShape = new GraphicsContext()
@@ -50,12 +53,19 @@ export default class Zombie extends Character {
     cullable: true,
   })
 
+  private readonly _path: PathFollower
+
   public constructor(
     world: Survival,
     initialPosition: PointData,
     sprite: ZombieSprite = randomEntry(civilianZombieSprites),
   ) {
     super(world, sprite, initialPosition)
+    this._path = new PathFollower(
+      world.terrain,
+      ZOMBIE_PATH_MAX_NODES,
+      ZOMBIE_REPATH_MS,
+    )
   }
 
   /**
@@ -105,12 +115,14 @@ export default class Zombie extends Character {
         prey.receiveZombieAttack()
       }
     } else if (this.hasTarget) {
-      if (dist(this.position, this.target) < ZOMBIE_TARGET_REACHED_DISTANCE) {
-        this.hasTarget = false
-        this.velocity.set(0, 0)
-      } else {
-        angleToVector(angleBetween(this.position, this.target), this.velocity)
-      }
+      const walking = this._path.steer(
+        this.position,
+        this.target,
+        ZOMBIE_TARGET_REACHED_DISTANCE,
+        ticker.deltaMS,
+        this.velocity,
+      )
+      if (!walking) this.hasTarget = false
     } else {
       angleToVector(this.heading, this.velocity)
       this.heading += randomInRange(-1, 1) * ticker.deltaTime

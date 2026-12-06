@@ -56,7 +56,7 @@ Légende :
   - `rick` — **Nick Grimes**, ancien policier (leadership, métabolisme, combat rapproché, charisme)
   - `carl` — **Charles Grimes**, étudiant (diplomatie, charisme, leadership)
   - `daryl` — **Larry Dixon**, mécanicien (métabolisme, santé mentale, leadership)
-- `[x]` **7 caractéristiques chiffrées (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `charisma`, `metabolism`, `socialEngineering`, `mentalHealth`. Elles **n'évoluent pas**.
+- `[x]` **10 caractéristiques chiffrées (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `charisma`, `metabolism`, `socialEngineering`, `mentalHealth`, `strength` (force), `dexterity` (dextérité), `firearmHandling` (maniement des armes à feu). Elles **n'évoluent pas**. Les trois dernières pèsent sur le combat (cf. 5.2), `leadership` et `mentalHealth` sur la panique (cf. 4.2).
 - `[x]` **Connaissances** (`src/data/knowledges.ts`) : capacités **sans niveau**, on les a ou non :
   - `firstAid` (premiers secours), `medicine` (formation médicale complète) ;
   - `mechanics` (moteurs, véhicules, machines), `engineering` (structures solides), `electricity` (groupes électrogènes, réseaux) ;
@@ -85,27 +85,38 @@ Légende :
   2. le professeur **la possède** ;
   3. l'élève a appris **moins de 3 connaissances** par enseignement (celles de son métier ne comptent pas) ;
   4. l'élève **suit le professeur pendant 10 minutes** (temps réel, pause exclue). Le temps ne compte que si l'élève reste à moins de `LESSON_FOLLOW_DISTANCE` (3 tuiles) du professeur ; s'éloigner suspend la leçon sans la remettre à zéro. Si le professeur meurt, la leçon est annulée.
-  - `[ ]` Interface pour lancer une leçon (planificateur) et ordre « suivre le professeur » en mode auto.
-- `[~]` **Déclencheurs du besoin personnel** (liste extensible) : `[x]` une amputation ratée sans formation médicale donne le besoin de `firstAid` ; `[ ]` les autres déclencheurs :
+  - `[x]` La leçon se lance depuis le planificateur (ligne *Lesson*, seules les leçons possibles sont proposées) ; l'élève reçoit l'ordre *Take a lesson* et, en mode auto, suit son professeur. La progression s'affiche dans le planificateur et la liste de la troupe.
+- `[~]` **Déclencheurs du besoin personnel** (liste extensible) : `[x]` une amputation ratée sans formation médicale donne le besoin de `firstAid` ; `[x]` recevoir l'ordre *Medic* sans formation médicale donne le besoin de `firstAid` ; `[ ]` les autres déclencheurs :
   - **Ordre ou rôle** qui exige la connaissance : ex. assigné à l'infirmerie → besoin de `medicine` ; assigné au potager → besoin de `farming`.
   - **Événement vécu** : ex. avoir vu un proche mourir faute de soins → besoin de `firstAid` ; être resté bloqué devant une porte verrouillée → besoin de `lockpicking`.
-- `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). Si le survivant sélectionné tombe, la sélection passe au premier survivant encore capable d'agir.
-- `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
+- `[x]` **Troupe de départ** : la partie démarre avec **Nick Grimes** (incarné), **Charles Grimes** et **Larry Dixon** à côté de lui.
+- `[x]` **Contrôle d'un seul personnage à la fois** (`src/world/Survivor.ts`, `Survival.ts`) : le survivant incarné (`OutlineFilter` rouge) obéit au clavier/manette ; on change de personnage incarné avec `W`/`X` (précédent/suivant), `LT`/`RT` à la manette, ou en cliquant un survivant. Si l'incarné tombe, la main passe au premier survivant encore capable d'agir. Tous les autres membres sont en **mode auto** (`src/world/SurvivorBrain.ts`), selon leur configuration dans le planificateur (cf. 4.2). Quitter un personnage réancre son ordre là où il se trouve.
 
 ### 4.2 Recrutement, États & Diplomatie
 - `[ ]` **Rencontres & Recrutement** :
   - Rencontrer des survivants (parodies TWD ou PNJ externes) lors de l'exploration.
   - Dialogue inspiré de la série (*« Combien de zombies as-tu tué ? Combien d'humains as-tu tué ? Pourquoi ? »*).
   - **Choix** : recruter dans la troupe, négocier (diplomatie), ou attaquer/tuer pour récupérer leur équipement.
-- `[ ]` **États exclusifs des personnages (gestion de troupe)** :
-  - **Veille ciblée** : surveiller une direction / un cône précis.
-  - **Veille globale (360°)** : surveiller tout autour de soi.
-  - **Construction** : bâtir ou réparer des structures du camp.
+- `[~]` **États exclusifs des personnages (gestion de troupe)** :
+  - `[x]` **Veille ciblée** (*Watch a direction*) : le survivant reste à son poste, regarde l'une des 8 directions et détecte les zombies jusqu'à `WATCH_CONE_RADIUS` (11 tuiles) dans un cône de ±`WATCH_CONE_HALF_ANGLE` (40°), en plus de sa vigilance normale (5 tuiles tout autour). Le cône est dessiné au sol en jaune.
+  - `[x]` **Veille globale (360°)** (*Watch all around*) : rayon plus court (`WATCH_ALL_AROUND_RADIUS`, 7 tuiles), le guetteur tourne la tête toutes les 1,5 s. Cercle jaune au sol.
+  - `[ ]` **Construction** : bâtir ou réparer des structures du camp (reportée en phase 5 avec le camp).
   - *Contrainte tactique* : un personnage en veille ne peut pas construire en même temps (nécessite au moins 2–3 survivants pour sécuriser un chantier).
-- `[ ]` **Ordres individuels** : chaque membre du groupe peut recevoir un ordre (aller quelque part, état exclusif, fouiller, escorter, …) qu'il exécute en mode auto.
-- `[ ]` **Menu de planification** : ouvrir le menu d'ordres **met automatiquement le jeu en pause** ; le joueur y configure chaque membre puis reprend la partie. Le reste du jeu est en temps réel. La configuration d'un membre comprend :
-  - **son ordre** en cours (destination, état exclusif, fouille, escorte, …) ;
-  - **ses préférences de mode auto**, qui décident de ce qu'il fait sans ordre ou face à l'imprévu. Exemples à affiner : comportement par défaut (suivre le personnage incarné, rester sur place, rentrer au camp, patrouiller), attitude (agressif, défensif, discret), armes à feu autorisées ou non (bruit), seuil de vie déclenchant la fuite.
+  - Un guetteur riposte depuis son poste : au corps-à-corps il ne s'en éloigne pas de plus de `ANCHOR_LEASH` (3 tuiles) ; avec une arme à feu il tire depuis sa position.
+- `[x]` **Ordres individuels** (`src/data/orders.ts`, `Survivor.setOrder`) : *No order* (préférences seules), *Follow the leader*, *Hold position* (poste marqué d'un carré jaune), *Watch a direction*, *Watch all around*, *Search the area* (fouille un à un les meubles non ouverts à moins de 10 tuiles du point d'ordre, puis repasse sans ordre), *Medic* (soigne en priorité les coéquipiers : amputation si lame, hémorragie si formé, soins si PV < 60 % et fournitures), *Take a lesson*. L'ordre est ancré là où il est donné. `[ ]` À venir : aller à un point précis, escorter.
+- `[x]` **Mode auto** (`src/world/SurvivorBrain.ts`, décisions toutes les `BRAIN_DECISION_MS` = 250 ms) :
+  - **Déplacements par pathfinding** : A* 8 directions sans couper les coins (`src/world/pathfinding.ts`), suivi par `PathFollower` (ligne droite quand rien ne gêne, sinon chemin recalculé au plus toutes les `PATH_REPATH_MS`). Les zombies qui chassent l'utilisent aussi (recherche plus courte).
+  - **Détection** : un zombie est repéré s'il est dans le rayon de vigilance (5 tuiles, ou celui de la veille) **et** visible (ligne de vue du survivant ou vu par la troupe).
+  - **Défense automatique : verrouillage de cible** : en combat, le survivant **cible le zombie le plus proche**, le poursuit par pathfinding et **ne le lâche plus** jusqu'à sa mort (ou s'il s'éloigne à plus de `TARGET_LOSE_RADIUS`, 12 tuiles). Dès qu'il meurt, il **passe au zombie le plus proche** dans `TARGET_CHAIN_RADIUS` (7 tuiles), et ainsi de suite ; sinon il reprend son ordre. Un marqueur rouge apparaît sous la cible.
+  - **Choix d'arme automatique** : arme à feu chargée si autorisée et si le zombie est à plus de `FIREARM_MIN_DISTANCE` (le tireur s'approche jusqu'à avoir la ligne de vue), sinon la meilleure arme de mêlée pour ses caractéristiques (dégâts × compétence).
+  - **Besoins** : mange quand il a faim, se soigne sous 50 % de PV, s'ampute lui-même si aucun *Medic* n'est disponible ou s'il reste moins de 20 s.
+  - **Panique** : chaque seconde, si au moins 2 + `mentalHealth`/25 zombies sont à moins de 4 tuiles, chance de paniquer de (1 − `mentalHealth`/100) × 0,5, réduite jusqu'à moitié par le `leadership` du personnage incarné s'il est à moins de 8 tuiles. Paniqué, il crie et fuit pendant 4 s (vers l'incarné si c'est à l'opposé de la menace).
+- `[x]` **Menu de planification** (`src/ui/Planner.ts`) : `Tab` / `Start` **met le jeu en pause** (temps, monde, brouillard et IA figés ; seuls le HUD et le menu vivent) ; `Tab`, `Escape` ou `B` reprennent. Navigation `Z`/`S` (ligne), `Q`/`D` ou clic (valeur), `W`/`X` (membre). Pour chaque membre : **ordre**, direction de veille, leçon, puis **préférences de mode auto** :
+  - **comportement par défaut** sans ordre : suivre le personnage incarné, rester sur place, errer autour (`[ ]` rentrer au camp, patrouiller : phase 5) ;
+  - **attitude** : *agressif* (attaque tout zombie repéré), *défensif* (attaque ceux qui approchent à moins de 3 tuiles, ou ceux qu'il repère en veille ; défaut), *discret* (évite le combat et les armes à feu, recule) ;
+  - **armes à feu** autorisées ou non (bruit) ;
+  - **seuil de fuite** : jamais, 10 %, 25 % (défaut) ou 50 % des PV.
+  Le menu affiche aussi métier, caractéristiques, connaissances et besoins du membre.
 
 ---
 
@@ -142,8 +153,20 @@ Légende :
 
 - `[x]` **Équipement de départ** (inventaire des presets, `items`) : Nick Grimes couteau, pistolet, 15 balles, 2 bandages, 1 conserve ; Charles Grimes couteau, 2 chips ; Larry Dixon batte, 1 conserve, 20 clous. Les armes utilisables sont celles de l'inventaire, plus les poings en dernier recours ; `R` / `Y` passe à la suivante.
 - `[x]` **Combat** :
-  - **Corps-à-corps** (maintenir `E` / `A`) : frappe la cible la plus proche dans un arc de 120° devant le survivant, sinon la plus proche à portée (le survivant se tourne vers elle). Dégâts × (0,5 + `closeCombatSkill` / 100).
-  - **Arme à feu** (un tir par appui) : tir en ligne droite dans la direction regardée, touche la première cible sur la trajectoire (tolérance ½ tuile), consomme une balle, trace visible. Le bruit (`shot`, volume 10) attire la horde.
+  - **Compétence d'arme** (`src/world/combat.ts`) : **chaque arme a son truc**, une moyenne pondérée des caractéristiques qu'elle sollicite (`skills` dans `weapons.ts`) :
+
+    | Arme | Caractéristiques |
+    |---|---|
+    | Poings | combat rapproché 60 %, force 40 % |
+    | Couteau | dextérité 60 %, combat rapproché 40 % |
+    | Batte | force 50 %, combat rapproché 50 % |
+    | Machette | dextérité 40 %, combat rapproché 40 %, force 20 % |
+    | Hache | force 70 %, combat rapproché 30 % |
+    | Pistolet | maniement des armes à feu 60 %, dextérité 40 % |
+
+  - **Corps-à-corps** (maintenir `E` / `A`) : frappe la cible la plus proche dans un arc de 120° devant le survivant, sinon la plus proche à portée (le survivant se tourne vers elle). Chance de toucher de 55 % à 95 % et dégâts ×0,5 à ×1,5 selon la compétence (`MELEE_HIT_CHANCE_RANGE`, `MELEE_DAMAGE_FACTOR_RANGE`) ; un coup raté ne fait rien (« Missed »).
+  - **Arme à feu** (un tir par appui) : tir en ligne droite, touche la première cible sur la trajectoire (tolérance ½ tuile), consomme une balle, trace visible. Le tir dévie au hasard de ± la dispersion de l'arme (14° pour le pistolet), réduite jusqu'à 10 % (`MIN_SPREAD_SHARE`) par la compétence : plus la cible est loin, plus ça compte. Le bruit (`shot`, volume 10) attire la horde.
+  - **Tir à la souris** : cliquer un zombie (visible, à `CLICK_TARGET_RADIUS` près) l'attaque. Avec une arme de mêlée et la cible à portée, le survivant frappe ; sinon il dégaine son arme à feu chargée et tire vers lui. Cliquer ailleurs tire vers le pointeur avec une arme à feu. Curseur en croix sur la scène de jeu.
   - Les cibles valides sont les zombies et les corps de survivants à terre qui vont se relever (cf. destruction du cerveau).
 - `[x]` **Points de vie** : 100 PV par survivant ; une morsure en retire 25.
 - `[x]` **Chance de morsure** : à chaque attaque zombie, 50 % × (1 − 0,7 × `closeCombatSkill` / 100) ; 100 % sur un survivant évanoui. Mordu, un survivant qui peut agir **crie** (`scream`, volume 3).
@@ -160,7 +183,7 @@ Légende :
   - Les durées dépendent du **`metabolism`** : elles sont multipliées par un facteur allant de **×0,75** (métabolisme 0, l'infection gagne vite) à **×1,5** (métabolisme 100, le corps résiste). Soit de 3 min à 6 min au total.
   - Un mort non infecté (balle, hémorragie, faim, …) suit directement l'étape 3 après **1 minute**.
   - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps** (`[ ]` pas encore implémenté). Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
-- `[x]` **Amputation** (`C` / `RB` pendant la minute qui suit une morsure à une extrémité, avec une arme tranchante dans l'inventaire ; règles pures dans `src/world/medical.ts`). En attendant les ordres de troupe (phase 4), le survivant s'opère lui-même avec ses propres connaissances. L'amputation retire toujours l'infection et coûte 20 PV. Le jet se découpe ainsi : les 3/4 inférieurs de la chance de réussite (`AMPUTATION_CLEAN_SHARE`) donnent une coupe nette, le dernier quart une **hémorragie lente** (mort en `SLOW_HEMORRHAGE_MS` = 8 min sans soins), l'échec une **hémorragie** (mort en `HEMORRHAGE_MS` = 3 min). Re-appuyer sur `C` tente de stopper l'hémorragie (`medicine` : sûr ; `firstAid` : 60 %, une seule tentative par blessure ; sans formation : impossible). Une jambe perdue ralentit (×`LOST_LEG_SPEED_FACTOR` = 0,6), un bras perdu interdit les armes à deux mains. Règles détaillées : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
+- `[x]` **Amputation** (`C` / `RB` pendant la minute qui suit une morsure à une extrémité, avec une arme tranchante dans l'inventaire de l'opérateur ; règles pures dans `src/world/medical.ts`). L'opérateur est le survivant lui-même ou un coéquipier à portée (`C` près d'un blessé, ou l'ordre *Medic* en mode auto) : ce sont **ses** connaissances, **sa** lame et **ses** fournitures qui comptent. L'amputation retire toujours l'infection et coûte 20 PV. Le jet se découpe ainsi : les 3/4 inférieurs de la chance de réussite (`AMPUTATION_CLEAN_SHARE`) donnent une coupe nette, le dernier quart une **hémorragie lente** (mort en `SLOW_HEMORRHAGE_MS` = 8 min sans soins), l'échec une **hémorragie** (mort en `HEMORRHAGE_MS` = 3 min). Re-appuyer sur `C` tente de stopper l'hémorragie (`medicine` : sûr ; `firstAid` : 60 %, une seule tentative par blessure ; sans formation : impossible). Une jambe perdue ralentit (×`LOST_LEG_SPEED_FACTOR` = 0,6), un bras perdu interdit les armes à deux mains. Règles détaillées : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
 
   | Connaissance de l'opérateur | Chance de réussite |
   |---|---|
@@ -199,11 +222,12 @@ Légende :
 - `[x]` **Écran titre (`TitleScreen`)** : scène procédurale en basse résolution (≈ `TITLE_PIXEL_HEIGHT` = 200 pixels virtuels de haut, agrandie d'un facteur entier) : ciel nocturne en dégradé tramé, étoiles, pleine lune, deux skylines en parallaxe dont les fenêtres s'allument/s'éteignent (`TITLE_WINDOW_FLICKER_MS`), rue où déambulent `TITLE_ZOMBIE_COUNT` zombies animés, scanlines CRT. Titre *THE WALK, INDEED* rouge sang avec ombre, menu arcade *NEW GAME* / *MUSIC: ON/OFF* avec curseur `>` clignotant (`TITLE_BLINK_MS`), navigable au clavier (`Z`/`S`, `Enter`/`E`), à la manette (D-Pad/stick, A/X) et à la souris. La musique `main.mp3` est conservée, son réglage est persisté dans `localStorage`. Mise en page refaite au redimensionnement.
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
-  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `F` fouiller, `A` manger, `C` soigner, `Escape` Cancel, `Enter` Select, `Tab` Menu). Un appui plus court qu'une frame est quand même pris en compte.
-  - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, X fouiller, LB manger, RB soigner, B Cancel, Start Menu).
+  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `F` fouiller, `A` manger, `C` soigner (un coéquipier blessé à portée en priorité, sinon soi-même), `W`/`X` personnage précédent/suivant, `Escape` Cancel, `Enter` Select, `Tab` planificateur). Un appui plus court qu'une frame est quand même pris en compte.
+  - Souris : clic sur un zombie pour l'attaquer (cf. 5.2), clic sur un survivant pour l'incarner, clic sur les valeurs du planificateur.
+  - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, X fouiller, LB manger, RB soigner, LT/RT personnage précédent/suivant, B Cancel, Start planificateur).
   - `F3` : affiche/masque les visualiseurs de debug.
-- `[x]` **HUD de survie** (`src/ui/SurvivalHud.ts`, police pixel ×2) : en haut à gauche le survivant sélectionné (nom et métier, barres segmentées de PV et de satiété, arme et munitions, états en rouge : morsure et compte à rebours, hémorragie, faim, membres perdus) ; en haut à droite le temps, les kills, les zombies actifs, la liste de la troupe (PV ou état) et le contenu du sac avec son poids ; sous le personnage une aide contextuelle (fouiller le meuble proche, progression de la fouille, amputer avec la chance de réussite et le temps restant) ; en bas à gauche les notifications (butin, repas, soins, issues médicales), puis le rappel des contrôles et la seed.
-- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, ordres/états de troupe.
+- `[x]` **HUD de survie** (`src/ui/SurvivalHud.ts`, police pixel ×2) : en haut à gauche le survivant sélectionné (nom et métier, barres segmentées de PV et de satiété, arme et munitions, états en rouge : morsure et compte à rebours, hémorragie, faim, membres perdus) ; en haut à droite le temps, les kills, les zombies actifs, la seed, la liste de la troupe (PV ou état, puis ce que fait chaque membre en mode auto : ordre, combat, leçon et progression, PANIC) et le contenu du sac avec son poids ; sous le personnage une aide contextuelle (fouiller le meuble proche, progression de la fouille, amputer avec la chance de réussite et le temps restant) ; en bas à gauche les notifications (butin, repas, soins, issues médicales), puis le rappel des contrôles. En pause, le planificateur recouvre l'écran.
+- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables.
 
 ---
 

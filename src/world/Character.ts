@@ -137,6 +137,11 @@ export default abstract class Character extends Entity {
     this._face(angleToDirection(this.facingAngle))
   }
 
+  public faceAngle(angle: number): void {
+    this.facingAngle = ((angle % 360) + 360) % 360
+    this._face(angleToDirection(this.facingAngle))
+  }
+
   /**
    * Moves along `velocity`, sliding along the terrain's obstacles.
    * Returns true when an obstacle blocked part of the move.

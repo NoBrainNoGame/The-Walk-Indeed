@@ -53,6 +53,27 @@ export const characteristics = {
     minValue: 0,
     maxValue: 100,
   },
+  strength: {
+    displayName: "Strength",
+    description: "Raw physical power: heavy and blunt weapons, carrying.",
+    initialValue: 0,
+    minValue: 0,
+    maxValue: 100,
+  },
+  dexterity: {
+    displayName: "Dexterity",
+    description: "Precision and quickness of the hands: blades and aiming.",
+    initialValue: 0,
+    minValue: 0,
+    maxValue: 100,
+  },
+  firearmHandling: {
+    displayName: "Firearm handling",
+    description: "Training with guns: recoil, aiming and reloading.",
+    initialValue: 0,
+    minValue: 0,
+    maxValue: 100,
+  },
   mentalHealth: {
     displayName: "Mental health",
     description: "Ability to stay sane.",

@@ -177,11 +177,13 @@ export default class Terrain {
   }
 
   /**
-   * Closest searchable container whose tile center is within `range`.
+   * Closest searchable container whose tile center is within `range`
+   * (optionally only those accepted by `filter`).
    */
   public findContainer(
     position: PointData,
     range: number,
+    filter?: (tx: number, ty: number) => boolean,
   ): ContainerSpot | null {
     const reach = Math.ceil(range / TILE_SIZE)
     const ptx = Math.floor(position.x / TILE_SIZE)
@@ -193,6 +195,7 @@ export default class Terrain {
       for (let tx = ptx - reach; tx <= ptx + reach; tx++) {
         const prop = this.propAt(tx, ty)
         if (!isContainerProp(prop)) continue
+        if (filter && !filter(tx, ty)) continue
         const distance = Math.hypot(
           (tx + 0.5) * TILE_SIZE - position.x,
           (ty + 0.5) * TILE_SIZE - position.y,
