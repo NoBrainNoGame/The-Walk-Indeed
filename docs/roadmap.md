@@ -54,7 +54,7 @@ But : une partie qui commence, a un enjeu et se termine.
    - Remplacer le batch de 100 zombies par un *spawner* : spawn hors champ autour de la caméra, plafond de zombies actifs, difficulté croissante avec le temps.
    - Despawn des zombies très éloignés.
 5. **Bulle d'action** (GDD 5.2) : n'afficher `_actionBubble` que pour les actions significatives (pas `idle`/`walk`).
-6. **Mort & zombification** (GDD 5.2) : la mort est définitive ; un survivant tué par des zombies se relève en `Zombie` à sa position.
+6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre) ; tête = mort sans zombification ; autre = infection avec un minuteur de zombification, puis le survivant se relève en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. L'amputation des extrémités arrive en phase 3 (outils et `medicine`).
 7. **Fin de partie** (GDD 8.1) : *Game Over* à la mort du **dernier survivant** (temps survécu, zombies tués) → retour à l'écran titre.
 
 **Définition de terminé** : on lance une partie, on se bat, le bruit attire les zombies, on finit par mourir et on voit son score.
@@ -89,12 +89,12 @@ But : une partie qui commence, a un enjeu et se termine.
 ## Phase 4 — Troupe & ordres tactiques
 
 1. **Personnage incarné** (GDD 4.1) : un seul `Survivor` contrôlé à la fois ; changement de personnage incarné (clic, gâchettes manette).
-2. **Mode auto** : les autres membres exécutent leur dernier ordre, sinon suivent le personnage incarné et se défendent (pathfinding simple sur la grille de tuiles, A* sur chunks chargés).
+2. **Mode auto** : les autres membres exécutent leur ordre, sinon appliquent leurs **préférences de mode auto** (suivre, rester, rentrer au camp, patrouiller ; attitude ; armes à feu ; seuil de fuite). Pathfinding sur la grille de tuiles (A* sur chunks chargés).
 3. **États exclusifs** (GDD 4.2) — machine à états par survivant :
    - *Veille ciblée* (cône orienté, détection accrue dans le cône, riposte auto).
    - *Veille globale 360°* (rayon plus court).
    - *Construction* (incompatible avec la veille).
-4. **Menu de planification** (GDD 4.2) : son ouverture (`Tab` / `Start`) **met le jeu en pause** ; on y donne un ordre à chaque membre (destination, état exclusif, fouille, escorte), puis on reprend. Nécessite une pause propre de la simulation (ticker du monde arrêté, UI toujours active).
+4. **Menu de planification** (GDD 4.2) : son ouverture (`Tab` / `Start`) **met le jeu en pause** ; on y configure chaque membre (ordre + préférences de mode auto), puis on reprend. Nécessite une pause propre de la simulation (ticker du monde arrêté, UI toujours active).
 5. **Influence des caractéristiques** : `leadership` (moral/obéissance), `mentalHealth` (panique), `mechanics`/`engineering` (vitesse de construction).
 
 **Définition de terminé** : avec 3 survivants, on ouvre le menu (pause), on poste 2 membres en veille, on reprend et on incarne le 3ᵉ pendant que les autres agissent seuls.
@@ -141,7 +141,8 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 2. **Lois & ordre** : définir des lois, désigner des agents, conséquences sur la tension.
 3. **Factions** : camps ennemis et **escouades itinérantes** générés par seed, avec relations et réputation.
 4. **Zones** : zones protégées vs **zones dangereuses** (plaines, villes fantômes, ruines, souterrains) et contrôle territorial.
-5. **Simulation hors champ** : les communautés lointaines évoluent de façon simplifiée (sans simuler chaque personnage) pour tenir l'échelle de 1 000 habitants.
+5. **Évolution de la menace** (GDD 8.4) : les factions humaines grossissent et s'organisent avec le temps de jeu ; elles deviennent la menace principale.
+6. **Simulation hors champ** : les communautés lointaines évoluent de façon simplifiée (sans simuler chaque personnage) pour tenir l'échelle de 1 000 habitants.
 
 **Définition de terminé** : le monde contient plusieurs communautés vivantes ; on peut en fonder, en rejoindre, en piller.
 
@@ -149,15 +150,16 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 
 ## Phase 9 — Voies de victoire
 
-À livrer une par une, chacune avec ses compteurs et un écran de progression :
+À livrer une par une, chacune avec ses compteurs (cumulables entre voies) et un écran de progression. Une victoire est un accomplissement : **la partie continue**.
 
 1. **Diplomatique** (la Cité) : 1 000 habitants, sécurité, autosuffisance, tension maîtrisée par la loi.
 2. **Criminelle** (méthode Negan) : 10 camps, 1 000 personnes ou 100 escouades.
 3. **Religieuse** : adeptes, conversion pacifique puis conflits ; 1 000 adeptes ou sacrifices.
 4. **Scientifique** : arbre de recherche du virus anti-zombie (~1 000 étapes), laboratoire, échantillons.
-5. **Commerciale** et voies proposées (reconquête, fédération, exode, reconstruction, loup solitaire) une fois validées dans le GDD (8.3).
+5. **Commerciale** (Réseau marchand) : troc, boutiques, caravanes, monnaie ; 10 boutiques et 1 000 échanges.
+6. **Reconquête**, **fédération**, **exode**, **reconstruction**, **loup solitaire**.
 
-**Définition de terminé** : chaque voie validée mène à un écran de victoire.
+**Définition de terminé** : chaque voie déclenche une annonce de victoire et la partie continue.
 
 ---
 
@@ -166,15 +168,16 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 Validées et reportées dans `game-design.md` :
 
 1. **Défaite** : à la mort du **dernier survivant** (GDD 8.1).
-2. **Mort** : **définitive** ; un survivant tué **devient un zombie** (GDD 5.2).
-3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto** exécutent les ordres donnés individuellement (GDD 4.1, 4.2).
+2. **Mort** : **définitive**. L'issue d'une morsure dépend de la zone : extrémité amputable, tête = mort sans zombification, ailleurs = zombification certaine mais progressive ; il faut détruire le cerveau ou se débarrasser du corps avant la fin (GDD 5.2).
+3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto**, selon leur ordre et leurs préférences configurées dans le planificateur (GDD 4.1, 4.2).
 4. **Temps** : temps réel, avec un **menu de planification qui met le jeu en pause** (GDD 4.2).
-5. **Objectif** : plusieurs **voies de victoire** (GDD 8.2), dont des propositions à valider (GDD 8.3).
+5. **Objectif** : onze voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
+6. **Menace** : les zombies d'abord, puis les humains avec le temps de jeu (GDD 8.4).
 
 ### Nouvelles questions ouvertes
 
-1. **Voie commerciale** : la proposition du *Comptoir* (GDD 8.3) convient-elle ?
-2. Parmi les voies proposées (reconquête, fédération, exode, reconstruction, loup solitaire), lesquelles garder ?
-3. **Zombification** : tout survivant tué par un zombie se relève-t-il, ou seulement ceux qui ont été mordus (avec un délai d'incubation, soignable ou non) ?
-4. **Mode auto sans ordre** : un membre sans ordre doit-il suivre le personnage incarné, rester sur place ou retourner au camp ?
-5. **Voies combinées** : peut-on cumuler les compteurs de plusieurs voies (ex. adeptes religieux comptés comme habitants de la Cité) ?
+1. **Réseau marchand** : la nouvelle version de la voie commerciale (GDD 8.3) est-elle claire et te convient-elle ?
+2. **Mort sans morsure** (balle, chute, faim) : le survivant se relève-t-il aussi en zombie, comme dans la série où tout le monde est infecté ?
+3. **Zombification en cours** : le survivant infecté peut-il encore agir (avec des malus) jusqu'à sa mort, ou est-il immobilisé ?
+4. **Délai d'amputation** : combien de temps a-t-on pour amputer une extrémité mordue, et qui peut le faire (n'importe qui, ou seulement avec `medicine` élevée) ?
+5. **Bascule de la menace** : déclenchée par le temps de jeu, par la taille du groupe, ou par la notoriété du joueur ?

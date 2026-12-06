@@ -13,7 +13,7 @@
 **The Walk, Indeed** est un jeu de survie zombie 2D en vue de dessus / plongée, fortement inspiré de *The Walking Dead* (noms parodiés pour éviter tout problème de licence).
 
 - **Boucle principale** : Explorer un monde ouvert généré procéduralement autour du joueur, récolter des ressources, recruter (ou affronter) d'autres survivants, assigner des rôles tactiques à sa troupe et bâtir/défendre un camp face à un afflux continu de zombies attirés par le bruit.
-- **Objectif à long terme** : faire grandir son groupe jusqu'à peser sur le monde, et gagner par l'une des **voies de victoire** (diplomatique, criminelle, commerciale, religieuse, scientifique, …) décrites en [section 8](#8-fin-de-partie--voies-de-victoire).
+- **Objectif à long terme** : faire grandir son groupe jusqu'à peser sur le monde, et accomplir des **voies de victoire** (diplomatique, criminelle, commerciale, religieuse, scientifique, …) décrites en [section 8](#8-fin-de-partie--voies-de-victoire). Une victoire **ne termine pas la partie** : plus une partie dure et grandit, plus elle est gratifiante.
 - **Ton visuel & sonore** : Sombre, tendu, zombies inquiétants (pas cartoon), musique d'ambiance (`main.mp3`).
 
 ---
@@ -46,7 +46,7 @@ Légende :
   - `daryl` — **Larry Dixon** (mécanique, métabolisme, santé mentale, leadership)
 - `[x]` **10 caractéristiques (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `engineering`, `medicine`, `charisma`, `metabolism`, `socialEngineering`, `mechanics`, `mentalHealth`.
 - `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). `[ ]` Caméra lissée.
-- `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : ils exécutent le dernier ordre reçu (cf. 4.2) et, à défaut, suivent le personnage incarné et se défendent.
+- `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
 
 ### 4.2 Recrutement, États & Diplomatie
 - `[ ]` **Rencontres & Recrutement** :
@@ -59,7 +59,9 @@ Légende :
   - **Construction** : bâtir ou réparer des structures du camp.
   - *Contrainte tactique* : un personnage en veille ne peut pas construire en même temps (nécessite au moins 2–3 survivants pour sécuriser un chantier).
 - `[ ]` **Ordres individuels** : chaque membre du groupe peut recevoir un ordre (aller quelque part, état exclusif, fouiller, escorter, …) qu'il exécute en mode auto.
-- `[ ]` **Menu de planification** : ouvrir le menu d'ordres **met automatiquement le jeu en pause** ; le joueur y distribue les ordres à chaque membre puis reprend la partie. Le reste du jeu est en temps réel.
+- `[ ]` **Menu de planification** : ouvrir le menu d'ordres **met automatiquement le jeu en pause** ; le joueur y configure chaque membre puis reprend la partie. Le reste du jeu est en temps réel. La configuration d'un membre comprend :
+  - **son ordre** en cours (destination, état exclusif, fouille, escorte, …) ;
+  - **ses préférences de mode auto**, qui décident de ce qu'il fait sans ordre ou face à l'imprévu. Exemples à affiner : comportement par défaut (suivre le personnage incarné, rester sur place, rentrer au camp, patrouiller), attitude (agressif, défensif, discret), armes à feu autorisées ou non (bruit), seuil de vie déclenchant la fuite.
 
 ---
 
@@ -80,7 +82,12 @@ Légende :
 ### 5.2 Santé, Combat & Armes
 - `[ ]` **Catalogue d'armes** : types d'armes et armes à définir dans `src/data/` (les fichiers vides ont été retirés).
 - `[ ]` **Système de combat & dégâts** : points de vie, morsures/attaques zombie, riposte au corps-à-corps et à distance (les coups de feu ont `soundVolume: 10` et attirent la horde).
-- `[ ]` **Mort & zombification** : la mort d'un membre du groupe est **définitive**. Un survivant tué par des zombies **se relève en zombie** (même sprite de zombie, il rejoint la horde et peut attaquer ses anciens compagnons).
+- `[ ]` **Mort** : la mort d'un membre du groupe est **définitive**.
+- `[ ]` **Morsures localisées** : l'issue d'une morsure dépend de la zone touchée :
+  - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** pour stopper l'infection, à condition d'agir avant que l'infection ne se propage. Le survivant garde un handicap.
+  - **Tête** : **mort immédiate, sans zombification**.
+  - **Ailleurs** (torse, cou, …), ou extrémité non amputée à temps : **zombification certaine (100 %)**.
+- `[ ]` **Zombification progressive** : elle prend du temps. Avant la fin, il faut **détruire le cerveau** ou **se débarrasser du corps** ; sinon il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
 - `[~]` **Indicateurs d'action (`_actionBubble`)** : bulle au-dessus des survivants (`action-bubble.png`) affichant l'action courante dès le premier changement d'action. `[ ]` Ne l'afficher que pour les actions significatives et la connecter aux états de troupe.
 
 ---
@@ -109,8 +116,12 @@ Légende :
 ### 8.1 Défaite
 - `[ ]` La partie est perdue à la **mort du dernier survivant** du groupe (pas seulement de Nick Grimes).
 
-### 8.2 Voies de victoire (validées)
-Plusieurs voies mènent à la victoire ; elles ne s'excluent pas et le jeu suit la progression de chacune.
+### 8.2 Principe des victoires
+- Une victoire est un **accomplissement** : elle est annoncée et enregistrée, mais **la partie continue**.
+- Les voies **ne s'excluent pas** et leurs **compteurs se cumulent** (ex. des adeptes religieux comptent aussi comme habitants de la Cité).
+- Le jeu suit la progression de chaque voie sur un écran dédié.
+
+### 8.3 Voies de victoire
 
 - `[ ]` **Voie diplomatique — la Cité** : faire grandir sa communauté jusqu'à une **ville de 1 000 habitants** :
   - bien sécurisée contre les zombies ;
@@ -120,24 +131,30 @@ Plusieurs voies mènent à la victoire ; elles ne s'excluent pas et le jeu suit 
   - **10 camps ennemis** décimés, pillés ou accaparés ;
   - **1 000 personnes** tuées ou recrutées ;
   - **100 escouades croisées** (groupes itinérants rencontrés dans le monde) tuées ou recrutées.
-- `[ ]` **Voie commerciale** : *à détailler* (proposition en 8.3).
+- `[ ]` **Voie commerciale — le Réseau marchand** : devenir le fournisseur dont toute la région a besoin.
+  - **Troc** : échanger ses ressources avec les autres communautés.
+  - **Boutiques** : installer une boutique dans une autre communauté, tenue par un membre de son groupe, qui y achète et vend en continu.
+  - **Caravanes** : groupes escortés qui transportent les marchandises entre son camp et ses boutiques ; cibles privilégiées des pillards.
+  - **Monnaie** : quand assez d'échanges passent par le joueur, un objet de son choix (ex. munitions) devient la monnaie acceptée partout.
+  - Victoire : **10 boutiques** dans 10 communautés différentes et **1 000 échanges** réalisés.
 - `[ ]` **Voie religieuse** : rassembler des adeptes **sans faire couler le sang**, puis faire couler le sang des autres religions, croyances et athéismes. Victoire à **1 000 adeptes ou sacrifices au total**.
 - `[ ]` **Voie scientifique** : mettre au point un **virus anti-zombie** au terme d'une très longue chaîne de recherche (de l'ordre d'**un millier d'étapes** : collecte d'échantillons, équipement de laboratoire, chercheurs, expérimentations).
 
-### 8.3 Propositions à valider
-- **Voie commerciale — le Comptoir** : devenir la plaque tournante des échanges de la région. Fonder des **comptoirs** dans d'autres communautés, sécuriser les **routes commerciales** entre eux (convois escortés) et imposer une **monnaie** (ex. munitions, médicaments). Victoire avec **10 comptoirs actifs** et une monnaie adoptée par **10 communautés**, ou **1 000 échanges** conclus.
-- **Voie de la reconquête** : nettoyer et sécuriser des régions entières face aux zombies (aucun zombie, périmètre fortifié, garnison). Victoire avec **10 régions reconquises**. Variante militaire de la voie diplomatique, tournée contre les zombies plutôt que vers la cohésion sociale.
-- **Voie de la fédération** : unir des communautés indépendantes dans une **alliance** (pactes, conseil, défense commune) sans les absorber. Victoire quand **10 communautés** ont signé le pacte et le respectent pendant une durée donnée.
-- **Voie de l'exode** : découvrir un refuge hors de la zone infectée (île, base isolée), remettre en état un moyen d'y aller (bateau, avion, train) et y conduire **100 survivants**.
-- **Voie de la reconstruction** : remettre en marche les infrastructures (centrale électrique, station d'eau, émetteur radio) et relier **10 communautés** par un réseau radio.
-- **Voie du loup solitaire** (défi) : survivre **100 jours** sans jamais avoir plus d'un membre dans son groupe.
+- `[ ]` **Voie de la reconquête** : nettoyer et sécuriser des régions entières face aux zombies (aucun zombie, périmètre fortifié, garnison). Victoire avec **10 régions reconquises**. Variante militaire de la voie diplomatique, tournée contre les zombies plutôt que vers la cohésion sociale.
+- `[ ]` **Voie de la fédération** : unir des communautés indépendantes dans une **alliance** (pactes, conseil, défense commune) sans les absorber. Victoire quand **10 communautés** ont signé le pacte et le respectent pendant une durée donnée.
+- `[ ]` **Voie de l'exode** : découvrir un refuge hors de la zone infectée (île, base isolée), remettre en état un moyen d'y aller (bateau, avion, train) et y conduire **100 survivants**.
+- `[ ]` **Voie de la reconstruction** : remettre en marche les infrastructures (centrale électrique, station d'eau, émetteur radio) et relier **10 communautés** par un réseau radio.
+- `[ ]` **Voie du loup solitaire** (défi) : survivre **100 jours** sans jamais avoir plus d'un membre dans son groupe.
 
-### 8.4 Systèmes requis par les voies de victoire
+### 8.4 Évolution de la menace
+- `[ ]` En début de partie, la menace principale vient des **zombies**. Avec le temps de jeu (et la taille du groupe), elle bascule : ce sont **les humains** qui deviennent dangereux (factions rivales plus grosses et organisées, raids, infiltrations, chefs ennemis), tandis que les zombies deviennent un problème maîtrisable.
+
+### 8.5 Systèmes requis par les voies de victoire
 - **Population & communautés** : habitants, besoins, moral et **tension interne**.
 - **Lois & maintien de l'ordre** : lois votées ou imposées, agents chargés de les faire respecter.
 - **Factions & réputation** : camps ennemis, escouades itinérantes, relations et réputation (pacifique, crainte, foi, …).
 - **Zones** : distinction entre zones protégées et **zones dangereuses**, contrôle territorial.
-- **Économie** : valeur des ressources, échanges, convois.
+- **Économie** : valeur des ressources, troc, boutiques, caravanes, monnaie.
 - **Croyances** : adeptes, conversion, conflits religieux.
 - **Recherche** : arbre de recherche long (voie scientifique) et laboratoire.
 - **Suivi des victoires** : écran de progression de chaque voie.
