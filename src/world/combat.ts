@@ -11,6 +11,7 @@ import {
   ZOMBIE_NO_LEG_CHANCE,
 } from "../utils/constants.ts"
 import type { Gait } from "./Character.ts"
+import type Survivor from "./Survivor.ts"
 
 function lerp([min, max]: readonly [number, number], t: number): number {
   return min + (max - min) * Math.min(1, Math.max(0, t))
@@ -61,7 +62,15 @@ export function deviatedAngle(
 /**
  * Damage dealt to a character, and whether a kill blows the head up.
  */
-export type Hit = { damage: number; from: PointData; gore: boolean }
+export type Hit = {
+  damage: number
+  from: PointData
+  gore: boolean
+  /**
+   * The human who struck, if any (zombies hit with their teeth).
+   */
+  by?: Survivor
+}
 
 export function goreKill(firearm: boolean, twoHanded: boolean): boolean {
   return firearm || (twoHanded && Math.random() < GORE_MELEE_CHANCE)

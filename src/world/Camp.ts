@@ -15,6 +15,8 @@ import type Survival from "../scenes/Survival.ts"
 import { palette } from "../ui/palette.ts"
 import {
   CAMP_RADIUS_TILES,
+  CHARACTER_COLLISION_HALF_SIZE,
+  CHARACTER_COLLISION_OFFSET_Y,
   REPAIR_MS,
   TILE_SIZE,
   WATCHTOWER_REACH,
@@ -128,6 +130,21 @@ export default class Camp extends Entity {
       if (site.kind === "campfire" && site.built) return site.position
     }
     return null
+  }
+
+  /**
+   * The built, blocking structure right in front of a character moving
+   * along `velocity` (unit vector), if any.
+   */
+  public blockingAhead(position: PointData, velocity: PointData): Site | null {
+    const reach = CHARACTER_COLLISION_HALF_SIZE + 8
+    const x = position.x + velocity.x * reach
+    const y = position.y + CHARACTER_COLLISION_OFFSET_Y + velocity.y * reach
+    const site = this.siteAt(
+      Math.floor(x / TILE_SIZE),
+      Math.floor(y / TILE_SIZE),
+    )
+    return site?.built && site.definition.solid ? site : null
   }
 
   /**

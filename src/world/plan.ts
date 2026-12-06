@@ -25,6 +25,7 @@ export type PlannedAction<
   | { kind: "search"; spot: ContainerSpot }
   | { kind: "care"; patient: P }
   | { kind: "build"; site: Site }
+  | { kind: "talk"; stranger: P }
 
 /**
  * Adds `action` to the plan, or removes it when the same step is already
@@ -72,7 +73,8 @@ export function advancePlan<T extends Targetable, P extends Targetable>(
     repeat &&
     done.kind !== "attack" &&
     done.kind !== "care" &&
-    done.kind !== "build"
+    done.kind !== "build" &&
+    done.kind !== "talk"
   ) {
     plan.push(done)
   }
@@ -86,12 +88,14 @@ export function prunePlan<T extends Targetable, P extends Targetable>(
   plan: PlannedAction<T, P>[],
   isValid: (target: T) => boolean,
   needsCare: (patient: P) => boolean = (patient) => !patient.isDestroyed,
+  canTalk: (stranger: P) => boolean = (stranger) => !stranger.isDestroyed,
 ): void {
   for (let i = plan.length - 1; i >= 0; i--) {
     const step = plan[i]
     if (
       (step?.kind === "attack" && !isValid(step.target)) ||
       (step?.kind === "care" && !needsCare(step.patient)) ||
+      (step?.kind === "talk" && !canTalk(step.stranger)) ||
       (step?.kind === "build" &&
         (step.site.isDestroyed || !step.site.needsWork))
     ) {
@@ -107,6 +111,7 @@ function sameAction<T extends Targetable, P extends Targetable>(
   if (a.kind === "attack" && b.kind === "attack") return a.target === b.target
   if (a.kind === "care" && b.kind === "care") return a.patient === b.patient
   if (a.kind === "build" && b.kind === "build") return a.site === b.site
+  if (a.kind === "talk" && b.kind === "talk") return a.stranger === b.stranger
   if (a.kind === "search" && b.kind === "search") {
     return a.spot.tx === b.spot.tx && a.spot.ty === b.spot.ty
   }

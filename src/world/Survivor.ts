@@ -25,6 +25,7 @@ import {
   type Order,
   type OrderKind,
 } from "../data/orders.ts"
+import type { Temperament } from "../data/strangers.ts"
 import { type WeaponName, weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
@@ -40,6 +41,7 @@ import {
   CRAWL_SPEED_FACTOR,
   DEATH_RISE_DELAY_MS,
   HEMORRHAGE_MS,
+  HUMAN_HIT_DAMAGE_FACTOR,
   INTERACT_RANGE,
   LESSON_FOLLOW_DISTANCE,
   LOST_LEG_SPEED_FACTOR,
@@ -47,6 +49,7 @@ import {
   PATH_REPATH_MS,
   REPAIR_COST,
   SEARCH_DURATION_MS,
+  SHAKEN_MENTAL_HEALTH,
   SLOW_HEMORRHAGE_MS,
   STARVATION_DAMAGE_PER_MINUTE,
   SURVIVOR_MAX_HEALTH,
@@ -92,6 +95,7 @@ import {
   prunePlan,
   togglePlannedAction,
 } from "./plan.ts"
+import StrangerBrain from "./StrangerBrain.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { SurvivorSave } from "./save.ts"
 import type { ContainerSpot } from "./Terrain.ts"
@@ -101,6 +105,8 @@ const selectionFilter = new OutlineFilter({ thickness: 2, color: 0xff0000 })
 const INFECTED_TINT = 0xc8ffc8
 const FAINTED_TINT = 0xa0a0c0
 const DEAD_TINT = 0x707070
+
+export type Faction = "troop" | "stranger"
 
 export type SurvivorCondition = "alive" | "fainted" | "dead"
 
@@ -135,7 +141,33 @@ export default class Survivor extends Character {
   public override health = SURVIVOR_MAX_HEALTH
 
   public readonly preset: CharacterPreset
-  public readonly presetName: CharacterName
+  /**
+   * Catalog name for the starting troop, stranger id for everyone else.
+   */
+  public readonly presetName: string
+
+  /**
+   * Troop members obey the player; strangers live their own life until
+   * recruited (or killed).
+   */
+  public faction: Faction = "troop"
+  public hostile = false
+  public temperament: Temperament = "friendly"
+  public trust = 0
+  public talked = false
+  public recruitRefused = false
+  /**
+   * Struck by the troop before it ever attacked: killing it weighs on the
+   * killer's mind.
+   */
+  public innocent = true
+  public groupId = 0
+  public shakenUntil = 0
+  public lastMoveBlocked = false
+  /**
+   * Where a raider is heading (the camp).
+   */
+  public raidGoal: PointData | null = null
   public readonly knowledges: Knowledges
   public readonly inventory: Inventory
   public readonly lostLimbs: Limb[] = []
@@ -192,6 +224,7 @@ export default class Survivor extends Character {
   private _craftMs: number | null = null
   private _noiseCooldownMs = 0
   private readonly _brain: SurvivorBrain
+  private _strangerBrain: StrangerBrain | null = null
   private readonly _soundVisualizer = new Graphics({ cullable: true })
   private readonly _actionBubble = new Container({
     position: { x: 11, y: -44 },
@@ -204,12 +237,18 @@ export default class Survivor extends Character {
 
   public constructor(
     world: Survival,
-    presetName: CharacterName,
+    preset: CharacterName | CharacterPreset,
     initialPosition: PointData,
   ) {
-    super(world, characters[presetName].sprite, initialPosition)
-    this.preset = characters[presetName]
-    this.presetName = presetName
+    const resolved = typeof preset === "string" ? characters[preset] : preset
+    super(world, resolved.sprite, initialPosition)
+    this.preset = resolved
+    this.presetName =
+      typeof preset === "string"
+        ? preset
+        : "id" in preset && typeof preset.id === "string"
+          ? preset.id
+          : preset.displayName
     this.knowledges = new Knowledges(
       backgrounds[this.preset.background].knowledges,
     )
@@ -226,6 +265,7 @@ export default class Survivor extends Character {
   public toSave(): SurvivorSave {
     return {
       preset: this.presetName,
+      custom: this.presetName in characters ? null : this.preset,
       x: this.position.x,
       y: this.position.y,
       health: this.health,
@@ -509,6 +549,7 @@ export default class Survivor extends Character {
           damage: weapon.damage,
           from: this.position,
           gore: true,
+          by: this,
         })
       } else {
         this._world.effects.floatingText(
@@ -549,6 +590,7 @@ export default class Survivor extends Character {
       damage: meleeDamage(weapon, skill),
       from: this.position,
       gore: goreKill(false, weapon.twoHanded === true),
+      by: this,
     })
   }
 
@@ -598,23 +640,63 @@ export default class Survivor extends Character {
   }
 
   /**
-   * Hit by another survivor: only downed bodies are targeted, to destroy the
-   * brain before they rise.
+   * Hit by another human: a downed body loses its brain (no rising), a
+   * living one takes the damage.
    */
   public receiveHit(hit: Hit): void {
-    if (!this.willRise) return
+    if (this.willRise) {
+      this.flash()
+      this.health = 0
+      this.headless = true
+      this._world.effects.headExplosion(this.position.x, this.position.y)
+      this._world.effects.blood(
+        this.position.x,
+        this.position.y,
+        hit.from.x,
+        hit.from.y,
+      )
+      this.riseAt = null
+      this._die("head")
+      return
+    }
+    if (!this.isAlive) return
+
     this.flash()
-    this.health = 0
-    this.headless = true
-    this._world.effects.headExplosion(this.position.x, this.position.y)
+    this._cancelSearch()
+    this.stopWork()
     this._world.effects.blood(
       this.position.x,
       this.position.y,
       hit.from.x,
       hit.from.y,
     )
-    this.riseAt = null
-    this._die("head")
+    this.health = Math.max(
+      0,
+      this.health - hit.damage * HUMAN_HIT_DAMAGE_FACTOR,
+    )
+    if (hit.by) this._world.onHumanHit(this, hit.by)
+
+    if (this.health > 0) {
+      if (this.canAct) this.perform("scream")
+      return
+    }
+    if (hit.gore) {
+      this.headless = true
+      this._world.effects.headExplosion(this.position.x, this.position.y)
+      this._die("head")
+    } else this._die("wounds")
+    if (hit.by) this._world.onHumanKilled(this, hit.by)
+  }
+
+  /**
+   * Below its usual self for a while after killing someone who meant no
+   * harm.
+   */
+  public get mentalHealth(): number {
+    const base = this.preset.characteristics.mentalHealth
+    return this._world.time < this.shakenUntil
+      ? Math.max(0, base - SHAKEN_MENTAL_HEALTH)
+      : base
   }
 
   /**
@@ -713,6 +795,7 @@ export default class Survivor extends Character {
    * only when `important`, prefixed with the survivor's name.
    */
   public notify(message: string, important = false): void {
+    if (this.faction !== "troop") return
     if (this._selected) this._world.notify(message)
     else if (important) {
       this._world.notify(`${this.preset.displayName}: ${message}`)
@@ -769,6 +852,8 @@ export default class Survivor extends Character {
       this.plan,
       (target) => this._world.isValidTarget(target),
       (patient) => patient.isAlive,
+      (stranger) =>
+        stranger.canAct && stranger.faction === "stranger" && !stranger.hostile,
     )
 
     const steering = input.movement.x !== 0 || input.movement.y !== 0
@@ -810,11 +895,14 @@ export default class Survivor extends Character {
           : input.isActionPressed(GameAction.Action)
       )
         this.attack()
+    } else if (this.faction === "stranger") {
+      this._strangerBrain ??= new StrangerBrain(this, this._world)
+      this._strangerBrain.update(ticker)
     } else {
       this._brain.update(ticker)
     }
 
-    this.move(ticker)
+    this.lastMoveBlocked = this.move(ticker)
     this._followLesson(ticker)
     this._updateSearch(ticker)
     this._updateWork(ticker)

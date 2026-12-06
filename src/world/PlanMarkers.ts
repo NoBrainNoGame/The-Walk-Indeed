@@ -118,6 +118,11 @@ function stepPoint(
       point.x = step.site.position.x
       point.y = step.site.position.y
       return true
+    case "talk":
+      if (!isVisible(step.stranger.position)) return false
+      point.x = step.stranger.position.x
+      point.y = step.stranger.position.y
+      return true
   }
 }
 

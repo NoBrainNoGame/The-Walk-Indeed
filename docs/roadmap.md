@@ -114,7 +114,7 @@
 
 ---
 
-## Phase 6 — Rencontres, dialogue & diplomatie
+## Phase 6 — Rencontres, dialogue & diplomatie ✅
 
 1. **PNJ survivants** dans le monde (`NPC.ts` à étoffer) : presets parodiques + PNJ générés (stats aléatoires seedées).
 2. **Système de dialogue** : boîtes de dialogue, questions emblématiques (*« Combien de zombies as-tu tués ? Combien d'humains ? Pourquoi ? »*), réponses influencées par `diplomacy`, `charisma`, `socialEngineering`.
@@ -122,6 +122,8 @@
 4. **PNJ hostiles** : groupes de pillards qui attaquent le camp.
 
 **Définition de terminé** : la troupe peut grandir ou perdre des membres selon les choix du joueur.
+
+**Livré** : inconnus seedés par chunk (4 parodies uniques + PNJ générés), cerveau des inconnus, dialogue en pause avec les trois questions et détection des mensonges, confiance, recrutement, échange, attaque, combat entre humains avec butin et choc psychologique, raids de pillards sur le camp, sauvegarde des recrues et des inconnus rencontrés. **Reste** : négocier la paix avec les pillards, groupes d'inconnus.
 
 ---
 

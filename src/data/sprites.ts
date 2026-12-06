@@ -1,4 +1,16 @@
-export const survivorSprites = ["nick", "charles", "larry"] as const
+export const survivorSprites = [
+  "nick",
+  "charles",
+  "larry",
+  "glen",
+  "michelle",
+  "herschel",
+  "megan",
+  "drifter",
+  "wanderer",
+  "raider",
+  "thug",
+] as const
 
 export type SurvivorSprite = (typeof survivorSprites)[number]
 

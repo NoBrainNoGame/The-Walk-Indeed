@@ -236,3 +236,24 @@ export const CRAFT_SCRAP_COST = 1
 export const CRAFT_NAILS = 6
 export const CRAFT_MS = 3000
 export const AUTOSAVE_MS = 20_000
+
+/**
+ * Strangers and diplomacy.
+ */
+export const STRANGER_CHUNK_CHANCE = 0.12
+export const STRANGER_MIN_START_DISTANCE = TILE_SIZE * 20
+export const PARODY_CHANCE = 0.35
+export const STRANGER_WANDER_TILES = 3
+export const STRANGER_DEFEND_RADIUS = TILE_SIZE * 4
+export const STRANGER_HUNT_RADIUS = TILE_SIZE * 14
+export const TALK_RANGE = TILE_SIZE * 2.5
+export const HUMAN_HIT_DAMAGE_FACTOR = 0.6
+export const LIE_DETECTION_BASE = 0.25
+export const MAX_TROOP_SIZE = 8
+export const SHAKEN_MS = 120_000
+export const SHAKEN_MENTAL_HEALTH = 30
+export const RAID_FIRST_MS = 6 * 60_000
+export const RAID_INTERVAL_MS = 5 * 60_000
+export const RAID_SIZE_MIN = 2
+export const RAID_SIZE_MAX = 3
+export const RAIDER_STRUCTURE_DAMAGE = 15

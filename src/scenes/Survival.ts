@@ -11,8 +11,19 @@ import { debug } from "../core/debug.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import Scene from "../core/Scene.ts"
-import { type CharacterName, characters } from "../data/characters.ts"
+import {
+  type CharacterName,
+  type CharacterPreset,
+  characters,
+} from "../data/characters.ts"
+import { items } from "../data/items.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
+import {
+  generateStranger,
+  parodyStrangers,
+  type StrangerPreset,
+  type Temperament,
+} from "../data/strangers.ts"
 import {
   type StructureName,
   structureCatalog,
@@ -20,23 +31,34 @@ import {
 } from "../data/structures.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
+import Dialogue from "../ui/Dialogue.ts"
 import Planner from "../ui/Planner.ts"
 import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   AUTOSAVE_MS,
   CHARACTER_FEET_RADIUS,
+  CHUNK_SIZE,
   CLICK_TARGET_RADIUS,
   INTERACT_RANGE,
   MELEE_ARC_DEGREES,
   NOISE_WAVE_MIN_VOLUME,
+  PARODY_CHANCE,
+  RAID_FIRST_MS,
+  RAID_INTERVAL_MS,
+  RAID_SIZE_MAX,
+  RAID_SIZE_MIN,
   SEPARATION_MAX_PUSH,
   SEPARATION_STRENGTH,
+  SHAKEN_MS,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
   SOUND_RADIUS_PER_VOLUME,
   SPATIAL_GRID_CELL_SIZE,
   SPAWN_ATTEMPTS,
+  STRANGER_CHUNK_CHANCE,
+  STRANGER_MIN_START_DISTANCE,
+  TALK_RANGE,
   TILE_SIZE,
   WATCH_ALL_AROUND_RADIUS,
   WATCH_CONE_HALF_ANGLE,
@@ -47,7 +69,7 @@ import {
 } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
 import { angleBetween, dist } from "../utils/math.ts"
-import { randomIntInRange, randomSeed } from "../utils/random.ts"
+import { hash2d, randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import Camp from "../world/Camp.ts"
 import type { Gait } from "../world/Character.ts"
@@ -78,6 +100,20 @@ const separationPush = { x: 0, y: 0 }
 
 export default class Survival extends Scene {
   public readonly survivors: Survivor[] = []
+  /**
+   * People met in the world, not (yet) in the troop.
+   */
+  public readonly strangers: Survivor[] = []
+  /**
+   * Troop and strangers: everyone zombies can bite.
+   */
+  public readonly humans: Survivor[] = []
+  public humanKills = 0
+  private readonly _metStrangers = new Set<string>()
+  private readonly _visitedChunks = new Set<string>()
+  private _strangerScanMs = 0
+  private _nextRaidAt = RAID_FIRST_MS
+  private _groupCount = 0
   public readonly zombies: Zombie[] = []
   public readonly zombieGrid = new SpatialGrid<Zombie>(SPATIAL_GRID_CELL_SIZE)
   public maxZombieSoundRadius = 0
@@ -162,6 +198,7 @@ export default class Survival extends Scene {
   private readonly _planner = new Planner(this)
   private readonly _planMarkers = new PlanMarkers()
   private readonly _prompts = new ActionPrompts(this)
+  private readonly _dialogue = new Dialogue(this)
 
   /**
    * Under the world: receives clicks that hit no interactive sprite, without
@@ -292,13 +329,17 @@ export default class Survival extends Scene {
 
     this.fog.update(this.camera.view, 0, true)
 
-    this.addChild(this._prompts, this._hud, this._planner)
+    this.addChild(this._prompts, this._hud, this._planner, this._dialogue)
   }
 
   public override update(ticker: Ticker): void {
     if (!this.isSetup) return
 
-    if (!this.isGameOver && input.isActionJustPressed(GameAction.Menu)) {
+    if (
+      !this.isGameOver &&
+      !this._dialogue.isOpen &&
+      input.isActionJustPressed(GameAction.Menu)
+    ) {
       this.setPaused(!this.paused)
     }
 
@@ -306,6 +347,15 @@ export default class Survival extends Scene {
       this._hud.update(ticker)
       this._prompts.update(ticker)
       this._planner.update(ticker)
+      this._drawPlans()
+      return
+    }
+
+    if (this._dialogue.isOpen) {
+      if (this.isGameOver) this._dialogue.close()
+      this._hud.update(ticker)
+      this._prompts.update(ticker)
+      this._dialogue.update(ticker)
       this._drawPlans()
       return
     }
@@ -345,6 +395,8 @@ export default class Survival extends Scene {
 
     this._spawnZombies(ticker)
     this._despawnFarZombies()
+    this._meetStrangers(ticker)
+    this._launchRaids()
     if (input.isActionJustPressed(GameAction.AutoMode)) this.toggleTroopAuto()
     this._updateBuildMode()
     this._switchSurvivorFromInput()
@@ -391,9 +443,15 @@ export default class Survival extends Scene {
     this.terrain.restoreOpened(save.opened)
     this.camp.restore(save.camp)
     let selected: Survivor | null = null
+    this.humanKills = save.humanKills
+    this._nextRaidAt = save.nextRaidAt
+    for (const id of save.metStrangers) this._metStrangers.add(id)
     for (const entry of save.survivors) {
-      if (!(entry.preset in characters)) continue
-      const survivor = this.addSurvivor(entry.preset, {
+      const preset =
+        entry.custom ??
+        (entry.preset in characters ? (entry.preset as CharacterName) : null)
+      if (!preset) continue
+      const survivor = this.addSurvivor(preset, {
         position: { x: entry.x, y: entry.y },
       })
       survivor.restore(entry)
@@ -421,6 +479,9 @@ export default class Survival extends Scene {
       troopAuto: this.troopAuto,
       opened: this.terrain.openedContainers,
       camp: this.camp.save(),
+      humanKills: this.humanKills,
+      nextRaidAt: this._nextRaidAt,
+      metStrangers: [...this._metStrangers],
       survivors: survivors.map((survivor) => survivor.toSave()),
     })
   }
@@ -439,7 +500,7 @@ export default class Survival extends Scene {
   }
 
   public addSurvivor(
-    name: CharacterName,
+    name: CharacterName | CharacterPreset,
     options?: { select?: boolean; position?: PointData },
   ): Survivor {
     const survivor = new Survivor(
@@ -449,6 +510,7 @@ export default class Survival extends Scene {
     )
 
     this.survivors.push(survivor)
+    this.humans.push(survivor)
     this.addChild(survivor)
 
     if (options?.select) this.select(survivor)
@@ -484,10 +546,12 @@ export default class Survival extends Scene {
    * Replaces a dead survivor by a zombie at the same place.
    */
   public reanimate(survivor: Survivor): void {
-    const index = this.survivors.indexOf(survivor)
+    const index = this.humans.indexOf(survivor)
     if (index === -1) return
 
-    this.survivors.splice(index, 1)
+    this.humans.splice(index, 1)
+    const list = survivor.faction === "troop" ? this.survivors : this.strangers
+    list.splice(list.indexOf(survivor), 1)
     this.removeChild(survivor)
     const limbs = survivor.lostLimbs
     this.addZombie(
@@ -555,6 +619,13 @@ export default class Survival extends Scene {
       }
       if (dist(actor.position, center) > INTERACT_RANGE) return false
       actor.interact(task.spot)
+      return true
+    }
+    if (task.kind === "talk") {
+      if (dist(actor.position, task.stranger.position) > TALK_RANGE) {
+        return false
+      }
+      this.openDialogue(actor, task.stranger)
       return true
     }
     if (task.kind === "build") {
@@ -681,9 +752,125 @@ export default class Survival extends Scene {
     } else this.notify("Plan full")
   }
 
+  /**
+   * Whether the troop may strike `target`: zombies, bodies about to rise
+   * and hostile strangers.
+   */
   public isValidTarget(target: AttackTarget): boolean {
     if (target.isDestroyed) return false
-    return target instanceof Survivor ? target.willRise : true
+    if (!(target instanceof Survivor)) return true
+    return (
+      target.willRise ||
+      (target.isAlive && target.faction === "stranger" && target.hostile)
+    )
+  }
+
+  /**
+   * Whether `attacker` (troop or stranger) may strike `target`.
+   */
+  public isValidTargetFor(attacker: Survivor, target: AttackTarget): boolean {
+    if (target.isDestroyed || target === attacker) return false
+    if (!(target instanceof Survivor)) return true
+    if (target.willRise) return true
+    return (
+      target.isAlive &&
+      target.faction !== attacker.faction &&
+      (target.hostile || attacker.hostile)
+    )
+  }
+
+  /**
+   * A stranger struck by the troop turns hostile, with its whole group.
+   */
+  public onHumanHit(victim: Survivor, by: Survivor): void {
+    if (victim.faction === by.faction) return
+    if (victim.faction === "stranger" && !victim.hostile) {
+      this.makeHostile(victim)
+    }
+  }
+
+  public makeHostile(stranger: Survivor): void {
+    for (const other of this.strangers) {
+      if (other === stranger || other.groupId === stranger.groupId) {
+        if (!other.hostile) other.innocent = true
+        other.hostile = true
+      }
+    }
+  }
+
+  /**
+   * The troop killed a stranger: its gear goes to the killer, and killing
+   * someone who meant no harm leaves the killer shaken.
+   */
+  public onHumanKilled(victim: Survivor, by: Survivor): void {
+    if (by.faction !== "troop" || victim.faction !== "stranger") return
+    this.humanKills++
+    const taken: string[] = []
+    for (const [name, count] of victim.inventory.entries()) {
+      const added = by.inventory.add(name, count)
+      victim.inventory.remove(name, added)
+      if (added > 0) taken.push(`${added} ${items[name].displayName}`)
+    }
+    if (taken.length > 0) by.notify(`Looted ${taken.join(", ")}`, true)
+    if (victim.innocent) {
+      by.shakenUntil = this.time + SHAKEN_MS
+      by.notify("Shaken: killed someone who meant no harm", true)
+    }
+  }
+
+  /**
+   * Places a stranger in the world (alone, or in the raiding group
+   * `groupId`).
+   */
+  public addStranger(
+    preset: StrangerPreset,
+    position: PointData,
+    groupId = ++this._groupCount,
+  ): Survivor {
+    const stranger = new Survivor(this, preset, position)
+    stranger.faction = "stranger"
+    stranger.temperament = preset.temperament
+    stranger.hostile = preset.temperament === "hostile"
+    stranger.innocent = !stranger.hostile
+    stranger.groupId = groupId
+    stranger.seen = false
+    stranger.on("death", () => this._metStrangers.add(preset.id))
+    this.strangers.push(stranger)
+    this.humans.push(stranger)
+    this.addChild(stranger)
+    return stranger
+  }
+
+  /**
+   * The stranger joins the troop for good.
+   */
+  public recruit(stranger: Survivor): void {
+    const index = this.strangers.indexOf(stranger)
+    if (index === -1) return
+    this.strangers.splice(index, 1)
+    stranger.faction = "troop"
+    stranger.hostile = false
+    stranger.seen = true
+    stranger.memoryMs = 0
+    stranger.container.alpha = 1
+    stranger.order.anchor = { x: stranger.position.x, y: stranger.position.y }
+    stranger.setOrder("follow")
+    this.survivors.push(stranger)
+    this._metStrangers.add(stranger.presetName)
+    this.notify(`${stranger.preset.displayName} joins the troop!`)
+  }
+
+  /**
+   * Talks with a stranger: the world waits until the dialogue is over.
+   */
+  public openDialogue(speaker: Survivor, stranger: Survivor): void {
+    if (!speaker.canAct || !stranger.canAct || stranger.hostile) return
+    this.closeMenu()
+    this._dialogue.open(speaker, stranger)
+  }
+
+  public get dialogueOpen(): boolean {
+    return this._dialogue.isOpen
   }
 
   /**
@@ -793,8 +980,8 @@ export default class Survival extends Scene {
       if (!zombie.isDestroyed) consider(zombie)
     }
 
-    for (const survivor of this.survivors) {
-      if (survivor !== attacker && survivor.willRise) consider(survivor)
+    for (const human of this.humans) {
+      if (this.isValidTargetFor(attacker, human)) consider(human)
     }
 
     const target = best.inArc ?? best.closest
@@ -839,8 +1026,8 @@ export default class Survival extends Scene {
       if (!zombie.isDestroyed) consider(zombie)
     }
 
-    for (const survivor of this.survivors) {
-      if (survivor !== attacker && survivor.willRise) consider(survivor)
+    for (const human of this.humans) {
+      if (this.isValidTargetFor(attacker, human)) consider(human)
     }
 
     this._showShot(attacker.position, {
@@ -890,12 +1077,12 @@ export default class Survival extends Scene {
     }
     const separate = (self: Survivor | Zombie) => {
       if (!self.isStanding) return
-      for (const survivor of this.survivors) step(self, survivor)
+      for (const human of this.humans) step(self, human)
       this.zombieGrid.query(self.position, reach, separationNeighbours)
       for (const zombie of separationNeighbours) step(self, zombie)
     }
 
-    for (const survivor of this.survivors) separate(survivor)
+    for (const human of this.humans) separate(human)
     for (const zombie of this.zombies) separate(zombie)
   }
 
@@ -982,8 +1169,12 @@ export default class Survival extends Scene {
     )) {
       if (!zombie.isDestroyed && zombie.seen) consider(zombie)
     }
-    for (const survivor of this.survivors) {
-      if (survivor !== shooter && survivor.willRise) consider(survivor)
+    for (const human of this.humans) {
+      if (!this.isValidTargetFor(shooter, human)) continue
+      if (shooter.faction === "troop" && human.faction !== "troop") {
+        if (!human.seen) continue
+      }
+      consider(human)
     }
 
     return inArc ?? closest
@@ -1143,8 +1334,9 @@ export default class Survival extends Scene {
       }
     }
 
-    for (const survivor of this.survivors) {
-      if (!survivor.willRise) continue
+    for (const survivor of this.humans) {
+      if (!this.isValidTarget(survivor)) continue
+      if (survivor.faction === "stranger" && !survivor.seen) continue
       const distance = dist(point, survivor.position)
       if (distance <= bestDistance) {
         best = survivor
@@ -1226,6 +1418,91 @@ export default class Survival extends Scene {
 
     const next = this.survivors.find((survivor) => survivor.canAct)
     if (next) this.select(next)
+  }
+
+  /**
+   * Each chunk seen for the first time may hold a stranger, chosen from the
+   * seed: the same world always holds the same people (minus those met).
+   */
+  private _meetStrangers(ticker: Ticker): void {
+    this._strangerScanMs -= ticker.deltaMS
+    if (this._strangerScanMs > 0) return
+    this._strangerScanMs = 1000
+
+    const view = this.camera.view
+    const seed = this.terrain.seed
+    const x0 = Math.floor(view.x / CHUNK_SIZE) - 1
+    const y0 = Math.floor(view.y / CHUNK_SIZE) - 1
+    const x1 = Math.floor((view.x + view.width) / CHUNK_SIZE) + 1
+    const y1 = Math.floor((view.y + view.height) / CHUNK_SIZE) + 1
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const key = `${cx},${cy}`
+        if (this._visitedChunks.has(key)) continue
+        this._visitedChunks.add(key)
+        if (hash2d(seed, cx, cy, 701) >= STRANGER_CHUNK_CHANCE) continue
+        const center = {
+          x: (cx + 0.5) * CHUNK_SIZE,
+          y: (cy + 0.5) * CHUNK_SIZE,
+        }
+        if (Math.hypot(center.x, center.y) < STRANGER_MIN_START_DISTANCE) {
+          continue
+        }
+        const preset = this._strangerPreset(cx, cy)
+        if (!preset) continue
+        this.addStranger(preset, this.terrain.findWalkable(center, 6))
+      }
+    }
+  }
+
+  private _strangerPreset(cx: number, cy: number): StrangerPreset | null {
+    const seed = this.terrain.seed
+    const roll = hash2d(seed, cx, cy, 702)
+    const taken = (id: string) =>
+      this._metStrangers.has(id) ||
+      this.humans.some((human) => human.presetName === id)
+    if (roll < PARODY_CHANCE) {
+      const parody =
+        parodyStrangers[
+          Math.floor((roll / PARODY_CHANCE) * parodyStrangers.length)
+        ]
+      if (parody && !taken(parody.id)) return parody
+    }
+    const mood = hash2d(seed, cx, cy, 703)
+    const temperament: Temperament =
+      mood < 0.45 ? "friendly" : mood < 0.85 ? "wary" : "hostile"
+    const preset = generateStranger(
+      Math.floor(hash2d(seed, cx, cy, 704) * 2 ** 31),
+      temperament,
+    )
+    return taken(preset.id) ? null : preset
+  }
+
+  /**
+   * Once the camp stands, raiders come for it from time to time.
+   */
+  private _launchRaids(): void {
+    if (this.time < this._nextRaidAt) return
+    const center = this.camp.center
+    if (!center) return
+    this._nextRaidAt = this.time + RAID_INTERVAL_MS
+    const spawn = this._findOffscreenSpawn()
+    if (!spawn) return
+    const size = randomIntInRange(RAID_SIZE_MIN, RAID_SIZE_MAX)
+    const group = ++this._groupCount
+    for (let i = 0; i < size; i++) {
+      const raider = this.addStranger(
+        generateStranger(randomSeed(), "hostile"),
+        this.terrain.findWalkable(
+          { x: spawn.x + (i % 2) * TILE_SIZE, y: spawn.y + i * TILE_SIZE },
+          4,
+        ),
+        group,
+      )
+      raider.innocent = false
+      raider.raidGoal = { x: center.x, y: center.y }
+    }
+    this.notify(`Raiders are coming for the camp! (${size})`)
   }
 
   private _findOffscreenSpawn(): Point | null {

@@ -8,11 +8,8 @@ import {
 import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
-  CHARACTER_COLLISION_HALF_SIZE,
-  CHARACTER_COLLISION_OFFSET_Y,
   CRAWL_SPEED_FACTOR,
   HORDE_RADIUS,
-  TILE_SIZE,
   ZOMBIE_ATTACK_COOLDOWN_MS,
   ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
@@ -183,7 +180,7 @@ export default class Zombie extends Character {
   }
 
   private _survivorInReach(): Survivor | null {
-    for (const survivor of this._world.survivors) {
+    for (const survivor of this._world.humans) {
       if (
         survivor.isAlive &&
         dist(this.position, survivor.position) < ZOMBIE_ATTACK_RANGE
@@ -198,7 +195,7 @@ export default class Zombie extends Character {
     let closest: Survivor | null = null
     let closestDistance = Number.POSITIVE_INFINITY
 
-    for (const survivor of this._world.survivors) {
+    for (const survivor of this._world.humans) {
       if (!survivor.isAlive) continue
 
       const distance = dist(this.position, survivor.position)
@@ -250,15 +247,8 @@ export default class Zombie extends Character {
    */
   private _hitStructure(): void {
     if (this._attackCooldown > 0) return
-    const reach = CHARACTER_COLLISION_HALF_SIZE + 8
-    const x = this.position.x + this.velocity.x * reach
-    const y =
-      this.position.y + CHARACTER_COLLISION_OFFSET_Y + this.velocity.y * reach
-    const site = this._world.camp.siteAt(
-      Math.floor(x / TILE_SIZE),
-      Math.floor(y / TILE_SIZE),
-    )
-    if (!site?.built || !site.definition.solid) return
+    const site = this._world.camp.blockingAhead(this.position, this.velocity)
+    if (!site) return
     this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
     this.lookAt(site.position)
     this.perform("fight")

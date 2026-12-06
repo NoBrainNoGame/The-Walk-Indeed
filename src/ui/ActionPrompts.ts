@@ -20,6 +20,7 @@ import {
   INTERACT_RANGE,
   PROMPT_HOVER_GRACE_MS,
   SHOT_HIT_RADIUS,
+  TALK_RANGE,
   TILE_SIZE,
 } from "../utils/constants.ts"
 import { dist } from "../utils/math.ts"
@@ -54,6 +55,7 @@ type Subject =
   | { kind: "container"; spot: ContainerSpot }
   | { kind: "site"; site: Site }
   | { kind: "ground"; point: PointData }
+  | { kind: "stranger"; survivor: Survivor }
 
 const ROW_HEIGHT = 22
 const PADDING = 8
@@ -176,6 +178,17 @@ export default class ActionPrompts extends Entity {
     const target = world.targetAt(point)
     if (target) return { kind: "target", target }
 
+    for (const stranger of world.strangers) {
+      if (
+        stranger.canAct &&
+        !stranger.hostile &&
+        stranger.seen &&
+        dist(stranger.position, { x: point.x, y: point.y + 8 }) < 20
+      ) {
+        return { kind: "stranger", survivor: stranger }
+      }
+    }
+
     const tx = Math.floor(point.x / TILE_SIZE)
     const ty = Math.floor(point.y / TILE_SIZE)
     if (!world.fog.isExplored(tx, ty)) return null
@@ -248,6 +261,10 @@ export default class ActionPrompts extends Entity {
       }
       case "ground":
         return this._groundPrompt(subject.point)
+      case "stranger":
+        return subject.survivor.canAct && !subject.survivor.hostile
+          ? this._strangerPrompt(subject.survivor)
+          : null
     }
   }
 
@@ -279,6 +296,31 @@ export default class ActionPrompts extends Entity {
           run: () => this._world.closeMenu(),
         },
       ],
+    }
+  }
+
+  private _strangerPrompt(stranger: Survivor): Prompt {
+    const options = this._members().map(({ survivor, color }) => {
+      const distance = dist(survivor.position, stranger.position)
+      return {
+        color,
+        actor: shortName(survivor),
+        text:
+          distance <= TALK_RANGE
+            ? "TALK"
+            : `TALK ${Math.round(distance / TILE_SIZE)}M`,
+        run: this._assign(survivor, { kind: "talk", stranger }),
+      }
+    })
+    const mood = stranger.talked
+      ? `TRUST ${stranger.trust}`
+      : stranger.temperament.toUpperCase()
+    return {
+      key: "hover",
+      title: `${stranger.preset.displayName.toUpperCase()} · ${mood}`,
+      titleColor: palette.active,
+      anchor: stranger.position,
+      options,
     }
   }
 
@@ -407,10 +449,14 @@ export default class ActionPrompts extends Entity {
           run: this._assign(survivor, { kind: "attack", target }),
         }
       })
-    const downed = "preset" in target
+    const human = "preset" in target ? target : null
     return {
       key: "hover",
-      title: downed ? "DESTROY THE BRAIN" : "ATTACK",
+      title: !human
+        ? "ATTACK"
+        : human.willRise
+          ? "DESTROY THE BRAIN"
+          : `ATTACK ${human.preset.displayName.toUpperCase()}`,
       titleColor: palette.title,
       anchor: target.position,
       options,

@@ -24,6 +24,7 @@ import {
   PLAN_MOVE_ARRIVE,
   SEARCH_AREA_RADIUS,
   SELF_DEFENSE_RADIUS,
+  TALK_RANGE,
   TARGET_CHAIN_RADIUS,
   TARGET_LOSE_RADIUS,
   TILE_SIZE,
@@ -210,6 +211,18 @@ export default class SurvivorBrain {
       return true
     }
 
+    if (step.kind === "talk") {
+      const { stranger } = step
+      if (dist(survivor.position, stranger.position) <= TALK_RANGE) {
+        this._goal = null
+        survivor.completePlanStep()
+        this._world.openDialogue(survivor, stranger)
+      } else {
+        this._goal = { point: stranger.position, arrive: TALK_RANGE * 0.7 }
+      }
+      return true
+    }
+
     if (step.kind === "build") {
       const { site } = step
       if (survivor.workSite === site || survivor.workSite?.needsWork) {
@@ -297,13 +310,22 @@ export default class SurvivorBrain {
    * Closest zombie in `radius` that the survivor (or its troop) can see; the
    * watch cone only extends sight in its direction.
    */
-  private _detect(radius: number): Zombie | null {
+  private _detect(radius: number): AttackTarget | null {
     const survivor = this._survivor
     const order = survivor.order.kind
     const cone = watchAngle(survivor.order.direction)
 
-    let best: Zombie | null = null
+    let best: AttackTarget | null = null
     let bestDistance = radius
+
+    for (const stranger of this._world.strangers) {
+      if (!stranger.hostile || !stranger.isAlive) continue
+      const distance = dist(survivor.position, stranger.position)
+      if (distance > bestDistance) continue
+      if (!stranger.seen && !this._canSee(stranger.position, distance)) continue
+      best = stranger
+      bestDistance = distance
+    }
 
     for (const zombie of this._world.zombieGrid.query(
       survivor.position,
@@ -690,7 +712,7 @@ export default class SurvivorBrain {
       if (dist(zombie.position, survivor.position) <= PANIC_RADIUS) count++
     }
 
-    const mentalHealth = survivor.preset.characteristics.mentalHealth
+    const mentalHealth = survivor.mentalHealth
     if (count < 2 + Math.floor(mentalHealth / 25)) return
 
     const leader = this._world.leader

@@ -27,9 +27,13 @@ const save: GameSave = {
       repairing: false,
     },
   ],
+  humanKills: 1,
+  nextRaidAt: 360_000,
+  metStrangers: ["glen"],
   survivors: [
     {
       preset: "rick",
+      custom: null,
       x: 10,
       y: 20,
       health: 70,

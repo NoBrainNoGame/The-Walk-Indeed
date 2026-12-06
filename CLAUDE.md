@@ -61,6 +61,8 @@ src/
 │   ├── Effects.ts           # Corpses, blood decals and particles, head explosions, muzzle flash, floating text
 │   ├── Survivor.ts          # Survivor: inventory, weapons, orders, search, hunger, care (self/teammates), bites/infection/death, lessons
 │   ├── SurvivorBrain.ts     # Auto mode: orders, preferences, target lock & chaining, panic, medic, watch
+│   ├── StrangerBrain.ts     # Strangers: wander, defend, raiders hunt the troop and break the camp
+│   ├── diplomacy.ts         # Dialogue questions, lie detection, trust, recruit chance, trade offers (+ tests)
 │   ├── PathFollower.ts      # Steering toward a goal: straight line or A* path around obstacles
 │   ├── plan.ts              # Task list per survivor (attack, move, search, care, repeat, prioritize) (+ tests)
 │   ├── PlanMarkers.ts       # Draws every survivor's plan in the world, per-member colors
@@ -77,6 +79,7 @@ src/
 │   └── Zombie.ts            # Zombie AI (hearing noise, purposeful-horde following, A* chasing through the camp, biting, breaking structures)
 ├── ui/
 │   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
+│   ├── Dialogue.ts          # Stranger dialogue (pauses): questions, recruit, trade, attack
 │   ├── Button.ts            # Clickable pixel-font text
 │   ├── Planner.ts           # Planning side panel (Tab/Start, pauses, world visible): orders, plans, auto preferences
 │   ├── palette.ts           # Title-screen palette shared by the HUD, planner and prompts
@@ -92,6 +95,7 @@ src/
 │   ├── orders.ts            # Order kinds, auto-mode preferences (behaviour, attitude, firearms, flee)
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
+│   ├── strangers.ts         # Parody strangers + seeded stranger generator
 │   ├── structures.ts        # Camp structures catalog (cost, health, build time, solid/opaque, knowledge)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
@@ -133,6 +137,7 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).
 - **Noise**: anything audible goes through `Survival.makeNoise(position, volume)` (visible wave + zombies in range `hear()` it). Zombies only follow other zombies that have a target.
 - **Camp**: structures live on the tile grid in `Camp`; built solid/opaque ones are reported to `Terrain.structures` (pathfinding, collisions, fog). Zombies path with `withStructures = false` so they hit the camp instead of walking around it.
+- **Humans**: `Survival.survivors` is the troop, `strangers` the people met, `humans` both (zombie prey, separation). A `Survivor` has a `faction`; `isValidTargetFor(attacker, target)` decides who may hit whom; hits carry `by` so kills give loot and the `shaken` state.
 - **Right-click menu** pins an `ActionPrompts` bubble and freezes the world (`Survival.menuOpen`), like the planner.
 - **Saves**: `Survival.save()` writes `src/world/save.ts`'s `GameSave`; the title screen passes `setStartOptions()` (scenes take no constructor args). Anything new that must survive a reload goes in the save.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.

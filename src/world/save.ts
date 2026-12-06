@@ -1,4 +1,4 @@
-import type { CharacterName } from "../data/characters.ts"
+import type { CharacterPreset } from "../data/characters.ts"
 import type { ItemName, ItemStacks } from "../data/items.ts"
 import type { KnowledgeName } from "../data/knowledges.ts"
 import type { AutoPreferences, OrderKind } from "../data/orders.ts"
@@ -15,7 +15,11 @@ export const SAVE_VERSION = 1
 export const SAVE_KEY = "the-walk-indeed:save"
 
 export type SurvivorSave = {
-  preset: CharacterName
+  preset: string
+  /**
+   * Full preset of a recruited stranger (null for the starting troop).
+   */
+  custom?: CharacterPreset | null
   x: number
   y: number
   health: number
@@ -49,6 +53,12 @@ export type GameSave = {
   opened: [string, ItemStacks][]
   camp: SiteSave[]
   survivors: SurvivorSave[]
+  humanKills: number
+  nextRaidAt: number
+  /**
+   * Strangers recruited or dead: they never show up again.
+   */
+  metStrangers: string[]
 }
 
 /**
@@ -94,6 +104,9 @@ export function parseSave(json: string | null): GameSave | null {
       opened: save.opened ?? [],
       camp: save.camp ?? [],
       survivors: save.survivors,
+      humanKills: save.humanKills ?? 0,
+      nextRaidAt: save.nextRaidAt ?? 0,
+      metStrangers: save.metStrangers ?? [],
     }
   } catch {
     return null

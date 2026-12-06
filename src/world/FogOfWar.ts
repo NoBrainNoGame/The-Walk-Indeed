@@ -237,6 +237,9 @@ export default class FogOfWar {
 
   private _fadeCharacters(deltaMs: number): void {
     for (const zombie of this._world.zombies) this._fade(zombie, deltaMs)
+    for (const stranger of this._world.strangers) {
+      this._fade(stranger, deltaMs)
+    }
   }
 
   private _fade(character: Character, deltaMs: number): void {
