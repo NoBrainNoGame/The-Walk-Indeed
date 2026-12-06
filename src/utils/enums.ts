@@ -5,13 +5,6 @@ export enum Direction {
   RIGHT = "right",
 }
 
-export enum DirectionAngle {
-  RIGHT = 0,
-  DOWN = 90,
-  LEFT = 180,
-  UP = 270,
-}
-
 export enum GamepadButton {
   A = 0,
   B = 1,

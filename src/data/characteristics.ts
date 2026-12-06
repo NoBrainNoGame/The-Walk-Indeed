@@ -2,7 +2,7 @@ export type CharacteristicName = keyof typeof characteristics
 
 export type Characteristics = Record<CharacteristicName, number>
 
-export interface Characteristic {
+export type Characteristic = {
   displayName: string
   description: string
   initialValue: number
@@ -33,7 +33,7 @@ export const characteristics = {
     maxValue: 100,
   },
   engineering: {
-    displayName: "Engeeering",
+    displayName: "Engineering",
     description: "Ability to repair and build things.",
     initialValue: 0,
     minValue: 0,
@@ -68,7 +68,7 @@ export const characteristics = {
     maxValue: 100,
   },
   mechanics: {
-    displayName: "Mecanics",
+    displayName: "Mechanics",
     description: "Ability to repair machines.",
     initialValue: 0,
     minValue: 0,
@@ -81,5 +81,4 @@ export const characteristics = {
     minValue: 0,
     maxValue: 100,
   },
-  // weaponSkill: {}, todo: add crctrstic for each weaponType
 } satisfies Record<string, Characteristic>

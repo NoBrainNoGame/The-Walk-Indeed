@@ -1,9 +1,8 @@
-import type { CharacterOptions } from "../entities/Character.ts"
 import type { Characteristics } from "./characteristics.ts"
 
 export type CharacterName = keyof typeof characters
 
-export interface Character extends CharacterOptions {
+export type CharacterPreset = {
   displayName: string
   description: string
   characteristics: Characteristics
@@ -58,4 +57,4 @@ export const characters = {
       charisma: 60,
     },
   },
-} satisfies Record<string, Character>
+} satisfies Record<string, CharacterPreset>

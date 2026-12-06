@@ -10,7 +10,7 @@
 
 | Phase | Objectif | Sections GDD | Résultat jouable |
 |---|---|---|---|
-| 0 | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
+| 0 ✅ | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
 | 1 | Boucle de survie minimale | 4.1, 5.1, 5.2, 7 | Survivre le plus longtemps possible face à un afflux de zombies |
 | 2 | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
 | 3 | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
@@ -21,30 +21,26 @@
 
 ---
 
-## Phase 0 — Fondations techniques
+## Phase 0 — Fondations techniques ✅
 
-Problèmes constatés dans le code actuel, à corriger avant d'empiler des features :
-
-- [ ] **Texture partagée détruite** : `Character.onDestroy()` appelle `_spriteSheet.destroy(true)` sur une ressource issue d'`Assets.load()` → casse tous les personnages qui partagent le sprite (viole les guardrails de `CLAUDE.md`).
-- [ ] **Allocation par frame** : `Player.onUpdate()` crée un `OutlineFilter` à chaque tick → instancier un filtre unique et ne changer que `filters` lors du changement de sélection.
-- [ ] **Culling viewport** : chaque `ContainerEntity` lance sa propre boucle `requestAnimationFrame` et alloue un `Rectangle` par frame, plus des `console.log` → centraliser le culling dans le ticker de la scène (un seul passage, `Rectangle` réutilisé).
-- [ ] **Delta time** : les déplacements (`velocity * speed`) dépendent du framerate → multiplier par `ticker.deltaTime`.
-- [ ] **IA zombie en O(n²)** : chaque zombie parcourt tous les joueurs et tous les zombies à chaque frame avec `filter`/`toSorted` → grille spatiale (*spatial hash*) + décision IA cadencée (≈ 5–10 fois/s, déjà noté en `todo`).
-- [ ] **Coordonnées écran vs monde** : `addZombie()` place les zombies autour de l'écran en coordonnées écran, pas autour de la caméra → introduire une notion de `Camera` (position monde, rectangle visible).
-- [ ] **Debug** : regrouper `_soundVisualizer` / `_detectionVisualizer` derrière un flag debug (touche `F3` par ex.).
-- [ ] Constantes magiques (`48`, `48 * 5`, `48 * 3`) → module `src/utils/constants.ts` (`TILE_SIZE`, `SOUND_RADIUS_FACTOR`, …).
-
-**Définition de terminé** : `bunx tsc --noEmit` et `bunx eslint .` passent, 100+ zombies à 60 fps, aucun comportement de jeu changé.
-
----
+- [x] Dépendances à jour (PixiJS 8.23, pixi-filters 6.1, @pixi/sound 6.0.3, Vite 8, TypeScript 7) ; ESLint + Prettier remplacés par **Biome**.
+- [x] **Texture partagée détruite** : plus aucun `destroy(true)` sur des ressources issues d'`Assets.load()`.
+- [x] **Allocation par frame** : un seul `OutlineFilter` partagé, appliqué au changement de sélection ; vecteurs et tableaux réutilisés.
+- [x] **Culling viewport** : boucles `requestAnimationFrame` par entité supprimées au profit du `CullerPlugin` de Pixi (`cullable: true`).
+- [x] **Delta time** : déplacements multipliés par `ticker.deltaTime`, timers en `ticker.deltaMS`.
+- [x] **IA zombie** : grille spatiale (`SpatialGrid`) + écoute cadencée à 100 ms (décalée par zombie).
+- [x] **Coordonnées monde** : `Camera` (position monde + rectangle visible), zombies générés autour de la caméra.
+- [x] **Debug** : visualiseurs dans `debugStage`, basculés avec `F3`.
+- [x] Constantes magiques regroupées dans `src/utils/constants.ts`.
+- [x] Consolidation : arborescence `core/`, `scenes/`, `world/`, `ui/`, `data/`, `utils/` ; fichiers vides et classes inutiles (`NPC`, `ContainerEntity`, composant `Sprite`) retirés ; scènes recréées à chaque changement ; noms de frames des spritesheets préfixés pour éviter les collisions de cache.
+- [x] Bonus : le premier survivant (Nick Grimes) est sélectionné au démarrage ; cliquer un survivant désélectionne les autres.
 
 ## Phase 1 — Boucle de survie minimale (*vertical slice*)
 
 But : une partie qui commence, a un enjeu et se termine.
 
-1. **Sélection & caméra** (GDD 4.1)
-   - Sélectionner le premier survivant par défaut (`addPlayer(..., { select: true })`).
-   - Caméra qui suit le survivant sélectionné avec lissage (lerp) au lieu de la moyenne brute de tous les joueurs.
+1. **Caméra** (GDD 4.1)
+   - Caméra qui suit le survivant sélectionné avec lissage (lerp) au lieu de la moyenne brute de tous les survivants.
 2. **Points de vie & mort** (GDD 5.2)
    - `health`/`maxHealth` sur `Character`, événements `damage` et `death`.
    - Morsure zombie au contact (cooldown), dégâts modulés par `closeCombatSkill`.

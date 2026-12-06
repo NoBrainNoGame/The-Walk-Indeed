@@ -1,11 +1,9 @@
 import "./style.css"
 
-import { appEntity } from "./core/app.ts"
-import { scenes } from "./lists/scenes.ts"
-import Scene from "./utils/Scene.ts"
+import App from "./core/App.ts"
 
-Scene.scenes = scenes
+const app = new App()
 
-await appEntity.setup()
+await app.setup()
 
-appEntity.switchScene("title")
+app.switchScene("title")

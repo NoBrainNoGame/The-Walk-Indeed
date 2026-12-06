@@ -1,6 +1,6 @@
 export type ActionName = keyof typeof actions
 
-export interface Action {
+export type Action = {
   displayName: string
   description?: string
   soundVolume: number

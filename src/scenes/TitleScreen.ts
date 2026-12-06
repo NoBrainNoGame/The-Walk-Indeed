@@ -1,113 +1,80 @@
-import { Assets, Sprite, Ticker, Text, TextStyle } from "pixi.js"
 import { sound } from "@pixi/sound"
-import Button from "../components/Button"
-import Scene from "../utils/Scene"
-import { App } from "../core/app.ts"
-import { getSetting, setSetting, settingEmitter } from "../lists/settings.ts"
-import Toggle from "../components/Toggle.ts"
+import { Assets, Sprite, Text, type Texture, type Ticker } from "pixi.js"
+import { pixi } from "../core/pixi.ts"
+import Scene from "../core/Scene.ts"
+import { getSetting, setSetting, settingEmitter } from "../data/settings.ts"
+import Button from "../ui/Button.ts"
+import Toggle from "../ui/Toggle.ts"
+
+const MUSIC = "main"
 
 export default class TitleScreen extends Scene {
   private _background!: Sprite
 
-  public override async onSetup() {
+  public override async onSetup(): Promise<void> {
     await super.onSetup()
 
-    this._container.label = "title-screen"
+    this.container.label = "title-screen"
 
-    sound.add("main", "/assets/main.mp3")
+    if (!sound.exists(MUSIC)) sound.add(MUSIC, "/assets/main.mp3")
+    if (getSetting("music")) sound.play(MUSIC, { loop: true })
+    settingEmitter.on("music", this._onMusicChange, this)
 
-    if (getSetting("music")) {
-      sound.play("main", { loop: true })
-    }
+    const { width, height } = pixi.screen
 
-    settingEmitter.on("music", this._onMusicChange)
-
-    const texture = await Assets.load("/assets/titlescreen-background.png")
-    this._background = new Sprite(texture)
-
-    this._background.anchor.set(0.5)
-    this._background.width = this._app.screen.width
-    this._background.height = this._app.screen.height
-    this._background.position.set(
-      this._app.screen.width / 2,
-      this._app.screen.height / 2,
-    )
+    this._background = new Sprite({
+      texture: await Assets.load<Texture>("/assets/titlescreen-background.png"),
+      anchor: 0.5,
+      position: { x: width / 2, y: height / 2 },
+    })
 
     const title = new Text({
       text: "The Walk, Indeed",
-      x: this._app.screen.width / 2,
-      y: this._app.screen.height / 4,
+      position: { x: width / 2, y: height / 4 },
       anchor: 0.5,
-      style: new TextStyle({
-        fontFamily: "Impact",
-        fontSize: 64,
-      }),
+      style: { fontFamily: "Impact", fontSize: 64 },
     })
 
-    this._container.addChild(this._background, title)
+    this.container.addChild(this._background, title)
 
     this.addChild(
       new Button(
-        this._container,
+        this.container,
         {
           text: "Start new game",
-          x: this._app.screen.width / 2,
-          y: this._app.screen.height * 0.75,
-          anchor: { x: 0.5, y: 0.5 },
-          style: new TextStyle({
+          position: { x: width / 2, y: height * 0.75 },
+          anchor: 0.5,
+          style: {
             fill: 0xffffff,
             fontSize: 32,
-            stroke: 0x330000,
-            // @ts-expect-error pixi.js issue
-            strokeThickness: 5,
-          }),
+            stroke: { color: 0x330000, width: 5 },
+          },
         },
-        () => {
-          this.getFirstParent(App)?.switchScene("survival")
-        },
+        () => this.switchScene("survival"),
       ),
-      new Toggle(
-        this._container,
-        getSetting("music"),
-        "/music-on.png",
-        "/music-off.png",
-        (value) => {
-          setSetting("music", value)
-        },
-        {
-          position: {
-            x: this._app.screen.width / 2,
-            y: this._app.screen.height / 2,
-          },
-          onSpriteInit: (sprite) => {
-            sprite.scale.set(0.1)
-          },
-          offSpriteInit: (sprite) => {
-            sprite.scale.set(0.1)
-          },
-        },
-      ),
+      new Toggle(this.container, {
+        value: getSetting("music"),
+        onTexture: "/assets/music-on.png",
+        offTexture: "/assets/music-off.png",
+        position: { x: width / 2, y: height / 2 },
+        scale: 0.1,
+        onToggle: (value) => setSetting("music", value),
+      }),
     )
   }
 
-  public onUpdate(ticker: Ticker) {
-    // Variation de scale via sin/cos avec le deltaTime
+  public override onUpdate(ticker: Ticker): void {
     this._background.scale.set(2 + Math.sin(ticker.lastTime / 10000))
   }
 
-  public override onDestroy() {
+  public override onDestroy(): void {
+    settingEmitter.off("music", this._onMusicChange, this)
+    sound.stop(MUSIC)
     super.onDestroy()
-
-    if (getSetting("music")) sound.stop("main")
-
-    settingEmitter.off("music", this._onMusicChange)
   }
 
-  private _onMusicChange = (value: boolean) => {
-    if (value) {
-      sound.play("main", { loop: true })
-    } else {
-      sound.stop("main")
-    }
+  private _onMusicChange(enabled: boolean): void {
+    if (enabled) sound.play(MUSIC, { loop: true })
+    else sound.stop(MUSIC)
   }
 }

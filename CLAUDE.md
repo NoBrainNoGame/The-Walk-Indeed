@@ -13,67 +13,73 @@ Top-down 2D zombie survival game built with **PixiJS 8**, **TypeScript**, and **
 - **Install**: `bun install`
 - **Dev server**: `bun run dev` (Vite)
 - **Typecheck + build**: `bun run build` (`tsc && vite build`)
-- **Typecheck only**: `bunx tsc --noEmit`
-- **Lint**: `bunx eslint .`
-- **Format**: `bun run format` (`bunx prettier --write src`)
+- **Typecheck only**: `bun run typecheck`
+- **Lint + format check**: `bun run lint` (`biome check .`)
+- **Format + safe fixes**: `bun run format` (`biome check --write .`)
 
-Always run `bunx tsc --noEmit` and `bunx eslint .` before considering a task done.
+Always run `bun run typecheck` and `bun run lint` before considering a task done.
 
 ## Code Style & TypeScript Rules
 
-Enforced by `tsconfig.json`, `eslint.config.js`, and `package.json` (Prettier):
+Enforced by `tsconfig.json` and `biome.json` (Biome replaces ESLint and Prettier):
 
-- **No semicolons** (`"semi": false`).
-- **Explicit member accessibility** (`@typescript-eslint/explicit-member-accessibility`): every class field, constructor, parameter property, getter/setter, and method must have `public`, `protected`, or `private`.
-- **`override` keyword required** (`noImplicitOverride: true`) when overriding base class members.
-- **Method signature style** (`@typescript-eslint/method-signature-style`): use property/arrow function syntax in interfaces and type literals (`foo: () => void`, not `foo(): void`).
+- **No semicolons**, double quotes, trailing commas, 2-space indent, 80 columns.
+- **Explicit member accessibility** (`useConsistentMemberAccessibility`): every class field, constructor, parameter property, getter/setter, and method must have `public`, `protected`, or `private`.
+- **`override` keyword required** (`noImplicitOverride: true`) when overriding base class members (including the `Entity` lifecycle hooks `onSetup`/`onUpdate`/`onDestroy`).
+- **Property method signatures** (`useConsistentMethodSignatures`): `foo: () => void` in types, not `foo(): void`.
 - **Strict TypeScript**: `strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`.
-- **`.ts` import extensions**: `allowImportingTsExtensions: true` is enabled; keep imports consistent within a file.
+- **`.ts` import extensions** everywhere; imports are sorted by Biome.
+- Private/protected members are prefixed with `_`. Tunable numbers live in `src/utils/constants.ts`.
 
 ## Architecture
 
 ```
 src/
-├── main.ts                  # Entry point: registers scenes, runs appEntity.setup(), switches to "title"
+├── main.ts                  # Entry point: creates App, sets it up, switches to "title"
 ├── core/
-│   ├── app.ts               # App (root Entity) + PixiJS Application singleton (exposed as __PIXI_APP__)
-│   └── input.ts             # InputManager singleton (AZERTY ZQSD + Gamepad polling)
-├── entities/
-│   ├── Entity.ts            # Base lifecycle node (EventEmitter, parent/children, setup/update/destroy)
-│   ├── ContainerEntity.ts   # Entity with a Pixi Container and viewport culling (onEnterViewport/onExitViewport)
-│   ├── Character.ts         # AnimatedSprite character with direction, action bubble, soundRadius
-│   ├── Player.ts            # Selectable/controllable Character with sound radius visualizer
-│   ├── Zombie.ts            # AI Character chasing player/horde noise with detection radius visualizer
-│   └── NPC.ts               # Non-player Character subclass
-├── components/
-│   ├── Button.ts            # Interactive Pixi Text button Entity
-│   ├── Sprite.ts            # Viewport-culled Pixi Sprite Entity
-│   └── Toggle.ts            # Two-state Sprite toggle Entity
+│   ├── pixi.ts              # PixiJS Application singleton (CullerPlugin, exposed as __PIXI_APP__)
+│   ├── App.ts               # Root Entity: Pixi init, ticker, input polling, scene switching
+│   ├── Entity.ts            # Base lifecycle node (EventEmitter, children, setup/update/destroy)
+│   ├── Scene.ts             # Base scene: owns a root Container, emits "switchScene"
+│   ├── input.ts             # `input` singleton (AZERTY ZQSD + gamepad, `input.movement`)
+│   └── debug.ts             # `debug` singleton, toggled with F3
 ├── scenes/
-│   ├── TitleScreen.ts       # Main menu, background music toggle, "Start new game"
-│   ├── Survival.ts          # Main gameplay scene (layered stages: floor, floorEffects, character, sky)
-│   └── Settings.ts          # (Stub) Settings scene
-├── lists/                   # Static game data & persisted settings
-│   ├── scenes.ts            # Scene registry ("title", "survival")
+│   ├── index.ts             # Scene registry (name -> class), a fresh instance per switch
+│   ├── TitleScreen.ts       # Main menu, music toggle, "Start new game"
+│   └── Survival.ts          # Gameplay: stages, camera, survivors, zombies, zombie spatial grid
+├── world/
+│   ├── Camera.ts            # World position shown at screen center + visible world rectangle
+│   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
+│   ├── Character.ts         # Animated character: direction, action/sound radius, movement
+│   ├── Survivor.ts          # Selectable survivor built from a preset (outline, action bubble)
+│   └── Zombie.ts            # Zombie AI (throttled listening, horde following)
+├── ui/
+│   ├── Button.ts            # Clickable Text
+│   └── Toggle.ts            # Two-texture toggle
+├── data/                    # Static game data & persisted settings
 │   ├── actions.ts           # Character actions & soundVolume
 │   ├── characteristics.ts   # Character stats definitions
-│   ├── characters.ts        # Playable/NPC character presets
-│   ├── settings.ts          # localStorage-backed settings + settingEmitter
-│   ├── weapons.ts           # (Stub) Weapons catalog
-│   └── weaponTypes.ts       # (Stub) Weapon categories
+│   ├── characters.ts        # Survivor presets
+│   └── settings.ts          # localStorage-backed settings + settingEmitter
 └── utils/
-    ├── Scene.ts             # Abstract Scene base class + static Scene.getScene(name)
-    ├── enums.ts             # Direction, DirectionAngle, GamepadButton, GamepadAxis, GameAction
-    ├── math.ts              # dist, angleBetween, angleToDirection, angleToPoint
+    ├── constants.ts         # Gameplay constants (tile size, radiuses, speeds, counts)
+    ├── enums.ts             # Direction, GamepadButton, GamepadAxis, GameAction
+    ├── math.ts              # dist, angleBetween, vectorAngle, angleToVector, angleToDirection
     └── random.ts            # randomInRange, randomIntInRange, randomEntry
 ```
 
-Assets live in `public/assets/` (`human.json`/`png`, `zombie.json`/`png`, `action-bubble.png`, `music-on/off.png`, `titlescreen-background.png`, `main.mp3`).
+Assets live in `public/assets/` (`human.json`/`png`, `zombie.json`/`png`, `action-bubble.png`, `music-on/off.png`, `titlescreen-background.png`, `main.mp3`). Spritesheet frame names are prefixed with the sheet name (`zombie-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
 ## Key Patterns & PixiJS v8 Guardrails
 
-- **Entity lifecycle**: `setup()` awaits `onSetup()`, recursively sets up `children`, then sets `isSetup = true`. `update(ticker)` only runs when `isSetup` is true. Adding a child to an already-setup parent triggers `entity.setup()` asynchronously.
-- **Do not destroy shared `Assets` textures**: Calling `.destroy(true)` on a `Sprite` or `Spritesheet` loaded via `Assets.load()` destroys the cached `TextureSource` for all entities. Destroy display objects with `.destroy()` (without destroying base textures) or unload via `Assets.unload()` only when safe.
-- **Avoid per-frame allocations in `onUpdate`**: Reuse `Filter` instances (e.g. `OutlineFilter`) and `Point`/`Graphics` objects rather than instantiating them every tick.
+- **Entity lifecycle**: `setup()` awaits `onSetup()`, recursively sets up `children`, then sets `isSetup = true`. `update(ticker)` only runs when `isSetup` is true. Adding a child to an already-setup parent triggers `entity.setup()` asynchronously. `removeChild()` destroys the child; `destroy()` empties `children`.
+- **Scenes are instantiated on each switch** (`new scenes[name]()`), so scene state never leaks between runs. A scene asks for a switch with `this.switchScene(name)`.
+- **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
+- **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
+- **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.
+- **Neighbour queries** go through `SpatialGrid` (rebuilt each frame in `Survival.onUpdate`), never through a full scan of `zombies`. Expensive AI decisions are throttled (`ZOMBIE_DECISION_INTERVAL_MS`).
+- **Do not destroy shared `Assets` textures**: never call `.destroy(true)` (or `{ texture: true }`) on objects using textures from `Assets.load()`. Use `.destroy()` or `.destroy({ children: true })`.
+- **Avoid per-frame allocations in `onUpdate`**: reuse `Filter` instances, `Point`s, scratch arrays and shared `GraphicsContext`s.
+- **Only `Container`s have children** in PixiJS v8: wrap a `Sprite` and its `Text` in a `Container`.
 - **PixiJS v8 `TextStyle`**: Use `stroke: { color, width }` instead of the deprecated `strokeThickness`.
-- **Vite build target**: `src/main.ts` uses top-level `await`; if targeting older browsers in `vite.config.ts`, set `build.target: "esnext"` or wrap startup in an async `main()` IIFE.
+- **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.

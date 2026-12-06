@@ -1,141 +1,119 @@
 import { Point } from "pixi.js"
-import { GameAction, GamepadAxis, GamepadButton } from "../utils/enums"
+import { GameAction, GamepadAxis, GamepadButton } from "../utils/enums.ts"
 
-export class InputManager {
-  private static instance: InputManager
-  private gamepad: Gamepad | null = null
-  private keyStates: Map<string, boolean> = new Map()
-  private deadzone = 0.1
+const DEADZONE = 0.1
 
-  // Mapping des touches du clavier
-  private readonly keyboardMap: Map<string, GameAction> = new Map([
-    ["z", GameAction.MoveUp],
-    ["s", GameAction.MoveDown],
-    ["q", GameAction.MoveLeft],
-    ["d", GameAction.MoveRight],
-    ["e", GameAction.Action],
-    ["escape", GameAction.Cancel],
-    ["enter", GameAction.Select],
-    ["tab", GameAction.Menu],
-  ])
+const keyboardMap = new Map<string, GameAction>([
+  ["z", GameAction.MoveUp],
+  ["s", GameAction.MoveDown],
+  ["q", GameAction.MoveLeft],
+  ["d", GameAction.MoveRight],
+  ["e", GameAction.Action],
+  ["escape", GameAction.Cancel],
+  ["enter", GameAction.Select],
+  ["tab", GameAction.Menu],
+])
 
-  // Mapping des boutons de la manette
-  private readonly gamepadMap: Map<GamepadButton, GameAction> = new Map([
-    [GamepadButton.A, GameAction.Action],
-    [GamepadButton.B, GameAction.Cancel],
-    [GamepadButton.X, GameAction.Select],
-    [GamepadButton.Start, GameAction.Menu],
-    [GamepadButton.DPadUp, GameAction.MoveUp],
-    [GamepadButton.DPadDown, GameAction.MoveDown],
-    [GamepadButton.DPadLeft, GameAction.MoveLeft],
-    [GamepadButton.DPadRight, GameAction.MoveRight],
-  ])
+const gamepadMap = new Map<GamepadButton, GameAction>([
+  [GamepadButton.A, GameAction.Action],
+  [GamepadButton.B, GameAction.Cancel],
+  [GamepadButton.X, GameAction.Select],
+  [GamepadButton.Start, GameAction.Menu],
+  [GamepadButton.DPadUp, GameAction.MoveUp],
+  [GamepadButton.DPadDown, GameAction.MoveDown],
+  [GamepadButton.DPadLeft, GameAction.MoveLeft],
+  [GamepadButton.DPadRight, GameAction.MoveRight],
+])
 
-  private constructor() {
-    this.setupEventListeners()
-  }
+class InputManager {
+  public readonly movement = new Point()
 
-  public static getInstance(): InputManager {
-    if (!InputManager.instance) {
-      InputManager.instance = new InputManager()
-    }
-    return InputManager.instance
-  }
+  private readonly _pressedKeys = new Set<string>()
+  private _gamepadIndex: number | null = null
+  private _gamepad: Gamepad | null = null
 
-  private setupEventListeners(): void {
-    window.addEventListener("keydown", (e) =>
-      this.keyStates.set(e.key.toLowerCase(), true),
-    )
-    window.addEventListener("keyup", (e) =>
-      this.keyStates.set(e.key.toLowerCase(), false),
-    )
-    window.addEventListener("gamepadconnected", (e) => {
-      console.log("Manette connectée:", e.gamepad)
-      this.gamepad = e.gamepad
+  public constructor() {
+    window.addEventListener("keydown", (event) => {
+      this._pressedKeys.add(event.key.toLowerCase())
     })
-    window.addEventListener("gamepaddisconnected", () => {
-      console.log("Manette déconnectée")
-      this.gamepad = null
+    window.addEventListener("keyup", (event) => {
+      this._pressedKeys.delete(event.key.toLowerCase())
+    })
+    window.addEventListener("blur", () => this._pressedKeys.clear())
+    window.addEventListener("gamepadconnected", (event) => {
+      this._gamepadIndex = event.gamepad.index
+    })
+    window.addEventListener("gamepaddisconnected", (event) => {
+      if (event.gamepad.index === this._gamepadIndex) this._gamepadIndex = null
     })
   }
 
   public update(): void {
-    // Mise à jour de l'état de la manette
-    if (this.gamepad) {
-      this.gamepad = navigator.getGamepads()?.[this.gamepad.index] || null
+    this._gamepad =
+      this._gamepadIndex === null
+        ? null
+        : (navigator.getGamepads()[this._gamepadIndex] ?? null)
+
+    let x =
+      this._digitalAxis(GameAction.MoveLeft, GameAction.MoveRight) +
+      this._stickAxis(GamepadAxis.LeftX)
+    let y =
+      this._digitalAxis(GameAction.MoveUp, GameAction.MoveDown) +
+      this._stickAxis(GamepadAxis.LeftY)
+
+    const length = Math.hypot(x, y)
+
+    if (length > 1) {
+      x /= length
+      y /= length
     }
+
+    this.movement.set(x, y)
   }
 
   public isActionPressed(action: GameAction): boolean {
-    // Vérification du clavier
-    for (const [key, mappedAction] of this.keyboardMap) {
-      if (mappedAction === action && this.keyStates.get(key)) {
-        return true
-      }
+    if (this._isDigitalPressed(action)) return true
+
+    switch (action) {
+      case GameAction.MoveRight:
+        return this._stickAxis(GamepadAxis.LeftX) > 0
+      case GameAction.MoveLeft:
+        return this._stickAxis(GamepadAxis.LeftX) < 0
+      case GameAction.MoveDown:
+        return this._stickAxis(GamepadAxis.LeftY) > 0
+      case GameAction.MoveUp:
+        return this._stickAxis(GamepadAxis.LeftY) < 0
+      default:
+        return false
+    }
+  }
+
+  private _isDigitalPressed(action: GameAction): boolean {
+    for (const [key, mappedAction] of keyboardMap) {
+      if (mappedAction === action && this._pressedKeys.has(key)) return true
     }
 
-    // Vérification de la manette
-    if (this.gamepad) {
-      // Vérification des boutons
-      for (const [button, mappedAction] of this.gamepadMap) {
-        if (mappedAction === action && this.gamepad.buttons[button].pressed) {
+    if (this._gamepad) {
+      for (const [button, mappedAction] of gamepadMap) {
+        if (mappedAction === action && this._gamepad.buttons[button]?.pressed)
           return true
-        }
-      }
-
-      // Vérification du stick analogique gauche pour les mouvements
-      const leftX = this.gamepad.axes[GamepadAxis.LeftX]
-      const leftY = this.gamepad.axes[GamepadAxis.LeftY]
-
-      if (Math.abs(leftX) > this.deadzone || Math.abs(leftY) > this.deadzone) {
-        switch (action) {
-          case GameAction.MoveRight:
-            return leftX > this.deadzone
-          case GameAction.MoveLeft:
-            return leftX < -this.deadzone
-          case GameAction.MoveDown:
-            return leftY > this.deadzone
-          case GameAction.MoveUp:
-            return leftY < -this.deadzone
-        }
       }
     }
 
     return false
   }
 
-  public getMovementVector(): Point {
-    let x = 0
-    let y = 0
+  private _digitalAxis(negative: GameAction, positive: GameAction): number {
+    return (
+      Number(this._isDigitalPressed(positive)) -
+      Number(this._isDigitalPressed(negative))
+    )
+  }
 
-    // Clavier
-    if (this.keyStates.get("q")) x -= 1
-    if (this.keyStates.get("d")) x += 1
-    if (this.keyStates.get("z")) y -= 1
-    if (this.keyStates.get("s")) y += 1
-
-    // Manette
-    if (this.gamepad) {
-      const leftX = this.gamepad.axes[GamepadAxis.LeftX]
-      const leftY = this.gamepad.axes[GamepadAxis.LeftY]
-
-      if (Math.abs(leftX) > this.deadzone) x += leftX
-      if (Math.abs(leftY) > this.deadzone) y += leftY
-
-      // D-Pad
-      if (this.gamepad.buttons[GamepadButton.DPadLeft].pressed) x -= 1
-      if (this.gamepad.buttons[GamepadButton.DPadRight].pressed) x += 1
-      if (this.gamepad.buttons[GamepadButton.DPadUp].pressed) y -= 1
-      if (this.gamepad.buttons[GamepadButton.DPadDown].pressed) y += 1
-    }
-
-    // Normalisation pour les mouvements diagonaux
-    if (x !== 0 && y !== 0) {
-      const length = Math.sqrt(x * x + y * y)
-      x /= length
-      y /= length
-    }
-
-    return new Point(x, y)
+  private _stickAxis(axis: GamepadAxis): number {
+    const value = this._gamepad?.axes[axis] ?? 0
+    return Math.abs(value) > DEADZONE ? value : 0
   }
 }
+
+export const input = new InputManager()
