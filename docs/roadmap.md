@@ -171,7 +171,7 @@ Validées et reportées dans `game-design.md` :
 2. **Mort** : **définitive**. L'issue d'une morsure dépend de la zone : extrémité amputable, tête = mort sans zombification, ailleurs = zombification certaine mais progressive ; il faut détruire le cerveau ou se débarrasser du corps avant la fin (GDD 5.2).
 3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto**, selon leur ordre et leurs préférences configurées dans le planificateur (GDD 4.1, 4.2).
 4. **Temps** : temps réel, avec un **menu de planification qui met le jeu en pause** (GDD 4.2).
-5. **Objectif** : onze voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
+5. **Objectif** : dix voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
 6. **Menace** : les zombies d'abord, puis les humains avec le temps de jeu (GDD 8.4).
 
 ### Nouvelles questions ouvertes
