@@ -1,0 +1,11 @@
+{
+  "gdd-sync": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ../.claude/hooks/check-gdd.py",
+        "timeout": 10
+      }
+    ]
+  }
+}
