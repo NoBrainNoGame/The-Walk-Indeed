@@ -54,7 +54,7 @@ But : une partie qui commence, a un enjeu et se termine.
    - Remplacer le batch de 100 zombies par un *spawner* : spawn hors champ autour de la caméra, plafond de zombies actifs, difficulté croissante avec le temps.
    - Despawn des zombies très éloignés.
 5. **Bulle d'action** (GDD 5.2) : n'afficher `_actionBubble` que pour les actions significatives (pas `idle`/`walk`).
-6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre). Tête = mort sans zombification. Sinon, infection en trois étapes : infecté (peut agir) → évanoui → réveil en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. Toute mort hors blessure à la tête mène aussi au réveil en zombie. L'amputation des extrémités arrive en phase 3 (outils et `medicine`).
+6. **Morsures & zombification** (GDD 5.2) : zone de morsure (extrémité, tête, autre). Tête = mort sans zombification. Sinon, infection en trois étapes : infecté (peut agir) → évanoui → réveil en `Zombie` à sa position, sauf si le cerveau est détruit ou le corps éliminé. Toute mort hors blessure à la tête mène aussi au réveil en zombie. Durées en temps réel (3 min + 1 min de base, modulées par `metabolism`). L'amputation des extrémités (1 min pour agir, jet de dé selon la formation médicale, hémorragie mortelle en 3 min) arrive en phase 3 avec les outils et les connaissances des personnages.
 7. **Fin de partie** (GDD 8.1) : *Game Over* à la mort du **dernier survivant** (temps survécu, zombies tués) → retour à l'écran titre.
 
 **Définition de terminé** : on lance une partie, on se bat, le bruit attire les zombies, on finit par mourir et on voit son score.
@@ -168,16 +168,16 @@ Socle commun à toutes les voies de victoire (GDD 8.4) :
 Validées et reportées dans `game-design.md` :
 
 1. **Défaite** : à la mort du **dernier survivant** (GDD 8.1).
-2. **Mort** : **définitive**. Tout humain mort se relève en zombie, sauf blessure à la tête. Morsure : extrémité amputable dans les 5 minutes (jet de dé modulé par `medicine`, de la mort en 30 minutes sans médecin qualifié à la simple perte du membre), tête = mort sans zombification, ailleurs = zombification certaine. Un infecté peut agir, puis s'évanouit, puis se réveille en zombie ; détruire le cerveau ou le corps l'en empêche (GDD 5.2).
+2. **Mort** : **définitive**. Tout humain mort se relève en zombie, sauf blessure à la tête. Morsure : extrémité amputable dans la minute (jet de dé : 15 % sans formation, 60 % premiers secours, 85 % professionnel de santé ; de la mort en 3 minutes sans médecin qualifié à la simple perte du membre), tête = mort sans zombification, ailleurs = zombification certaine. Un infecté peut agir, puis s'évanouit, puis se réveille en zombie ; détruire le cerveau ou le corps l'en empêche (GDD 5.2).
 3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto**, selon leur ordre et leurs préférences configurées dans le planificateur (GDD 4.1, 4.2).
 4. **Temps** : temps réel, avec un **menu de planification qui met le jeu en pause** (GDD 4.2).
 5. **Objectif** : dix voies de victoire, toutes retenues ; les victoires sont des accomplissements, la partie continue et les compteurs se cumulent (GDD 8.2, 8.3).
-6. **Menace** : les zombies d'abord, puis les humains à mesure que la **notoriété** du joueur grandit (GDD 8.4).
+6. **Menace** : les zombies d'abord, puis les humains à mesure que la **notoriété** du joueur grandit ; elle peut redescendre (GDD 8.4).
+8. **Temps** : toutes les durées de survie sont en **temps réel de jeu**, pause exclue (GDD 5.2).
+9. **Connaissances** : la médecine est une **connaissance issue du passé** du personnage (aucune, premiers secours, professionnel de santé), pas un niveau qui évolue (GDD 4.1).
 7. **Voie commerciale** : le Réseau marchand (troc, boutiques, caravanes, monnaie) est validé (GDD 8.3).
 
 ### Nouvelles questions ouvertes
 
-1. **Durées de la zombification** : combien de temps avant l'évanouissement, puis avant le réveil en zombie ? Fixes, ou variables selon la zone de morsure et `metabolism` ?
-2. **Unité de temps** : les « 5 minutes » d'amputation et les « 30 minutes » d'hémorragie sont-elles en temps réel de jeu (hors pause) ou en temps du monde (avec un cycle jour/nuit accéléré) ?
-3. **Médecin qualifié** : à partir de quel niveau de `medicine` (proposition : 60) ? Le soin est-il lui aussi un jet de dé ?
-4. **Notoriété** : peut-elle baisser (se faire oublier, déménager, rester discret), ou ne fait-elle que monter ?
+1. **Connaissances vs caractéristiques** : le code a aujourd'hui 10 caractéristiques chiffrées de 0 à 100 (`src/data/characteristics.ts`). Faut-il remplacer **toutes** les caractéristiques par des connaissances liées au passé (métier) qui n'évoluent pas, ou seulement `medicine` (et peut-être `mechanics`, `engineering`) ? Les traits comme `charisma`, `leadership` ou `mentalHealth` restent-ils chiffrés ?
+2. **Passé des personnages** : faut-il un champ « métier d'avant » sur chaque personnage (ex. Nick Grimes : policier → premiers secours) d'où découlent ses connaissances ?

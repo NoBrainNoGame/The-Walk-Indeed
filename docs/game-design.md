@@ -45,6 +45,10 @@ Légende :
   - `carl` — **Charles Grimes** (diplomatie, charisme, leadership)
   - `daryl` — **Larry Dixon** (mécanique, métabolisme, santé mentale, leadership)
 - `[x]` **10 caractéristiques (0–100)** (`src/data/characteristics.ts`) : `diplomacy`, `leadership`, `closeCombatSkill`, `engineering`, `medicine`, `charisma`, `metabolism`, `socialEngineering`, `mechanics`, `mentalHealth`.
+- `[ ]` **Connaissances issues du passé** : certaines capacités ne sont **pas des niveaux qui évoluent** mais des **connaissances** liées au passé du personnage (métier, formation). On les a ou on ne les a pas. Premier cas validé, la médecine :
+  - **Professionnel de santé** (médecin, infirmier, ambulancier, …) : formation médicale complète.
+  - **Formé aux premiers secours** (ancien soldat, policier, pompier, …) : formation partielle.
+  - **Aucune formation** : le reste.
 - `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). `[ ]` Caméra lissée.
 - `[ ]` **Contrôle d'un seul personnage à la fois** : le joueur incarne un seul membre du groupe (clavier/manette) et peut changer de personnage incarné à tout moment. Tous les autres membres sont en **mode auto** : leur comportement dépend de leur configuration dans le planificateur (cf. 4.2).
 
@@ -85,16 +89,27 @@ Légende :
 - `[ ]` **Mort** : la mort d'un membre du groupe est **définitive**.
 - `[ ]` **Tout le monde est infecté** : **tout humain qui meurt se relève en zombie**, quelle que soit la cause (morsure, balle, chute, faim, …), **sauf s'il meurt d'une blessure à la tête**.
 - `[ ]` **Morsures localisées** : l'issue d'une morsure dépend de la zone touchée :
-  - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** dans les **5 minutes** pour stopper l'infection (cf. amputation ci-dessous).
+  - **Extrémité** (main, bras, pied, jambe) : le membre peut être **amputé** dans la **1 minute** pour stopper l'infection (cf. amputation ci-dessous).
   - **Tête** : **mort immédiate, sans zombification**.
   - **Ailleurs** (torse, cou, …), ou extrémité non amputée à temps : **zombification certaine (100 %)**.
-- `[ ]` **Zombification progressive** d'un survivant infecté :
-  1. **Infecté** : il **peut encore agir** normalement (ordres, combat, déplacement).
-  2. **Évanoui** : au bout d'un certain temps, il s'évanouit et ne peut plus rien faire.
-  3. **Réveil en zombie** : après un second délai, il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
+- `[ ]` **Zombification progressive** d'un survivant infecté (durées en **temps réel de jeu**, pause exclue) :
+  1. **Infecté** : il **peut encore agir** normalement (ordres, combat, déplacement) pendant **3 minutes** de base.
+  2. **Évanoui** : il s'évanouit et ne peut plus rien faire pendant **1 minute** de base.
+  3. **Réveil en zombie** : il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
+  - Les durées dépendent du **`metabolism`** : elles sont multipliées par un facteur allant de **×0,75** (métabolisme 0, l'infection gagne vite) à **×1,5** (métabolisme 100, le corps résiste). Soit de 3 min à 6 min au total.
+  - Un mort non infecté (balle, chute, faim, …) suit directement l'étape 3 après **1 minute**.
   - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps**. Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
-- `[ ]` **Amputation** : possible dans les **5 minutes** suivant la morsure d'une extrémité. Sa qualité dépend d'un **jet de dé modulé par la stat `medicine`** de celui qui opère. Le résultat est un continuum entre deux extrêmes, avec des situations intermédiaires qui mélangent les deux :
-  - **Côté échec** : le blessé **se vide de son sang ou s'infecte** et **meurt au bout de 30 minutes** si **aucun médecin qualifié** ne le soigne d'ici là (puis se relève en zombie, cf. règle générale).
+- `[ ]` **Amputation** : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend de la **formation médicale** de celui qui opère (cf. 4.1) :
+
+  | Formation de l'opérateur | Chance de réussite |
+  |---|---|
+  | Aucune | 15 % |
+  | Premiers secours (soldat, policier, pompier, …) | 60 % |
+  | Professionnel de santé (médecin, infirmier, …) | 85 % |
+
+  Le jet donne un résultat sur un continuum : plus il est réussi, plus on se rapproche de la perte nette du membre ; plus il est raté, plus on se rapproche de l'hémorragie mortelle. Les jets moyens mélangent les deux (ex. hémorragie lente plus une fièvre).
+  - **Côté échec** : le blessé **se vide de son sang ou s'infecte** et **meurt au bout de 3 minutes** (temps réel) si **aucun médecin qualifié** ne le soigne d'ici là (puis se relève en zombie, cf. règle générale).
+  - **Médecin qualifié** : un **professionnel de santé** stabilise le blessé à coup sûr s'il arrive à temps ; une personne **formée aux premiers secours** le stabilise avec **60 %** de chance (une seule tentative) ; sans formation, c'est impossible.
   - **Côté réussite** : **perte du membre, sans autre séquelle**.
   - **Entre les deux** : par exemple une hémorragie lente (délai plus long ou soins plus simples), une fièvre passagère, ou des malus temporaires en plus de la perte du membre.
   - La perte d'un membre est permanente et pénalise le survivant (ex. vitesse pour une jambe, armes à deux mains pour un bras).
@@ -162,6 +177,7 @@ Légende :
   - le **nombre d'humains connus** (rencontrés, recrutés, avec qui on a échangé) ;
   - la **renommée de la communauté** (taille, rayonnement, commerce, actes marquants) ;
   - les **rencontres avec d'autres groupes** humains (escouades, camps).
+- `[ ]` La notoriété **peut redescendre** : rester discret longtemps (pas de contact, pas de bruit), déménager loin de ses anciens voisins, ou faire disparaître les témoins (cohérent avec la voie criminelle).
 
 ### 8.5 Systèmes requis par les voies de victoire
 - **Population & communautés** : habitants, besoins, moral et **tension interne**.
