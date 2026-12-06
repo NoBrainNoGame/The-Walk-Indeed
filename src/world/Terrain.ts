@@ -44,6 +44,7 @@ type ChunkView = {
   cx: number
   cy: number
   floor: Container
+  lights: Container
   props: Sprite[]
   water: Sprite[]
 }
@@ -63,6 +64,8 @@ const groundFrames: Record<Ground, readonly string[]> = {
 }
 
 const VOID_TINT = 0x45405a
+const MOONLIGHT = 0x9ab4ff
+const LAMPLIGHT = 0xf2c45a
 const CHUNKS_PER_LEVEL = LEVEL_OFFSET_TILES / CHUNK_TILES
 
 const propFrames: Record<Exclude<Prop, 0>, string> = {
@@ -426,6 +429,46 @@ export default class Terrain {
     for (const [key, stacks] of entries) this._opened.set(key, stacks)
   }
 
+  /**
+   * Windows are not drawn on the walls: moonlight falls in through them,
+   * and the light of the lit ones spills outside.
+   */
+  private _showWindowLight(
+    layer: Container,
+    light: { tx: number; ty: number; lit: boolean },
+  ): void {
+    const { tx, ty, lit } = light
+    const horizontal =
+      !this._isWallTile(tx, ty - 1) && !this._isWallTile(tx, ty + 1)
+    const sides = horizontal
+      ? [
+          { dx: 0, dy: -1, rotation: Math.PI },
+          { dx: 0, dy: 1, rotation: 0 },
+        ]
+      : [
+          { dx: -1, dy: 0, rotation: Math.PI / 2 },
+          { dx: 1, dy: 0, rotation: -Math.PI / 2 },
+        ]
+    for (const { dx, dy, rotation } of sides) {
+      const ground = this.groundTile(tx + dx, ty + dy)
+      const inside = ground === Ground.Floor || ground === Ground.Stairs
+      if (!inside && !lit) continue
+      const beam = new Sprite({
+        texture: this._texture("light-beam"),
+        anchor: { x: 0.5, y: 0 },
+        position: {
+          x: (tx + 0.5 + dx * 0.5) * TILE_SIZE,
+          y: (ty + 0.5 + dy * 0.5) * TILE_SIZE,
+        },
+        rotation,
+        tint: inside ? MOONLIGHT : LAMPLIGHT,
+        alpha: inside ? 0.28 : 0.35,
+        blendMode: "add",
+      })
+      layer.addChild(beam)
+    }
+  }
+
   private _isWallTile(tx: number, ty: number): boolean {
     const ground = this.groundTile(tx, ty)
     return ground === Ground.Wall || ground === Ground.Window
@@ -489,7 +532,20 @@ export default class Terrain {
       cullable: true,
       cullableChildren: false,
     })
-    const chunkView: ChunkView = { cx, cy, floor, props: [], water: [] }
+    const lightLayer = new Container({
+      label: `lights ${cx},${cy}`,
+      cullable: true,
+      cullableChildren: false,
+    })
+    const chunkView: ChunkView = {
+      cx,
+      cy,
+      floor,
+      lights: lightLayer,
+      props: [],
+      water: [],
+    }
+    const lights: { tx: number; ty: number; lit: boolean }[] = []
     const below =
       tileLevel(cx * CHUNK_TILES) > 0
         ? this.generator.generateChunk(cx - CHUNKS_PER_LEVEL, cy)
@@ -514,16 +570,17 @@ export default class Terrain {
           if (ground === Ground.Window) {
             const tx = cx * CHUNK_TILES + lx
             const ty = cy * CHUNK_TILES + ly
-            const face = !this._isWallTile(tx, ty + 1)
-            const lit = variant === 0 ? "lit" : "dim"
-            floor.addChild(
-              new Sprite({
-                texture: this._texture(
-                  `window-${face ? "face" : "cap"}-${lit}`,
-                ),
-                position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
-              }),
-            )
+            if (!this._isWallTile(tx, ty + 1)) {
+              floor.addChild(
+                new Sprite({
+                  texture: this._texture(
+                    `window-face-${variant === 0 ? "lit" : "dim"}`,
+                  ),
+                  position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
+                }),
+              )
+            }
+            lights.push({ tx, ty, lit: variant === 0 })
           }
           continue
         }
@@ -568,12 +625,15 @@ export default class Terrain {
       }
     }
 
+    for (const light of lights) this._showWindowLight(lightLayer, light)
     this._world.floorStage.addChild(floor)
+    this._world.floorEffectsStage.addChildAt(lightLayer, 0)
     this._views.set(chunkKey(cx, cy), chunkView)
   }
 
   private _hide(key: string, chunkView: ChunkView): void {
     chunkView.floor.destroy({ children: true })
+    chunkView.lights.destroy({ children: true })
     for (const prop of chunkView.props) {
       this._propSprites.delete(prop)
       prop.destroy()

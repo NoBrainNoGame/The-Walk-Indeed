@@ -287,6 +287,23 @@ def window_overlay(face: bool, lit: bool) -> Image.Image:
     return image
 
 
+def light_beam() -> Image.Image:
+    """Light falling through a window, from the top edge downward: a
+    widening, fading trapezoid made of dithered white (tinted and added in
+    the game)."""
+    image = canvas(GRID, GRID * 2)
+    for y in range(GRID * 2):
+        t = y / (GRID * 2 - 1)
+        half = 5 + t * 6
+        density = 0.95 * (1 - t) ** 1.3
+        for x in range(GRID):
+            if abs(x + 0.5 - GRID / 2) > half:
+                continue
+            if BAYER[y % 4][x % 4] / 16 < density:
+                image.putpixel((x, y), (255, 255, 255, 255))
+    return image
+
+
 def quarters(name: str, image: Image.Image) -> dict:
     return {
         f"{name}-{corner}": (lambda x=x, y=y: image.crop((x, y, x + HALF, y + HALF)))
@@ -602,10 +619,9 @@ TILES: dict[str, Callable[[], Image.Image]] = {
         for kind in ("mid", "end")
         for key, draw in quarters(f"wq-face-{kind}", wall_face(kind)).items()
     },
+    "light-beam": light_beam,
     "window-face-lit": lambda: window_overlay(True, True),
     "window-face-dim": lambda: window_overlay(True, False),
-    "window-cap-lit": lambda: window_overlay(False, True),
-    "window-cap-dim": lambda: window_overlay(False, False),
     "stairs-up": lambda: stairs(True),
     "stairs-down": lambda: stairs(False),
     "tree": tree,
