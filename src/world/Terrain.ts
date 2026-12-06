@@ -420,6 +420,55 @@ export default class Terrain {
     for (const [key, stacks] of entries) this._opened.set(key, stacks)
   }
 
+  private _isWallTile(tx: number, ty: number): boolean {
+    const ground = this.groundTile(tx, ty)
+    return ground === Ground.Wall || ground === Ground.Window
+  }
+
+  /**
+   * A wall tile made of four quarters picked from its neighbours, like RPG
+   * Maker autotiles: each quarter looks at the side, the vertical and the
+   * diagonal neighbour of its corner. A wall with open ground below shows
+   * its brick face in its lower half.
+   */
+  private _showWall(floor: Container, tx: number, ty: number): void {
+    const x = (tx - Math.floor(tx / CHUNK_TILES) * CHUNK_TILES) * TILE_SIZE
+    const y = (ty - Math.floor(ty / CHUNK_TILES) * CHUNK_TILES) * TILE_SIZE
+    const face = !this._isWallTile(tx, ty + 1)
+    for (const sy of [-1, 1]) {
+      for (const sx of [-1, 1]) {
+        const corner = `${sy < 0 ? "t" : "b"}${sx < 0 ? "l" : "r"}`
+        const side = this._isWallTile(tx + sx, ty)
+        let kind: string
+        if (sy > 0 && face) {
+          kind = side ? "face-mid" : "face-end"
+        } else {
+          const vertical = this._isWallTile(tx, ty + sy)
+          const diagonal = this._isWallTile(tx + sx, ty + sy)
+          kind =
+            !side && !vertical
+              ? "outer"
+              : side && !vertical
+                ? "hedge"
+                : !side
+                  ? "vedge"
+                  : diagonal
+                    ? "full"
+                    : "inner"
+        }
+        floor.addChild(
+          new Sprite({
+            texture: this._texture(`wq-${kind}-${corner}`),
+            position: {
+              x: x + (sx > 0 ? TILE_SIZE / 2 : 0),
+              y: y + (sy > 0 ? TILE_SIZE / 2 : 0),
+            },
+          }),
+        )
+      }
+    }
+  }
+
   private _texture(name: string): Texture {
     const texture = this._sheet.textures[`tiles-${name}`]
     if (!texture) throw new Error(`Missing tile texture ${name}`)
@@ -453,6 +502,25 @@ export default class Terrain {
             : ground === Ground.Road
               ? (source?.variants[index] ?? RoadMarking.None)
               : (source?.variants[index] ?? 0) % frames.length
+
+        if (!isVoid && (ground === Ground.Wall || ground === Ground.Window)) {
+          this._showWall(floor, cx * CHUNK_TILES + lx, cy * CHUNK_TILES + ly)
+          if (ground === Ground.Window) {
+            const tx = cx * CHUNK_TILES + lx
+            const ty = cy * CHUNK_TILES + ly
+            const face = !this._isWallTile(tx, ty + 1)
+            const lit = variant === 0 ? "lit" : "dim"
+            floor.addChild(
+              new Sprite({
+                texture: this._texture(
+                  `window-${face ? "face" : "cap"}-${lit}`,
+                ),
+                position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
+              }),
+            )
+          }
+          continue
+        }
 
         const tile = new Sprite({
           texture: this._texture(frames[variant] ?? frames[0] ?? "grass-0"),

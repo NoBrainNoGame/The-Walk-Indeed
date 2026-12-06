@@ -206,6 +206,94 @@ def wall(window: str = "") -> Image.Image:
     return image
 
 
+WALL_CAP = rgb("#5a466c")
+WALL_CAP_LIGHT = rgb("#6c5880")
+HALF = GRID // 2
+QUARTERS = {"tl": (0, 0), "tr": (HALF, 0), "bl": (0, HALF), "br": (HALF, HALF)}
+
+
+def bricks(image: Image.Image, top: int) -> None:
+    for y in range(top, GRID):
+        for x in range(GRID):
+            row = (y - top) // 4
+            if (y - top) % 4 == 3 or (x + (row % 2) * 4) % 8 == 7:
+                image.putpixel((x, y), WALL_DARK)
+            elif (y - top) % 4 == 0:
+                image.putpixel((x, y), WALL_LIGHT)
+            else:
+                image.putpixel((x, y), WALL)
+
+
+def wall_cap(kind: str) -> Image.Image:
+    """Top of a wall seen from above, RPG Maker autotile style: `kind` says
+    which sides end (outer: all, hedge: top and bottom, vedge: left and
+    right, inner: only the corners, full: none). Cut into quarters."""
+    image = canvas(fill=WALL_CAP)
+    dither(image, WALL_CAP_LIGHT, 0.18, 21)
+    top = bottom = kind in ("outer", "hedge")
+    left = right = kind in ("outer", "vedge")
+    for i in range(GRID):
+        if top:
+            image.putpixel((i, 0), OUTLINE)
+            image.putpixel((i, 1), WALL_CAP_LIGHT)
+        if bottom:
+            image.putpixel((i, GRID - 1), OUTLINE)
+            image.putpixel((i, GRID - 2), WALL_DARK)
+        if left:
+            image.putpixel((0, i), OUTLINE)
+            image.putpixel((1, i), WALL_CAP_LIGHT)
+        if right:
+            image.putpixel((GRID - 1, i), OUTLINE)
+            image.putpixel((GRID - 2, i), WALL_DARK)
+    if kind == "inner":
+        for x, y in ((0, 0), (GRID - 1, 0), (0, GRID - 1), (GRID - 1, GRID - 1)):
+            image.putpixel((x, y), OUTLINE)
+    if kind == "outer":
+        for x, y in ((0, 0), (GRID - 1, 0), (0, GRID - 1), (GRID - 1, GRID - 1)):
+            image.putpixel((x, y), (0, 0, 0, 0))
+    return image
+
+
+def wall_face(kind: str) -> Image.Image:
+    """Lower half of a wall whose front is visible: cap on top, bricks below.
+    `end` closes both sides, `mid` runs on."""
+    image = wall_cap("hedge" if kind == "mid" else "outer")
+    bricks(image, HALF)
+    for x in range(GRID):
+        image.putpixel((x, HALF), OUTLINE)
+        image.putpixel((x, GRID - 1), OUTLINE)
+    if kind == "end":
+        for y in range(HALF, GRID):
+            image.putpixel((0, y), OUTLINE)
+            image.putpixel((GRID - 1, y), OUTLINE)
+    return image
+
+
+def window_overlay(face: bool, lit: bool) -> Image.Image:
+    image = canvas()
+    glass = WINDOW_LIT if lit else WINDOW_DIM
+    if face:
+        box(image, 6, HALF + 1, 17, GRID - 3, OUTLINE)
+        box(image, 7, HALF + 2, 16, GRID - 4, glass)
+        box(image, 11, HALF + 2, 12, GRID - 4, OUTLINE)
+        if lit:
+            box(image, 7, HALF + 2, 10, HALF + 2, MOON)
+    else:
+        box(image, 9, 4, 14, 19, OUTLINE)
+        box(image, 10, 5, 13, 18, glass)
+        box(image, 10, 11, 13, 11, OUTLINE)
+        if lit:
+            box(image, 10, 5, 10, 9, MOON)
+    return image
+
+
+def quarters(name: str, image: Image.Image) -> dict:
+    return {
+        f"{name}-{corner}": (lambda x=x, y=y: image.crop((x, y, x + HALF, y + HALF)))
+        for corner, (x, y) in QUARTERS.items()
+    }
+
+
 def stairs(up: bool) -> Image.Image:
     image = floor(11)
     box(image, 2, 1, 21, 22, OUTLINE)
@@ -504,6 +592,20 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "wall-0": wall,
     "wall-lit": lambda: wall("lit"),
     "wall-dim": lambda: wall("dim"),
+    **{
+        key: draw
+        for kind in ("outer", "hedge", "vedge", "inner", "full")
+        for key, draw in quarters(f"wq-{kind}", wall_cap(kind)).items()
+    },
+    **{
+        key: draw
+        for kind in ("mid", "end")
+        for key, draw in quarters(f"wq-face-{kind}", wall_face(kind)).items()
+    },
+    "window-face-lit": lambda: window_overlay(True, True),
+    "window-face-dim": lambda: window_overlay(True, False),
+    "window-cap-lit": lambda: window_overlay(False, True),
+    "window-cap-dim": lambda: window_overlay(False, False),
     "stairs-up": lambda: stairs(True),
     "stairs-down": lambda: stairs(False),
     "tree": tree,

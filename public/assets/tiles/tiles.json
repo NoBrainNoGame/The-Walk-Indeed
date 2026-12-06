@@ -324,259 +324,511 @@
         "h": 48
       }
     },
-    "tiles-stairs-up": {
+    "tiles-wq-outer-tl": {
       "frame": {
         "x": 864,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-stairs-down": {
+    "tiles-wq-outer-tr": {
+      "frame": {
+        "x": 888,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-outer-bl": {
       "frame": {
         "x": 912,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-tree": {
+    "tiles-wq-outer-br": {
+      "frame": {
+        "x": 936,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-hedge-tl": {
       "frame": {
         "x": 960,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-pine": {
+    "tiles-wq-hedge-tr": {
+      "frame": {
+        "x": 984,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-hedge-bl": {
       "frame": {
         "x": 1008,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-rock": {
+    "tiles-wq-hedge-br": {
+      "frame": {
+        "x": 1032,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-vedge-tl": {
       "frame": {
         "x": 1056,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-cabinet": {
+    "tiles-wq-vedge-tr": {
+      "frame": {
+        "x": 1080,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-vedge-bl": {
       "frame": {
         "x": 1104,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-cabinet-open": {
+    "tiles-wq-vedge-br": {
+      "frame": {
+        "x": 1128,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-inner-tl": {
       "frame": {
         "x": 1152,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-fridge": {
+    "tiles-wq-inner-tr": {
+      "frame": {
+        "x": 1176,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-inner-bl": {
       "frame": {
         "x": 1200,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-fridge-open": {
+    "tiles-wq-inner-br": {
+      "frame": {
+        "x": 1224,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-full-tl": {
       "frame": {
         "x": 1248,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 56
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-crate": {
+    "tiles-wq-full-tr": {
+      "frame": {
+        "x": 1272,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-full-bl": {
       "frame": {
         "x": 1296,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-crate-open": {
+    "tiles-wq-full-br": {
+      "frame": {
+        "x": 1320,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-face-mid-tl": {
       "frame": {
         "x": 1344,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-barricade": {
+    "tiles-wq-face-mid-tr": {
+      "frame": {
+        "x": 1368,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-face-mid-bl": {
       "frame": {
         "x": 1392,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-plank-wall": {
+    "tiles-wq-face-mid-br": {
+      "frame": {
+        "x": 1416,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-face-end-tl": {
       "frame": {
         "x": 1440,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 64
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-watchtower": {
+    "tiles-wq-face-end-tr": {
+      "frame": {
+        "x": 1464,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-wq-face-end-bl": {
       "frame": {
         "x": 1488,
         "y": 0,
-        "w": 48,
-        "h": 80
+        "w": 24,
+        "h": 24
       },
       "sourceSize": {
-        "w": 48,
-        "h": 80
+        "w": 24,
+        "h": 24
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 80
+        "w": 24,
+        "h": 24
       }
     },
-    "tiles-workbench": {
+    "tiles-wq-face-end-br": {
+      "frame": {
+        "x": 1512,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 24,
+        "h": 24
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 24
+      }
+    },
+    "tiles-window-face-lit": {
       "frame": {
         "x": 1536,
         "y": 0,
@@ -594,7 +846,7 @@
         "h": 48
       }
     },
-    "tiles-campfire-0": {
+    "tiles-window-face-dim": {
       "frame": {
         "x": 1584,
         "y": 0,
@@ -612,7 +864,7 @@
         "h": 48
       }
     },
-    "tiles-campfire-1": {
+    "tiles-window-cap-lit": {
       "frame": {
         "x": 1632,
         "y": 0,
@@ -630,9 +882,333 @@
         "h": 48
       }
     },
-    "tiles-site": {
+    "tiles-window-cap-dim": {
       "frame": {
         "x": 1680,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-stairs-up": {
+      "frame": {
+        "x": 1728,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-stairs-down": {
+      "frame": {
+        "x": 1776,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-tree": {
+      "frame": {
+        "x": 1824,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 64
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      }
+    },
+    "tiles-pine": {
+      "frame": {
+        "x": 1872,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 64
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      }
+    },
+    "tiles-rock": {
+      "frame": {
+        "x": 1920,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-cabinet": {
+      "frame": {
+        "x": 1968,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 56
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      }
+    },
+    "tiles-cabinet-open": {
+      "frame": {
+        "x": 2016,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 56
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      }
+    },
+    "tiles-fridge": {
+      "frame": {
+        "x": 2064,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 56
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      }
+    },
+    "tiles-fridge-open": {
+      "frame": {
+        "x": 2112,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 56
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      }
+    },
+    "tiles-crate": {
+      "frame": {
+        "x": 2160,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-crate-open": {
+      "frame": {
+        "x": 2208,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-barricade": {
+      "frame": {
+        "x": 2256,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-plank-wall": {
+      "frame": {
+        "x": 2304,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 64
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 64
+      }
+    },
+    "tiles-watchtower": {
+      "frame": {
+        "x": 2352,
+        "y": 0,
+        "w": 48,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 80
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 80
+      }
+    },
+    "tiles-workbench": {
+      "frame": {
+        "x": 2400,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-campfire-0": {
+      "frame": {
+        "x": 2448,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-campfire-1": {
+      "frame": {
+        "x": 2496,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-site": {
+      "frame": {
+        "x": 2544,
         "y": 0,
         "w": 48,
         "h": 48
@@ -663,7 +1239,7 @@
     "image": "tiles.png",
     "format": "RGBA8888",
     "size": {
-      "w": 1728,
+      "w": 2592,
       "h": 80
     },
     "scale": "1"
