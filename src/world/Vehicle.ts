@@ -153,7 +153,7 @@ export default class Vehicle extends Entity {
 
   public override async onSetup(): Promise<void> {
     this._sheet = await Assets.load<Spritesheet>(SHEET)
-    this._sprite = new Sprite({ anchor: 0.5, cullable: true })
+    this._sprite = new Sprite({ anchor: { x: 0.5, y: 1 }, cullable: true })
     this._refreshSprite()
     this._world.characterStage.addChild(this._sprite)
   }
@@ -423,7 +423,8 @@ export default class Vehicle extends Entity {
       : this.condition === "broken" && this.kind !== "car"
         ? 0x777777
         : this.tint
-    sprite.position.copyFrom(this.position)
-    sprite.zIndex = this.position.y + this.halfSize.y
+    const bottom = this.position.y + this.halfSize.y
+    sprite.position.set(this.position.x, bottom)
+    sprite.zIndex = bottom
   }
 }

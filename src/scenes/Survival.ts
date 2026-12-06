@@ -100,6 +100,7 @@ import {
   writeSave,
 } from "../world/save.ts"
 import Terrain from "../world/Terrain.ts"
+import Upright from "../world/Upright.ts"
 import Vehicle, { type VehicleSave } from "../world/Vehicle.ts"
 import Zombie from "../world/Zombie.ts"
 
@@ -150,6 +151,12 @@ export default class Survival extends Scene {
   public readonly world = new Container({ label: "world" })
 
   /**
+   * Tilted like `world` but drawn above the upright `characterStage`:
+   * effects in the air, markers, overhead bars.
+   */
+  public readonly overlay = new Container({ label: "world overlay" })
+
+  /**
    * For floors, flowers, lakes, etc.
    */
   public readonly floorStage = new Container({ label: "floor" })
@@ -177,7 +184,9 @@ export default class Survival extends Scene {
    */
   public readonly skyStage = new Container({ label: "sky" })
 
-  public readonly camera = new Camera(this.world)
+  public readonly camera = new Camera([this.world, this.overlay])
+
+  public readonly upright = new Upright(this)
 
   private readonly _start = takeStartOptions()
   private readonly _loaded =
@@ -294,11 +303,12 @@ export default class Survival extends Scene {
       this.floorStage,
       this.floorEffectsStage,
       this.effects.groundStage,
-      this.characterStage,
-      this.effects.airStage,
       this.fog.layer,
       this.effects.noiseStage,
       this.debugStage,
+    )
+    this.overlay.addChild(
+      this.effects.airStage,
       this.skyStage,
       this._planMarkers.container,
       this._prompts.container,
@@ -330,11 +340,16 @@ export default class Survival extends Scene {
     this.container.addChild(
       this._pointerCatcher,
       this.world,
+      this.characterStage,
+      this.overlay,
       this._prompts.panelLayer,
     )
     if (PERSPECTIVE_TILT > 0) {
-      this.world.filters = [new PerspectiveFilter(PERSPECTIVE_TILT)]
-      this.world.filterArea = this.camera.view
+      const filter = new PerspectiveFilter(PERSPECTIVE_TILT)
+      for (const layer of [this.world, this.overlay]) {
+        layer.filters = [filter]
+        layer.filterArea = this.camera.view
+      }
     }
 
     this.debugStage.visible = debug.enabled
@@ -358,7 +373,11 @@ export default class Survival extends Scene {
 
   public override update(ticker: Ticker): void {
     if (!this.isSetup) return
+    this._step(ticker)
+    if (this.isSetup) this.upright.project(ticker.deltaMS)
+  }
 
+  private _step(ticker: Ticker): void {
     if (
       !this.isGameOver &&
       !this._dialogue.isOpen &&
@@ -1580,7 +1599,7 @@ export default class Survival extends Scene {
     if (target === this._pointerCatcher) return true
     let node = target instanceof Container ? target : null
     while (node) {
-      if (node === this.world) return true
+      if (node === this.world || node === this.overlay) return true
       node = node.parent
     }
     return false

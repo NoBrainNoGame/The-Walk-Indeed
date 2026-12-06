@@ -18,7 +18,7 @@ export default class Camera {
    */
   public readonly view = new Rectangle()
 
-  public constructor(private readonly _world: Container) {}
+  public constructor(private readonly _layers: Container[]) {}
 
   /**
    * Moves smoothly toward `target`; the gap shrinks exponentially over time.
@@ -46,6 +46,8 @@ export default class Camera {
     this.view.width = width
     this.view.height = height
 
-    this._world.position.set(-this.view.x, -this.view.y)
+    for (const layer of this._layers) {
+      layer.position.set(-this.view.x, -this.view.y)
+    }
   }
 }

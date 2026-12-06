@@ -76,6 +76,18 @@ export default class FogOfWar {
     )
   }
 
+  /**
+   * 0: never seen, 1: remembered, 2: in sight (counting lifted tiles).
+   */
+  public tileState(tx: number, ty: number): number {
+    const own = this.isVisibleTile(tx, ty)
+      ? VISIBLE
+      : this.isExplored(tx, ty)
+        ? REMEMBERED
+        : UNSEEN
+    return Math.max(own, this.lifted.get(tileKey(tx, ty)) ?? UNSEEN)
+  }
+
   public isExplored(tx: number, ty: number): boolean {
     const cx = Math.floor(tx / CHUNK_TILES)
     const cy = Math.floor(ty / CHUNK_TILES)

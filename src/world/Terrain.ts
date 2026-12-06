@@ -37,6 +37,7 @@ import {
 } from "./generation.ts"
 import { tileLevel } from "./levels.ts"
 import { type ContainerKind, rollLoot } from "./loot.ts"
+import type { FogPart } from "./Upright.ts"
 
 const TILESET = "/assets/tiles/tiles.json"
 
@@ -46,6 +47,7 @@ type ChunkView = {
   floor: Container
   lights: Container
   props: Sprite[]
+  walls: Container[]
   water: Sprite[]
 }
 
@@ -480,9 +482,7 @@ export default class Terrain {
    * diagonal neighbour of its corner. A wall with open ground below shows
    * its brick face in its lower half.
    */
-  private _showWall(floor: Container, tx: number, ty: number): void {
-    const x = (tx - Math.floor(tx / CHUNK_TILES) * CHUNK_TILES) * TILE_SIZE
-    const y = (ty - Math.floor(ty / CHUNK_TILES) * CHUNK_TILES) * TILE_SIZE
+  private _showWall(tile: Container, tx: number, ty: number): void {
     const face = !this._isWallTile(tx, ty + 1)
     for (const sy of [-1, 1]) {
       for (const sx of [-1, 1]) {
@@ -505,12 +505,12 @@ export default class Terrain {
                     ? "full"
                     : "inner"
         }
-        floor.addChild(
+        tile.addChild(
           new Sprite({
             texture: this._texture(`wq-${kind}-${corner}`),
             position: {
-              x: x + (sx > 0 ? TILE_SIZE / 2 : 0),
-              y: y + (sy > 0 ? TILE_SIZE / 2 : 0),
+              x: sx > 0 ? TILE_SIZE / 2 : 0,
+              y: sy > 0 ? TILE_SIZE / 2 : 0,
             },
           }),
         )
@@ -543,7 +543,36 @@ export default class Terrain {
       floor,
       lights: lightLayer,
       props: [],
+      walls: [],
       water: [],
+    }
+    const wallRows = new Map<number, { row: Container; parts: FogPart[] }>()
+    const wallTile = (lx: number, ly: number): Container => {
+      let entry = wallRows.get(ly)
+      if (!entry) {
+        const bottom = cy * CHUNK_SIZE + (ly + 1) * TILE_SIZE
+        entry = {
+          row: new Container({
+            label: "walls",
+            position: { x: cx * CHUNK_SIZE, y: bottom },
+            zIndex: bottom,
+            cullable: true,
+            cullableChildren: false,
+          }),
+          parts: [],
+        }
+        wallRows.set(ly, entry)
+      }
+      const tile = new Container({
+        position: { x: lx * TILE_SIZE, y: -TILE_SIZE },
+      })
+      entry.row.addChild(tile)
+      entry.parts.push({
+        display: tile,
+        tx: cx * CHUNK_TILES + lx,
+        ty: cy * CHUNK_TILES + ly,
+      })
+      return tile
     }
     const lights: { tx: number; ty: number; lit: boolean }[] = []
     const below =
@@ -566,17 +595,17 @@ export default class Terrain {
               : (source?.variants[index] ?? 0) % frames.length
 
         if (!isVoid && (ground === Ground.Wall || ground === Ground.Window)) {
-          this._showWall(floor, cx * CHUNK_TILES + lx, cy * CHUNK_TILES + ly)
+          const tile = wallTile(lx, ly)
+          const tx = cx * CHUNK_TILES + lx
+          const ty = cy * CHUNK_TILES + ly
+          this._showWall(tile, tx, ty)
           if (ground === Ground.Window) {
-            const tx = cx * CHUNK_TILES + lx
-            const ty = cy * CHUNK_TILES + ly
             if (!this._isWallTile(tx, ty + 1)) {
-              floor.addChild(
+              tile.addChild(
                 new Sprite({
                   texture: this._texture(
                     `window-face-${variant === 0 ? "lit" : "dim"}`,
                   ),
-                  position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
                 }),
               )
             }
@@ -625,6 +654,11 @@ export default class Terrain {
       }
     }
 
+    for (const { row, parts } of wallRows.values()) {
+      this._world.upright.setFogParts(row, parts)
+      this._world.characterStage.addChild(row)
+      chunkView.walls.push(row)
+    }
     for (const light of lights) this._showWindowLight(lightLayer, light)
     this._world.floorStage.addChild(floor)
     this._world.floorEffectsStage.addChildAt(lightLayer, 0)
@@ -634,6 +668,7 @@ export default class Terrain {
   private _hide(key: string, chunkView: ChunkView): void {
     chunkView.floor.destroy({ children: true })
     chunkView.lights.destroy({ children: true })
+    for (const row of chunkView.walls) row.destroy({ children: true })
     for (const prop of chunkView.props) {
       this._propSprites.delete(prop)
       prop.destroy()

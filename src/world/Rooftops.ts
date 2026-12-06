@@ -18,7 +18,12 @@ const OUTLINE = 0x0b0716
 
 type RoofView = {
   building: Building
-  container: Container
+  /**
+   * One upright strip per row of tiles (the front, then each roof row),
+   * each planted on its own row so the roof follows the ground's tilt.
+   */
+  parts: Container[]
+  alpha: number
   /**
    * Seen from outside: shown whole while nobody sees inside.
    */
@@ -49,19 +54,19 @@ export default class Rooftops extends Entity {
     const step = ticker.deltaMS * FADE_PER_MS
     for (const view of this._views.values()) {
       const target = view.closed ? 1 : 0
-      const alpha = view.container.alpha
-      view.container.alpha =
-        alpha < target
-          ? Math.min(target, alpha + step)
-          : Math.max(target, alpha - step)
-      view.container.visible = view.container.alpha > 0
+      view.alpha =
+        view.alpha < target
+          ? Math.min(target, view.alpha + step)
+          : Math.max(target, view.alpha - step)
+      for (const part of view.parts) {
+        part.alpha = view.alpha
+        part.visible = view.alpha > 0
+      }
     }
   }
 
   public override onDestroy(): void {
-    for (const view of this._views.values()) {
-      view.container.destroy({ children: true })
-    }
+    for (const view of this._views.values()) this._remove(view)
     this._views.clear()
   }
 
@@ -98,7 +103,7 @@ export default class Rooftops extends Entity {
     }
     for (const [building, roof] of this._views) {
       if (seen.has(building)) continue
-      roof.container.destroy({ children: true })
+      this._remove(roof)
       this._views.delete(building)
     }
   }
@@ -165,6 +170,10 @@ export default class Rooftops extends Entity {
     return false
   }
 
+  private _remove(view: RoofView): void {
+    for (const part of view.parts) part.destroy({ children: true })
+  }
+
   private _create(building: Building): RoofView {
     const world = this._world
     const sheet = world.terrain.sheet
@@ -172,13 +181,21 @@ export default class Rooftops extends Entity {
     const floors = building.levels.length
     const height = floors * STOREY_HEIGHT
     const left = building.x * TILE_SIZE
+    const width = building.width * TILE_SIZE
     const bottom = (building.y + building.height) * TILE_SIZE
-    const container = new Container({
-      label: "rooftop",
-      cullable: true,
-      zIndex: bottom,
-    })
+    const parts: Container[] = []
+    const strip = (rowBottom: number) => {
+      const part = new Container({
+        label: "rooftop",
+        position: { x: left, y: rowBottom },
+        zIndex: bottom + 0.5,
+        cullable: true,
+      })
+      parts.push(part)
+      return part
+    }
 
+    const front = strip(bottom)
     const southRow = building.y + building.height - 1
     for (let floor = 0; floor < floors; floor++) {
       const layout = building.levels[floor]
@@ -199,13 +216,10 @@ export default class Rooftops extends Entity {
             world.terrain.generator.groundAt(tx - 1, southRow) !== Ground.Floor
           frame = leftHalf ? "facade-door-l" : "facade-door-r"
         }
-        container.addChild(
+        front.addChild(
           new Sprite({
             texture: texture(frame),
-            position: {
-              x: left + i * TILE_SIZE,
-              y: bottom - (floor + 1) * STOREY_HEIGHT,
-            },
+            position: { x: i * TILE_SIZE, y: -(floor + 1) * STOREY_HEIGHT },
           }),
         )
       }
@@ -217,28 +231,33 @@ export default class Rooftops extends Entity {
     for (let row = 0; row < rows; row++) {
       const frame =
         row === ridge ? "roof-ridge" : row < ridge ? "roof-n" : "roof-s"
+      const part = strip(roofTop + (row + 1) * TILE_SIZE)
       for (let i = 0; i < building.width; i++) {
-        container.addChild(
+        part.addChild(
           new Sprite({
             texture: texture(frame),
-            position: {
-              x: left + i * TILE_SIZE,
-              y: roofTop + row * TILE_SIZE,
-            },
+            position: { x: i * TILE_SIZE, y: -TILE_SIZE },
           }),
         )
       }
+      const outline = new Graphics()
+      outline
+        .rect(-3, -TILE_SIZE, 3, TILE_SIZE)
+        .rect(width, -TILE_SIZE, 3, TILE_SIZE)
+      if (row === 0) outline.rect(-3, -TILE_SIZE - 3, width + 6, 3)
+      if (row === rows - 1) {
+        outline.rect(-3, 0, width + 6, 3)
+        part.addChild(outline.fill(OUTLINE))
+        part.addChild(
+          new Graphics()
+            .rect(0, 3, width, 4)
+            .fill({ color: OUTLINE, alpha: 0.6 }),
+        )
+      } else {
+        part.addChild(outline.fill(OUTLINE))
+      }
     }
-    const width = building.width * TILE_SIZE
-    const roofBottom = roofTop + rows * TILE_SIZE
-    container.addChild(
-      new Graphics()
-        .rect(left, roofTop, width, rows * TILE_SIZE)
-        .stroke({ color: OUTLINE, width: 3, alignment: 1 })
-        .rect(left, roofBottom, width, 4)
-        .fill({ color: OUTLINE, alpha: 0.6 }),
-    )
-    world.characterStage.addChild(container)
-    return { building, container, closed: true }
+    for (const part of parts) world.characterStage.addChild(part)
+    return { building, parts, alpha: 1, closed: true }
   }
 }
