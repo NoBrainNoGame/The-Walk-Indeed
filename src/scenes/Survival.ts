@@ -15,16 +15,19 @@ import type { ZombieSprite } from "../data/sprites.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
 import Planner from "../ui/Planner.ts"
+import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   CHARACTER_FEET_RADIUS,
   CLICK_TARGET_RADIUS,
   INTERACT_RANGE,
   MELEE_ARC_DEGREES,
+  NOISE_WAVE_MIN_VOLUME,
   SEPARATION_MAX_PUSH,
   SEPARATION_STRENGTH,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
+  SOUND_RADIUS_PER_VOLUME,
   SPATIAL_GRID_CELL_SIZE,
   SPAWN_ATTEMPTS,
   TILE_SIZE,
@@ -177,6 +180,7 @@ export default class Survival extends Scene {
       this.characterStage,
       this.effects.airStage,
       this.fog.layer,
+      this.effects.noiseStage,
       this.debugStage,
       this.skyStage,
       this._planMarkers.container,
@@ -423,6 +427,25 @@ export default class Survival extends Scene {
       return true
     }
     return false
+  }
+
+  /**
+   * A loud noise at `position`: a visible wave spreads to its radius and
+   * every zombie inside walks to the source.
+   */
+  public makeNoise(position: PointData, volume: number): void {
+    if (volume < NOISE_WAVE_MIN_VOLUME) return
+    const radius = volume * SOUND_RADIUS_PER_VOLUME
+    this.effects.noiseWave(
+      position.x,
+      position.y,
+      radius,
+      volume >= 5 ? palette.title : palette.active,
+    )
+    for (const zombie of this.zombieGrid.query(position, radius, candidates)) {
+      if (zombie.isDestroyed || !zombie.isStanding) continue
+      if (dist(zombie.position, position) <= radius) zombie.hear(position)
+    }
   }
 
   public isValidTarget(target: AttackTarget): boolean {

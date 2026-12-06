@@ -9,6 +9,7 @@ import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   CRAWL_SPEED_FACTOR,
+  HORDE_RADIUS,
   ZOMBIE_ATTACK_COOLDOWN_MS,
   ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
@@ -97,6 +98,13 @@ export default class Zombie extends Character {
     }
 
     this._setTarget(hit.from)
+  }
+
+  /**
+   * Heard a loud noise: walks to its source.
+   */
+  public hear(position: PointData): void {
+    this._setTarget(position)
   }
 
   public override async onSetup(): Promise<void> {
@@ -202,50 +210,70 @@ export default class Zombie extends Character {
   }
 
   /**
-   * A small group (2-3 zombies heard) draws the zombie to the closest one,
-   * otherwise it follows the heading of the horde, preferably from a zombie
-   * already chasing a noise.
+   * A zombie that meets a horde (zombies within `HORDE_RADIUS`) follows it:
+   * it heads where the closest chasing member goes, otherwise it walks with
+   * the horde (average heading, drawn to its center). Alone, it goes to the
+   * closest zombie it hears.
    */
   private _listenToHorde(): void {
     this._world.zombieGrid.query(
       this.position,
-      this._world.maxZombieSoundRadius,
+      Math.max(HORDE_RADIUS, this._world.maxZombieSoundRadius),
       neighbours,
     )
 
-    let heardCount = 0
-    let closest: Zombie | null = null
-    let closestDistance = Number.POSITIVE_INFINITY
-    let closestChasing: Zombie | null = null
-    let closestChasingDistance = Number.POSITIVE_INFINITY
+    let hordeSize = 0
+    let headingX = 0
+    let headingY = 0
+    let centerX = 0
+    let centerY = 0
+    let leader: Zombie | null = null
+    let leaderDistance = Number.POSITIVE_INFINITY
+    let heard: Zombie | null = null
+    let heardDistance = Number.POSITIVE_INFINITY
 
     for (const zombie of neighbours) {
-      if (zombie === this || zombie.isDestroyed) continue
-
+      if (zombie === this || zombie.isDestroyed || !zombie.isStanding) continue
       const distance = dist(this.position, zombie.position)
 
-      if (distance >= zombie.soundRadius) continue
-
-      heardCount++
-
-      if (distance < closestDistance) {
-        closest = zombie
-        closestDistance = distance
-      }
-
-      if (zombie.hasTarget && distance < closestChasingDistance) {
-        closestChasing = zombie
-        closestChasingDistance = distance
+      if (distance <= HORDE_RADIUS) {
+        hordeSize++
+        const radians = (zombie.heading * Math.PI) / 180
+        headingX += Math.cos(radians)
+        headingY += Math.sin(radians)
+        centerX += zombie.position.x
+        centerY += zombie.position.y
+        if (zombie.hasTarget && distance < leaderDistance) {
+          leader = zombie
+          leaderDistance = distance
+        }
+      } else if (distance < zombie.soundRadius && distance < heardDistance) {
+        heard = zombie
+        heardDistance = distance
       }
     }
 
-    if (!closest) return
-
-    if (heardCount >= 2 && heardCount <= 3) {
-      this._setTarget(closest.position)
-    } else {
-      this.heading = (closestChasing ?? closest).heading
+    if (leader) {
+      this._setTarget(leader.target)
+      return
     }
+
+    if (hordeSize > 0) {
+      const toCenterX = centerX / hordeSize - this.position.x
+      const toCenterY = centerY / hordeSize - this.position.y
+      const length = Math.hypot(toCenterX, toCenterY) || 1
+      const pull = Math.min(1, length / HORDE_RADIUS)
+      this.heading =
+        (Math.atan2(
+          headingY / hordeSize + (toCenterY / length) * pull * 0.5,
+          headingX / hordeSize + (toCenterX / length) * pull * 0.5,
+        ) *
+          180) /
+        Math.PI
+      return
+    }
+
+    if (heard) this._setTarget(heard.position)
   }
 
   private _setTarget(position: PointData): void {

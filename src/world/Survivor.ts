@@ -39,6 +39,7 @@ import {
   INTERACT_RANGE,
   LESSON_FOLLOW_DISTANCE,
   LOST_LEG_SPEED_FACTOR,
+  NOISE_REPEAT_MS,
   PATH_REPATH_MS,
   SEARCH_DURATION_MS,
   SLOW_HEMORRHAGE_MS,
@@ -179,6 +180,7 @@ export default class Survivor extends Character {
   private _attackCooldownMs = 0
   private _teacher: Survivor | null = null
   private _search: Search | null = null
+  private _noiseCooldownMs = 0
   private readonly _brain: SurvivorBrain
   private readonly _soundVisualizer = new Graphics({ cullable: true })
   private readonly _actionBubble = new Container({
@@ -655,6 +657,16 @@ export default class Survivor extends Character {
     }
   }
 
+  /**
+   * Loud actions also make a noise in the world (a visible wave that draws
+   * the zombies around).
+   */
+  public override perform(action: ActionName, durationMs?: number): void {
+    super.perform(action, durationMs)
+    this._noiseCooldownMs = NOISE_REPEAT_MS
+    this._world.makeNoise(this.position, actions[action].soundVolume)
+  }
+
   public override async onSetup(): Promise<void> {
     await super.onSetup()
 
@@ -739,6 +751,7 @@ export default class Survivor extends Character {
     this.move(ticker)
     this._followLesson(ticker)
     this._updateSearch(ticker)
+    this._repeatNoise(ticker)
 
     this._soundVisualizer.position.copyFrom(this.position)
   }
@@ -769,6 +782,20 @@ export default class Survivor extends Character {
       this.health = 0
       this._die("bleeding")
     }
+  }
+
+  /**
+   * Long noisy work (searching, building) keeps sending waves.
+   */
+  private _repeatNoise(ticker: Ticker): void {
+    if (!this._search) return
+    this._noiseCooldownMs -= ticker.deltaMS
+    if (this._noiseCooldownMs > 0) return
+    this._noiseCooldownMs = NOISE_REPEAT_MS
+    this._world.makeNoise(
+      this.position,
+      actions[this.currentAction].soundVolume,
+    )
   }
 
   private _updateSearch(ticker: Ticker): void {

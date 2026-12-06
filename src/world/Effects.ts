@@ -3,6 +3,7 @@ import {
   Assets,
   type BitmapText,
   Container,
+  Graphics,
   Sprite,
   type Spritesheet,
   Texture,
@@ -18,6 +19,7 @@ import {
   CORPSE_LIFETIME_MS,
   CORPSE_MAX,
   FLOATING_TEXT_MS,
+  NOISE_WAVE_MS,
 } from "../utils/constants.ts"
 import { randomInRange } from "../utils/random.ts"
 import type Character from "./Character.ts"
@@ -33,6 +35,16 @@ type Particle = {
   remainingMs: number
 }
 type Floating = { text: BitmapText; remainingMs: number }
+type Wave = {
+  graphics: Graphics
+  radius: number
+  color: number
+  elapsedMs: number
+  durationMs: number
+}
+
+const WAVE_RINGS = 3
+const WAVE_RING_DELAY = 0.16
 
 /**
  * Gore and feedback in the world: corpses and blood decals on the floor,
@@ -54,6 +66,12 @@ export default class Effects extends Entity {
   private readonly _particles: Particle[] = []
   private readonly _floating: Floating[] = []
   private readonly _animations: AnimatedSprite[] = []
+  private readonly _waves: Wave[] = []
+
+  /**
+   * Above the fog: noise waves (the player must see what draws the horde).
+   */
+  public readonly noiseStage = new Container({ label: "noise" })
 
   public constructor(private readonly _world: Survival) {
     super()
@@ -105,6 +123,8 @@ export default class Effects extends Entity {
       }
     }
 
+    this._updateWaves(ticker.deltaMS)
+
     for (let i = this._animations.length - 1; i >= 0; i--) {
       this._animations[i]?.update(ticker)
     }
@@ -113,6 +133,50 @@ export default class Effects extends Entity {
   public override onDestroy(): void {
     this.groundStage.destroy({ children: true })
     this.airStage.destroy({ children: true })
+    this.noiseStage.destroy({ children: true })
+  }
+
+  /**
+   * A ring spreading from `x, y` to `radius`, fading out.
+   */
+  public noiseWave(x: number, y: number, radius: number, color: number): void {
+    const graphics = new Graphics()
+    graphics.position.set(Math.round(x), Math.round(y))
+    this.noiseStage.addChild(graphics)
+    const durationMs =
+      NOISE_WAVE_MS * Math.min(3, Math.max(1, Math.sqrt(radius / 360)))
+    this._waves.push({ graphics, radius, color, elapsedMs: 0, durationMs })
+  }
+
+  private _updateWaves(deltaMs: number): void {
+    for (let i = this._waves.length - 1; i >= 0; i--) {
+      const wave = this._waves[i]
+      if (!wave) continue
+      wave.elapsedMs += deltaMs
+      const t = wave.elapsedMs / wave.durationMs
+      const last = 1 + WAVE_RING_DELAY * (WAVE_RINGS - 1)
+      if (t >= last) {
+        wave.graphics.destroy()
+        this._waves.splice(i, 1)
+        continue
+      }
+      const graphics = wave.graphics.clear()
+      for (let ring = 0; ring < WAVE_RINGS; ring++) {
+        const local = t - ring * WAVE_RING_DELAY
+        if (local <= 0 || local >= 1) continue
+        const eased = 1 - (1 - local) ** 2
+        const radius = Math.max(2, Math.round(wave.radius * eased))
+        const alpha = (1 - local) * (ring === 0 ? 0.85 : 0.5)
+        graphics
+          .circle(0, 0, radius)
+          .stroke({ color: wave.color, width: ring === 0 ? 4 : 2, alpha })
+        if (ring === 0) {
+          graphics
+            .circle(0, 0, radius)
+            .fill({ color: wave.color, alpha: alpha * 0.1 })
+        }
+      }
+    }
   }
 
   /**

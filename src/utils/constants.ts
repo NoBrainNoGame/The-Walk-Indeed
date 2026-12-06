@@ -207,3 +207,17 @@ export const PROMPT_HOVER_GRACE_MS = 400
 export const CHARACTER_FEET_RADIUS = 10
 export const SEPARATION_STRENGTH = 0.5
 export const SEPARATION_MAX_PUSH = 3
+
+/**
+ * Loud actions (volume >= NOISE_WAVE_MIN_VOLUME) send a visible wave and
+ * draw every zombie within the wave's radius to its source.
+ */
+export const NOISE_WAVE_MIN_VOLUME = 1
+export const NOISE_WAVE_MS = 1100
+export const NOISE_REPEAT_MS = 1200
+
+/**
+ * Zombies closer than this to each other move as a horde: a zombie that
+ * meets a horde follows it.
+ */
+export const HORDE_RADIUS = TILE_SIZE * 3
