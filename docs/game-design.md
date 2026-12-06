@@ -3,6 +3,8 @@
 > **Document vivant** : ce fichier évolue en parallèle du code. Toute nouvelle fonctionnalité (mécanique, entité, scène, arme, règle de survie, UI) doit mettre à jour la section correspondante ici.
 >
 > Sources initiales : code existant dans `src/` + vision posée lors du stream Twitch fondateur ([vod-2321626013-transcript.md](./vod-2321626013-transcript.md)).
+>
+> Plan de développement par phases : [roadmap.md](./roadmap.md).
 
 ---
 
