@@ -24,6 +24,16 @@ import { moveWithCollisions } from "./collision.ts"
 
 const HIT_TINT = 0xff4444
 
+export type Gait = "walk" | "walk-noarm" | "walk-noleg" | "crawl"
+export type Pose = "lying" | "agony" | "dead" | "dead-headless"
+
+const POSE_SPEED: Record<Pose, number> = {
+  lying: 0,
+  agony: 0.06,
+  dead: 0,
+  "dead-headless": 0,
+}
+
 export default abstract class Character extends Entity {
   public readonly container = new Container({ cullable: true })
   public readonly position = new Point()
@@ -47,7 +57,9 @@ export default abstract class Character extends Entity {
   public memoryMs = 0
 
   protected _sprite!: AnimatedSprite
-  private _spritesheet!: Spritesheet
+  protected _spritesheet!: Spritesheet
+  private _gait: Gait = "walk"
+  private _pose: Pose | null = null
   private _currentAction: ActionName = "idle"
   private _actionRemainingMs = 0
   private _flashRemainingMs = 0
@@ -63,6 +75,25 @@ export default abstract class Character extends Entity {
 
   public get currentAction(): ActionName {
     return this._currentAction
+  }
+
+  public get gait(): Gait {
+    return this._gait
+  }
+
+  public get pose(): Pose | null {
+    return this._pose
+  }
+
+  /**
+   * Texture of the character's current look, used to leave a corpse behind.
+   */
+  public get frameTexture() {
+    return this._sprite?.texture ?? null
+  }
+
+  public get spritesheet(): Spritesheet | null {
+    return this._spritesheet ?? null
   }
 
   public get soundRadius(): number {
@@ -82,7 +113,7 @@ export default abstract class Character extends Entity {
     )
 
     this._sprite = new AnimatedSprite({
-      textures: this._animation(this.direction),
+      textures: this._textures(),
       autoUpdate: false,
       animationSpeed: WALK_ANIMATION_SPEED,
       anchor: 0.5,
@@ -159,11 +190,11 @@ export default abstract class Character extends Entity {
         this._world.terrain.isSolidAt,
       )
 
-    if (moving) {
+    if (moving && this._pose === null) {
       this.facingAngle = vectorAngle(this.velocity)
       this._face(angleToDirection(this.facingAngle))
       if (!this._sprite.playing) this._sprite.play()
-    } else if (this._sprite.playing) {
+    } else if (this._sprite.playing && this._pose === null) {
       this._sprite.gotoAndStop(IDLE_FRAME)
     }
 
@@ -175,14 +206,26 @@ export default abstract class Character extends Entity {
   }
 
   /**
-   * Shows the character lying on the ground (fainted or dead).
+   * Walking style: missing limbs or crawling on the ground.
    */
-  protected lieDown(): void {
-    this.velocity.set(0, 0)
-    this._sprite.gotoAndStop(IDLE_FRAME)
-    this._sprite.rotation = Math.PI / 2
-    this._actionRemainingMs = 0
-    this._setAction("idle")
+  public setGait(gait: Gait): void {
+    if (gait === this._gait) return
+    this._gait = gait
+    this._refreshTextures()
+  }
+
+  /**
+   * Shows the character on the ground (`null` to stand up again).
+   */
+  public setPose(pose: Pose | null): void {
+    if (pose === this._pose) return
+    this._pose = pose
+    if (pose) {
+      this.velocity.set(0, 0)
+      this._actionRemainingMs = 0
+      this._setAction("idle")
+    }
+    this._refreshTextures()
     this._syncContainer()
   }
 
@@ -198,15 +241,34 @@ export default abstract class Character extends Entity {
     this.emit("actionChange", action)
   }
 
-  private _animation(direction: Direction) {
-    const animation = this._spritesheet.animations[`walk-${direction}`]
-    if (!animation) throw new Error(`Missing walk-${direction} animation`)
+  private _textures() {
+    const name = this._pose ?? `${this._gait}-${this.direction}`
+    const animation = this._spritesheet.animations[name]
+    if (!animation) throw new Error(`Missing ${name} animation`)
     return animation
+  }
+
+  private _refreshTextures(): void {
+    if (!this._sprite) return
+    this._sprite.textures = this._textures()
+    if (this._pose) {
+      const speed = POSE_SPEED[this._pose]
+      this._sprite.animationSpeed = speed
+      if (speed > 0) this._sprite.play()
+      else this._sprite.gotoAndStop(0)
+    } else {
+      this._sprite.animationSpeed = WALK_ANIMATION_SPEED
+      this._sprite.gotoAndStop(IDLE_FRAME)
+    }
   }
 
   private _face(direction: Direction): void {
     if (direction === this.direction) return
     this.direction = direction
-    if (this._sprite) this._sprite.textures = this._animation(direction)
+    if (this._sprite && this._pose === null) {
+      const playing = this._sprite.playing
+      this._sprite.textures = this._textures()
+      if (playing) this._sprite.play()
+    }
   }
 }

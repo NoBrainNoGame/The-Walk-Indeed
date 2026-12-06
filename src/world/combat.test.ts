@@ -3,8 +3,10 @@ import type { Characteristics } from "../data/characteristics.ts"
 import { weapons } from "../data/weapons.ts"
 import {
   deviatedAngle,
+  goreKill,
   meleeDamage,
   meleeHitChance,
+  rollZombieGait,
   shotSpread,
   weaponSkill,
 } from "./combat.ts"
@@ -59,5 +61,19 @@ describe("weapon skills", () => {
     expect(shotSpread(weapons.pistol, 100)).toBeCloseTo(1.4)
     expect(deviatedAngle(90, 10, 0.5)).toBe(90)
     expect(deviatedAngle(90, 10, 0)).toBe(80)
+  })
+})
+
+describe("zombie bodies", () => {
+  test("most zombies walk, a few crawl or lost a limb", () => {
+    expect(rollZombieGait(0)).toBe("crawl")
+    expect(rollZombieGait(0.1)).toBe("walk-noleg")
+    expect(rollZombieGait(0.2)).toBe("walk-noarm")
+    expect(rollZombieGait(0.9)).toBe("walk")
+  })
+
+  test("firearm kills always blow the head up", () => {
+    expect(goreKill(true, false)).toBe(true)
+    expect(goreKill(false, false)).toBe(false)
   })
 })

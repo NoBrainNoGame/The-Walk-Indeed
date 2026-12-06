@@ -51,7 +51,9 @@ export default class PlanMarkers {
         const x = Math.round(point.x)
         const y = Math.round(point.y)
 
-        if (step.kind === "attack") {
+        if (step.kind === "care") {
+          graphics.rect(x - 2, y - 30, 4, 12).rect(x - 6, y - 26, 12, 4)
+        } else if (step.kind === "attack") {
           bracket(graphics, x, y, 18)
         } else if (step.kind === "search") {
           bracket(graphics, x, y, TILE_SIZE / 2)
@@ -107,6 +109,10 @@ function stepPoint(
     case "search":
       point.x = (step.spot.tx + 0.5) * TILE_SIZE
       point.y = (step.spot.ty + 0.5) * TILE_SIZE
+      return true
+    case "care":
+      point.x = step.patient.position.x
+      point.y = step.patient.position.y
       return true
   }
 }

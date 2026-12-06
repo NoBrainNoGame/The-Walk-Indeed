@@ -193,6 +193,21 @@ export default class SurvivorBrain {
       return true
     }
 
+    if (step.kind === "care") {
+      const { patient } = step
+      if (
+        patient === survivor ||
+        dist(survivor.position, patient.position) <= INTERACT_RANGE * 0.9
+      ) {
+        this._goal = null
+        survivor.care(patient)
+        survivor.completePlanStep()
+      } else {
+        this._goal = { point: patient.position, arrive: INTERACT_RANGE * 0.7 }
+      }
+      return true
+    }
+
     const { spot } = step
     if (survivor.searchProgress !== null) {
       this._planSearchStarted = true

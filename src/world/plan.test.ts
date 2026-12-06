@@ -3,6 +3,7 @@ import { PLAN_MAX_ACTIONS } from "../utils/constants.ts"
 import {
   advancePlan,
   type PlannedAction,
+  prioritizeAction,
   prunePlan,
   togglePlannedAction,
 } from "./plan.ts"
@@ -69,5 +70,35 @@ describe("plan", () => {
     ])
     advancePlan(plan, false)
     expect(plan.length).toBe(1)
+  })
+
+  test("urgent orders go first and keep the plan bounded", () => {
+    const patient = dummy()
+    const plan: PlannedAction<Dummy, Dummy>[] = []
+    for (let i = 0; i < PLAN_MAX_ACTIONS; i++) {
+      plan.push({ kind: "move", point: { x: i, y: 0 } })
+    }
+    prioritizeAction(plan, { kind: "care", patient })
+    expect(plan.length).toBe(PLAN_MAX_ACTIONS)
+    expect(plan[0]?.kind).toBe("care")
+    prioritizeAction(plan, { kind: "care", patient })
+    expect(plan.filter((step) => step.kind === "care").length).toBe(1)
+  })
+
+  test("care is dropped once the patient no longer needs it", () => {
+    const patient = dummy()
+    const plan: PlannedAction<Dummy, Dummy>[] = [
+      { kind: "care", patient },
+      { kind: "move", point: { x: 0, y: 0 } },
+    ]
+    advancePlan(plan, true)
+    expect(plan.map((step) => step.kind)).toEqual(["move"])
+    plan.unshift({ kind: "care", patient })
+    prunePlan(
+      plan,
+      () => true,
+      () => false,
+    )
+    expect(plan.map((step) => step.kind)).toEqual(["move"])
   })
 })

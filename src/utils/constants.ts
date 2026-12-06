@@ -183,3 +183,19 @@ export const TARGET_LOSE_RADIUS = TILE_SIZE * 12
  */
 export const PLAN_MAX_ACTIONS = 8
 export const PLAN_MOVE_ARRIVE = TILE_SIZE / 2
+
+export const CRAWL_HEALTH_RATIO = 0.2
+export const CRAWL_SPEED_FACTOR = 0.4
+export const AGONY_BEFORE_RISE_MS = 20_000
+export const ZOMBIE_CRAWLER_CHANCE = 0.08
+export const ZOMBIE_NO_ARM_CHANCE = 0.1
+export const ZOMBIE_NO_LEG_CHANCE = 0.05
+export const ZOMBIE_NO_LEG_SPEED_FACTOR = 0.7
+export const GORE_MELEE_CHANCE = 0.5
+export const CORPSE_LIFETIME_MS = 120_000
+export const CORPSE_FADE_MS = 5000
+export const CORPSE_MAX = 80
+export const BLOOD_PARTICLES_PER_HIT = 7
+export const BLOOD_PARTICLE_MS = 450
+export const FLOATING_TEXT_MS = 900
+export const PROMPT_HOVER_GRACE_MS = 400

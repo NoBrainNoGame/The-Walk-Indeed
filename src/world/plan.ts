@@ -15,18 +15,22 @@ export type Targetable = {
  * One step of a survivor's plan, set in the planner and carried out in
  * order. New kinds (build, repair, ...) come with the camp.
  */
-export type PlannedAction<T extends Targetable = Targetable> =
+export type PlannedAction<
+  T extends Targetable = Targetable,
+  P extends Targetable = Targetable,
+> =
   | { kind: "attack"; target: T }
   | { kind: "move"; point: PointData }
   | { kind: "search"; spot: ContainerSpot }
+  | { kind: "care"; patient: P }
 
 /**
  * Adds `action` to the plan, or removes it when the same step is already
  * planned. Returns false when the plan is full.
  */
-export function togglePlannedAction<T extends Targetable>(
-  plan: PlannedAction<T>[],
-  action: PlannedAction<T>,
+export function togglePlannedAction<T extends Targetable, P extends Targetable>(
+  plan: PlannedAction<T, P>[],
+  action: PlannedAction<T, P>,
 ): boolean {
   const index = plan.findIndex((step) => sameAction(step, action))
   if (index !== -1) {
@@ -39,35 +43,59 @@ export function togglePlannedAction<T extends Targetable>(
 }
 
 /**
- * Finishes the current step. With `repeat`, it goes back to the end of the
- * list, except attacks (their target is gone).
+ * Puts `action` first (an urgent order), moving it if already planned and
+ * dropping the last step when the plan is full.
  */
-export function advancePlan<T extends Targetable>(
-  plan: PlannedAction<T>[],
-  repeat: boolean,
+export function prioritizeAction<T extends Targetable, P extends Targetable>(
+  plan: PlannedAction<T, P>[],
+  action: PlannedAction<T, P>,
 ): void {
-  const done = plan.shift()
-  if (done && repeat && done.kind !== "attack") plan.push(done)
+  const index = plan.findIndex((step) => sameAction(step, action))
+  if (index !== -1) plan.splice(index, 1)
+  plan.unshift(action)
+  if (plan.length > PLAN_MAX_ACTIONS) plan.length = PLAN_MAX_ACTIONS
 }
 
 /**
- * Drops attacks on targets that are gone (`isValid` false).
+ * Finishes the current step. With `repeat`, it goes back to the end of the
+ * list, except attacks and care (their target is gone or treated).
  */
-export function prunePlan<T extends Targetable>(
-  plan: PlannedAction<T>[],
-  isValid: (target: T) => boolean,
+export function advancePlan<T extends Targetable, P extends Targetable>(
+  plan: PlannedAction<T, P>[],
+  repeat: boolean,
 ): void {
-  for (let i = plan.length - 1; i >= 0; i--) {
-    const step = plan[i]
-    if (step?.kind === "attack" && !isValid(step.target)) plan.splice(i, 1)
+  const done = plan.shift()
+  if (done && repeat && done.kind !== "attack" && done.kind !== "care") {
+    plan.push(done)
   }
 }
 
-function sameAction<T extends Targetable>(
-  a: PlannedAction<T>,
-  b: PlannedAction<T>,
+/**
+ * Drops attacks on targets that are gone (`isValid` false) and care for
+ * patients who no longer need it (`needsCare` false).
+ */
+export function prunePlan<T extends Targetable, P extends Targetable>(
+  plan: PlannedAction<T, P>[],
+  isValid: (target: T) => boolean,
+  needsCare: (patient: P) => boolean = (patient) => !patient.isDestroyed,
+): void {
+  for (let i = plan.length - 1; i >= 0; i--) {
+    const step = plan[i]
+    if (
+      (step?.kind === "attack" && !isValid(step.target)) ||
+      (step?.kind === "care" && !needsCare(step.patient))
+    ) {
+      plan.splice(i, 1)
+    }
+  }
+}
+
+function sameAction<T extends Targetable, P extends Targetable>(
+  a: PlannedAction<T, P>,
+  b: PlannedAction<T, P>,
 ): boolean {
   if (a.kind === "attack" && b.kind === "attack") return a.target === b.target
+  if (a.kind === "care" && b.kind === "care") return a.patient === b.patient
   if (a.kind === "search" && b.kind === "search") {
     return a.spot.tx === b.spot.tx && a.spot.ty === b.spot.ty
   }

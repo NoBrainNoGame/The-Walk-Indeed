@@ -13,10 +13,12 @@ import Scene from "../core/Scene.ts"
 import type { CharacterName } from "../data/characters.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
 import { weapons } from "../data/weapons.ts"
+import ActionPrompts from "../ui/ActionPrompts.ts"
 import Planner from "../ui/Planner.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   CLICK_TARGET_RADIUS,
+  INTERACT_RANGE,
   MELEE_ARC_DEGREES,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
@@ -34,12 +36,14 @@ import { GameAction } from "../utils/enums.ts"
 import { angleBetween, dist } from "../utils/math.ts"
 import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
+import type { Gait } from "../world/Character.ts"
 import { zombieWave } from "../world/difficulty.ts"
+import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
 import PlanMarkers from "../world/PlanMarkers.ts"
-import type { PlannedAction } from "../world/plan.ts"
+import { prioritizeAction } from "../world/plan.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
-import Survivor from "../world/Survivor.ts"
+import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
 import Terrain from "../world/Terrain.ts"
 import Zombie from "../world/Zombie.ts"
@@ -111,9 +115,12 @@ export default class Survival extends Scene {
    */
   public readonly fog = new FogOfWar(this)
 
+  public readonly effects = new Effects(this)
+
   private readonly _hud = new SurvivalHud(this)
   private readonly _planner = new Planner(this)
   private readonly _planMarkers = new PlanMarkers()
+  private readonly _prompts = new ActionPrompts(this)
 
   /**
    * Under the world: receives clicks that hit no interactive sprite, without
@@ -160,11 +167,14 @@ export default class Survival extends Scene {
     this.world.addChild(
       this.floorStage,
       this.floorEffectsStage,
+      this.effects.groundStage,
       this.characterStage,
+      this.effects.airStage,
       this.fog.layer,
       this.debugStage,
       this.skyStage,
       this._planMarkers.container,
+      this._prompts.container,
     )
     this.floorEffectsStage.addChild(
       this._watchZones,
@@ -174,10 +184,16 @@ export default class Survival extends Scene {
     this._pointerCatcher.hitArea = pixi.screen
     this._pointerCatcher.on("pointertap", this._onPointerTap, this)
     this._pointerCatcher.on("pointermove", this._onPointerMove, this)
+    this._pointerCatcher.on(
+      "globalpointermove",
+      this._prompts.onPointerMove,
+      this._prompts,
+    )
     this.container.addChild(this._pointerCatcher, this.world)
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
+    this.addChild(this.effects)
 
     await this.terrain.load()
 
@@ -204,7 +220,7 @@ export default class Survival extends Scene {
 
     this.fog.update(this.camera.view, 0, true)
 
-    this.addChild(this._hud, this._planner)
+    this.addChild(this._prompts, this._hud, this._planner)
   }
 
   public override update(ticker: Ticker): void {
@@ -216,6 +232,7 @@ export default class Survival extends Scene {
 
     if (this.paused) {
       this._hud.update(ticker)
+      this._prompts.update(ticker)
       this._planner.update(ticker)
       this._drawPlans()
       return
@@ -283,11 +300,15 @@ export default class Survival extends Scene {
    * Spawns a zombie at `position`, or on free ground just outside of the
    * visible area (none when no free spot is found).
    */
-  public addZombie(position?: PointData, sprite?: ZombieSprite): Zombie | null {
+  public addZombie(
+    position?: PointData,
+    sprite?: ZombieSprite,
+    gait?: Gait,
+  ): Zombie | null {
     const spawn = position ?? this._findOffscreenSpawn()
     if (!spawn) return null
 
-    const zombie = new Zombie(this, spawn, sprite)
+    const zombie = new Zombie(this, spawn, sprite, gait)
 
     this.zombies.push(zombie)
     this.addChild(zombie)
@@ -308,7 +329,16 @@ export default class Survival extends Scene {
 
     this.survivors.splice(index, 1)
     this.removeChild(survivor)
-    this.addZombie(survivor.position, `${survivor.preset.sprite}-zombie`)
+    const limbs = survivor.lostLimbs
+    this.addZombie(
+      survivor.position,
+      `${survivor.preset.sprite}-zombie`,
+      limbs.includes("leg")
+        ? "walk-noleg"
+        : limbs.includes("arm")
+          ? "walk-noarm"
+          : "walk",
+    )
   }
 
   /**
@@ -330,6 +360,62 @@ export default class Survival extends Scene {
     if (!survivor.canAct) return
     if (this.paused) this._planner.focus(survivor)
     else this.select(survivor)
+  }
+
+  /**
+   * Gives `actor` an order from a prompt: done at once by the incarnated
+   * survivor when in reach, otherwise put first in the actor's task list.
+   */
+  public assignTask(actor: Survivor, task: SurvivorTask): void {
+    if (!actor.canAct) return
+    if (actor.selected && !this.paused && this._doNow(actor, task)) return
+    prioritizeAction(actor.plan, task)
+    actor.tasksPaused = false
+    if (!actor.selected) {
+      this.notify(`${actor.preset.displayName}: on it`)
+    }
+  }
+
+  private _doNow(actor: Survivor, task: SurvivorTask): boolean {
+    if (task.kind === "care") {
+      const patient = task.patient
+      if (
+        patient !== actor &&
+        dist(actor.position, patient.position) > INTERACT_RANGE
+      ) {
+        return false
+      }
+      actor.care(patient)
+      return true
+    }
+    if (task.kind === "search") {
+      const center = {
+        x: (task.spot.tx + 0.5) * TILE_SIZE,
+        y: (task.spot.ty + 0.5) * TILE_SIZE,
+      }
+      if (dist(actor.position, center) > INTERACT_RANGE) return false
+      actor.interact(task.spot)
+      return true
+    }
+    if (task.kind === "attack") {
+      const weapon = weapons[actor.weapon]
+      const reach = dist(actor.position, task.target.position)
+      if (weapon.type !== "firearm" && reach > weapon.range) {
+        const firearm = actor.loadedFirearm
+        if (!firearm) return false
+        actor.equip(firearm)
+      }
+      const current = weapons[actor.weapon]
+      if (
+        current.type === "firearm" &&
+        this.shotRefusal(actor, task.target, current.range)
+      ) {
+        return false
+      }
+      actor.attack(task.target)
+      return true
+    }
+    return false
   }
 
   public isValidTarget(target: AttackTarget): boolean {
@@ -629,7 +715,7 @@ export default class Survival extends Scene {
     const survivor = this.selectedSurvivor
     if (!survivor?.canAct) return
 
-    const target = this._targetAt(this._worldPoint(event))
+    const target = this.targetAt(this._worldPoint(event))
     if (!target) return
 
     const weapon = weapons[survivor.weapon]
@@ -652,7 +738,7 @@ export default class Survival extends Scene {
     const member = this._planner.member
     if (!member) return
 
-    const target = this._targetAt(point)
+    const target = this.targetAt(point)
     if (target) {
       this._addToPlan(member, { kind: "attack", target })
       return
@@ -683,7 +769,7 @@ export default class Survival extends Scene {
     })
   }
 
-  private _addToPlan(member: Survivor, step: PlannedAction<AttackTarget>) {
+  private _addToPlan(member: Survivor, step: SurvivorTask) {
     if (!member.togglePlan(step)) this.notify("Task list full")
   }
 
@@ -697,7 +783,7 @@ export default class Survival extends Scene {
 
   private _onPointerMove(event: FederatedPointerEvent): void {
     if (this.isGameOver) return
-    const target = this._targetAt(this._worldPoint(event))
+    const target = this.targetAt(this._worldPoint(event))
     const cursor = target ? "crosshair" : this.paused ? "pointer" : "default"
     if (this._pointerCatcher.cursor !== cursor) {
       this._pointerCatcher.cursor = cursor
@@ -711,7 +797,7 @@ export default class Survival extends Scene {
     }
   }
 
-  private _targetAt(point: PointData): AttackTarget | null {
+  public targetAt(point: PointData): AttackTarget | null {
     let best: AttackTarget | null = null
     let bestDistance = CLICK_TARGET_RADIUS
 

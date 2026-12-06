@@ -24,8 +24,8 @@ import type Survival from "../scenes/Survival.ts"
 import { LESSON_DURATION_MS, PLAN_MAX_ACTIONS } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
 import { memberColor } from "../world/PlanMarkers.ts"
-import type { PlannedAction } from "../world/plan.ts"
 import type Survivor from "../world/Survivor.ts"
+import type { SurvivorTask } from "../world/Survivor.ts"
 import { PIXEL_FONT_SIZE, pixelText } from "./pixelFont.ts"
 
 const SCALE = 2
@@ -484,7 +484,7 @@ function details(survivor: Survivor): string {
   ].join("\n")
 }
 
-function describeStep(step: PlannedAction): string {
+function describeStep(step: SurvivorTask): string {
   switch (step.kind) {
     case "attack":
       return "Attack target"
@@ -492,6 +492,8 @@ function describeStep(step: PlannedAction): string {
       return "Go there"
     case "search":
       return `Search the ${step.spot.kind}`
+    case "care":
+      return `Treat ${step.patient.preset.displayName}`
   }
 }
 

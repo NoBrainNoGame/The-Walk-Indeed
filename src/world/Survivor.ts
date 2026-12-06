@@ -30,7 +30,10 @@ import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
 import { pixelText } from "../ui/pixelFont.ts"
 import {
+  AGONY_BEFORE_RISE_MS,
   AMPUTATION_WINDOW_MS,
+  CRAWL_HEALTH_RATIO,
+  CRAWL_SPEED_FACTOR,
   DEATH_RISE_DELAY_MS,
   HEMORRHAGE_MS,
   INTERACT_RANGE,
@@ -51,6 +54,8 @@ import { randomEntry } from "../utils/random.ts"
 import Character from "./Character.ts"
 import {
   deviatedAngle,
+  goreKill,
+  type Hit,
   meleeDamage,
   meleeHitChance,
   shotSpread,
@@ -100,6 +105,8 @@ export type DeathCause =
 
 export type Limb = "arm" | "leg"
 
+export type SurvivorTask = PlannedAction<AttackTarget, Survivor>
+
 export type Hemorrhage = {
   /**
    * Scene time at which the survivor bleeds out.
@@ -123,6 +130,11 @@ export default class Survivor extends Character {
   public readonly knowledges: Knowledges
   public readonly inventory: Inventory
   public readonly lostLimbs: Limb[] = []
+
+  /**
+   * The brain was destroyed with the head (no rising).
+   */
+  public headless = false
 
   /**
    * 100 when full, 0 when starving.
@@ -153,7 +165,7 @@ export default class Survivor extends Character {
   /**
    * Next actions set in the planner, carried out in order before the order.
    */
-  public readonly plan: PlannedAction<AttackTarget>[] = []
+  public readonly plan: SurvivorTask[] = []
 
   /**
    * The player took control: the task list waits until the survivor is back
@@ -364,7 +376,7 @@ export default class Survivor extends Character {
    * Adds a step to the plan, or removes it if already planned. Returns false
    * when the plan is full.
    */
-  public togglePlan(action: PlannedAction<AttackTarget>): boolean {
+  public togglePlan(action: SurvivorTask): boolean {
     return togglePlannedAction(this.plan, action)
   }
 
@@ -426,9 +438,21 @@ export default class Survivor extends Character {
         shotSpread(weapon, skill),
         Math.random(),
       )
-      this._world
-        .shoot(this, weapon.range, angle)
-        ?.receiveHit(weapon.damage, this.position)
+      this._world.effects.muzzleFlash(this.position.x, this.position.y, angle)
+      const hit = this._world.shoot(this, weapon.range, angle)
+      if (hit) {
+        hit.receiveHit({
+          damage: weapon.damage,
+          from: this.position,
+          gore: true,
+        })
+      } else {
+        this._world.effects.floatingText(
+          "MISS",
+          aimed.position.x,
+          aimed.position.y,
+        )
+      }
       return
     }
 
@@ -450,10 +474,18 @@ export default class Survivor extends Character {
 
     if (!victim) return
     if (Math.random() >= meleeHitChance(skill)) {
-      this.notify("Missed")
+      this._world.effects.floatingText(
+        "MISS",
+        victim.position.x,
+        victim.position.y,
+      )
       return
     }
-    victim.receiveHit(meleeDamage(weapon, skill), this.position)
+    victim.receiveHit({
+      damage: meleeDamage(weapon, skill),
+      from: this.position,
+      gore: goreKill(false, weapon.twoHanded === true),
+    })
   }
 
   /**
@@ -471,6 +503,12 @@ export default class Survivor extends Character {
 
     this.flash()
     this._cancelSearch()
+    this._world.effects.blood(
+      this.position.x,
+      this.position.y,
+      this.position.x,
+      this.position.y + 8,
+    )
 
     const zone = rollBiteZone(Math.random())
 
@@ -499,10 +537,19 @@ export default class Survivor extends Character {
    * Hit by another survivor: only downed bodies are targeted, to destroy the
    * brain before they rise.
    */
-  public receiveHit(_damage: number, _from: PointData): void {
+  public receiveHit(hit: Hit): void {
     if (!this.willRise) return
     this.flash()
     this.health = 0
+    this.headless = true
+    this._world.effects.headExplosion(this.position.x, this.position.y)
+    this._world.effects.blood(
+      this.position.x,
+      this.position.y,
+      hit.from.x,
+      hit.from.y,
+    )
+    this.riseAt = null
     this._die("head")
   }
 
@@ -640,10 +687,15 @@ export default class Survivor extends Character {
 
     this._updateNeeds(ticker)
     this._updateCondition()
+    this._updateLook()
 
     if (!this.canAct) return
 
-    prunePlan(this.plan, (target) => this._world.isValidTarget(target))
+    prunePlan(
+      this.plan,
+      (target) => this._world.isValidTarget(target),
+      (patient) => patient.isAlive,
+    )
 
     const steering = input.movement.x !== 0 || input.movement.y !== 0
     const tasksRunning = this.plan.length > 0 && !this.tasksPaused
@@ -783,7 +835,6 @@ export default class Survivor extends Character {
 
     patient.infection = null
     patient.lostLimbs.push(limb)
-    if (limb === "leg") patient.speed = SURVIVOR_SPEED * LOST_LEG_SPEED_FACTOR
     patient.health = Math.max(1, patient.health - 20)
     patient.flash()
     patient.refreshTint()
@@ -906,11 +957,47 @@ export default class Survivor extends Character {
     }
   }
 
+  /**
+   * Gait from lost limbs and health, pose on the ground when down.
+   */
+  private _updateLook(): void {
+    const now = this._world.time
+    const rising = (riseAt: number | null | undefined) =>
+      riseAt != null && riseAt - now < AGONY_BEFORE_RISE_MS
+
+    if (this.condition === "dead") {
+      if (this.headless) this.setPose("dead-headless")
+      else this.setPose(rising(this.riseAt) ? "agony" : "dead")
+      return
+    }
+    if (this.condition === "fainted") {
+      this.setPose(rising(this.infection?.riseAt) ? "agony" : "lying")
+      return
+    }
+
+    this.setPose(null)
+    const crawling = this.health <= this.maxHealth * CRAWL_HEALTH_RATIO
+    const noLeg = this.lostLimbs.includes("leg")
+    this.setGait(
+      crawling
+        ? "crawl"
+        : noLeg
+          ? "walk-noleg"
+          : this.lostLimbs.includes("arm")
+            ? "walk-noarm"
+            : "walk",
+    )
+    this.speed =
+      SURVIVOR_SPEED *
+      (noLeg ? LOST_LEG_SPEED_FACTOR : 1) *
+      (crawling ? CRAWL_SPEED_FACTOR : 1)
+  }
+
   private _faint(): void {
     this.condition = "fainted"
     this._search = null
     this.cancelLesson()
-    this.lieDown()
+    this.setPose("lying")
     this.refreshTint()
     this.emit("faint")
   }
@@ -933,7 +1020,7 @@ export default class Survivor extends Character {
     this.hemorrhage = null
     this._search = null
     this.cancelLesson()
-    this.lieDown()
+    this.setPose(this.headless ? "dead-headless" : "dead")
     this.refreshTint()
     this._soundVisualizer.clear()
     this.emit("death", cause)

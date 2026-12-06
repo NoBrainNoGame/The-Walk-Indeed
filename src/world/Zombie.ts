@@ -8,11 +8,13 @@ import {
 import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
+  CRAWL_SPEED_FACTOR,
   ZOMBIE_ATTACK_COOLDOWN_MS,
   ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
   ZOMBIE_DETECTION_RADIUS,
   ZOMBIE_MAX_HEALTH,
+  ZOMBIE_NO_LEG_SPEED_FACTOR,
   ZOMBIE_PATH_MAX_NODES,
   ZOMBIE_REPATH_MS,
   ZOMBIE_SPEED_RANGE,
@@ -20,7 +22,8 @@ import {
 } from "../utils/constants.ts"
 import { angleBetween, angleToVector, dist } from "../utils/math.ts"
 import { randomEntry, randomInRange } from "../utils/random.ts"
-import Character from "./Character.ts"
+import Character, { type Gait } from "./Character.ts"
+import { type Hit, rollZombieGait } from "./combat.ts"
 import PathFollower from "./PathFollower.ts"
 import type Survivor from "./Survivor.ts"
 
@@ -59,8 +62,11 @@ export default class Zombie extends Character {
     world: Survival,
     initialPosition: PointData,
     sprite: ZombieSprite = randomEntry(civilianZombieSprites),
+    private readonly _bodyGait: Gait = rollZombieGait(),
   ) {
     super(world, sprite, initialPosition)
+    if (_bodyGait === "crawl") this.speed *= CRAWL_SPEED_FACTOR
+    if (_bodyGait === "walk-noleg") this.speed *= ZOMBIE_NO_LEG_SPEED_FACTOR
     this._path = new PathFollower(
       world.terrain,
       ZOMBIE_PATH_MAX_NODES,
@@ -71,22 +77,33 @@ export default class Zombie extends Character {
   /**
    * Destroying the brain is the only way to put a zombie down for good.
    */
-  public receiveHit(damage: number, from: PointData): void {
+  public receiveHit(hit: Hit): void {
+    const effects = this._world.effects
     this.flash()
-    this.health -= damage
+    this.health -= hit.damage
+    effects.blood(this.position.x, this.position.y, hit.from.x, hit.from.y)
 
     if (this.health <= 0) {
+      if (hit.gore) {
+        effects.headExplosion(this.position.x, this.position.y)
+        this.setPose("dead-headless")
+      } else {
+        effects.splat(this.position.x, this.position.y)
+        this.setPose("dead")
+      }
+      if (this.seen) effects.addCorpse(this)
       this._world.killZombie(this)
       return
     }
 
-    this._setTarget(from)
+    this._setTarget(hit.from)
   }
 
   public override async onSetup(): Promise<void> {
     await super.onSetup()
 
     this.container.label = "zombie"
+    this.setGait(this._bodyGait)
 
     this._detectionVisualizer.position.copyFrom(this.position)
     this._world.debugStage.addChild(this._detectionVisualizer)

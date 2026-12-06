@@ -1,10 +1,16 @@
+import type { PointData } from "pixi.js"
 import type { Characteristics } from "../data/characteristics.ts"
 import type { Weapon } from "../data/weapons.ts"
 import {
+  GORE_MELEE_CHANCE,
   MELEE_DAMAGE_FACTOR_RANGE,
   MELEE_HIT_CHANCE_RANGE,
   MIN_SPREAD_SHARE,
+  ZOMBIE_CRAWLER_CHANCE,
+  ZOMBIE_NO_ARM_CHANCE,
+  ZOMBIE_NO_LEG_CHANCE,
 } from "../utils/constants.ts"
+import type { Gait } from "./Character.ts"
 
 function lerp([min, max]: readonly [number, number], t: number): number {
   return min + (max - min) * Math.min(1, Math.max(0, t))
@@ -50,4 +56,27 @@ export function deviatedAngle(
   roll: number,
 ): number {
   return aimDegrees + (roll * 2 - 1) * spreadDegrees
+}
+
+/**
+ * Damage dealt to a character, and whether a kill blows the head up.
+ */
+export type Hit = { damage: number; from: PointData; gore: boolean }
+
+export function goreKill(firearm: boolean, twoHanded: boolean): boolean {
+  return firearm || (twoHanded && Math.random() < GORE_MELEE_CHANCE)
+}
+
+/**
+ * Random body for a fresh zombie: most walk, some lost a limb or crawl.
+ */
+export function rollZombieGait(roll = Math.random()): Gait {
+  if (roll < ZOMBIE_CRAWLER_CHANCE) return "crawl"
+  if (roll < ZOMBIE_CRAWLER_CHANCE + ZOMBIE_NO_LEG_CHANCE) return "walk-noleg"
+  if (
+    roll <
+    ZOMBIE_CRAWLER_CHANCE + ZOMBIE_NO_LEG_CHANCE + ZOMBIE_NO_ARM_CHANCE
+  )
+    return "walk-noarm"
+  return "walk"
 }
