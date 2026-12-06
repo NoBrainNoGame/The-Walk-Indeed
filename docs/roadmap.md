@@ -11,13 +11,15 @@
 | Phase | Objectif | Sections GDD | Résultat jouable |
 |---|---|---|---|
 | 0 ✅ | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
-| 1 | Boucle de survie minimale | 4.1, 5.1, 5.2, 7 | Survivre le plus longtemps possible face à un afflux de zombies |
+| 1 | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
 | 2 | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
 | 3 | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
-| 4 | Troupe & ordres tactiques | 4.1, 4.2 (états) | Contrôler plusieurs survivants, veille/construction |
+| 4 | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
 | 5 | Camp & persistance | 3, 6 | Construire un camp et retrouver sa partie |
 | 6 | Rencontres & diplomatie | 4.2 | Recruter, négocier ou attaquer des survivants |
 | 7 | Événements, contenu & finitions | 3, 5.2, 7 | Version « contenu complet » |
+| 8 | Communautés, factions & zones | 8.4 | Un monde peuplé de groupes avec lesquels interagir à grande échelle |
+| 9 | Voies de victoire | 8.2, 8.3 | Gagner la partie par plusieurs chemins |
 
 ---
 
@@ -52,7 +54,8 @@ But : une partie qui commence, a un enjeu et se termine.
    - Remplacer le batch de 100 zombies par un *spawner* : spawn hors champ autour de la caméra, plafond de zombies actifs, difficulté croissante avec le temps.
    - Despawn des zombies très éloignés.
 5. **Bulle d'action** (GDD 5.2) : n'afficher `_actionBubble` que pour les actions significatives (pas `idle`/`walk`).
-6. **Fin de partie** : écran *Game Over* (temps survécu, zombies tués) → retour à l'écran titre.
+6. **Mort & zombification** (GDD 5.2) : la mort est définitive ; un survivant tué par des zombies se relève en `Zombie` à sa position.
+7. **Fin de partie** (GDD 8.1) : *Game Over* à la mort du **dernier survivant** (temps survécu, zombies tués) → retour à l'écran titre.
 
 **Définition de terminé** : on lance une partie, on se bat, le bruit attire les zombies, on finit par mourir et on voit son score.
 
@@ -85,16 +88,16 @@ But : une partie qui commence, a un enjeu et se termine.
 
 ## Phase 4 — Troupe & ordres tactiques
 
-1. **Multi-survivants** (GDD 4.1) : plusieurs `Player` contrôlables, changement de survivant (clic, `Tab`/gâchettes manette).
-2. **Suivi** : les survivants non sélectionnés suivent le leader (pathfinding simple sur la grille de tuiles, A* sur chunks chargés).
+1. **Personnage incarné** (GDD 4.1) : un seul `Survivor` contrôlé à la fois ; changement de personnage incarné (clic, gâchettes manette).
+2. **Mode auto** : les autres membres exécutent leur dernier ordre, sinon suivent le personnage incarné et se défendent (pathfinding simple sur la grille de tuiles, A* sur chunks chargés).
 3. **États exclusifs** (GDD 4.2) — machine à états par survivant :
    - *Veille ciblée* (cône orienté, détection accrue dans le cône, riposte auto).
    - *Veille globale 360°* (rayon plus court).
    - *Construction* (incompatible avec la veille).
-4. **Interface d'ordres** : menu radial ou raccourcis pour assigner un état.
+4. **Menu de planification** (GDD 4.2) : son ouverture (`Tab` / `Start`) **met le jeu en pause** ; on y donne un ordre à chaque membre (destination, état exclusif, fouille, escorte), puis on reprend. Nécessite une pause propre de la simulation (ticker du monde arrêté, UI toujours active).
 5. **Influence des caractéristiques** : `leadership` (moral/obéissance), `mentalHealth` (panique), `mechanics`/`engineering` (vitesse de construction).
 
-**Définition de terminé** : avec 3 survivants, on peut en poster 2 en veille pendant que le 3ᵉ agit.
+**Définition de terminé** : avec 3 survivants, on ouvre le menu (pause), on poste 2 membres en veille, on reprend et on incarne le 3ᵉ pendant que les autres agissent seuls.
 
 ---
 
@@ -130,12 +133,48 @@ But : une partie qui commence, a un enjeu et se termine.
 
 ---
 
-## Questions ouvertes pour le game design
+## Phase 8 — Communautés, factions & zones
 
-1. **Condition de défaite** : la partie se termine-t-elle à la mort du dernier survivant, ou du personnage principal (Nick Grimes) ?
-2. **Mort permanente** des membres de la troupe ? Zombification après morsure ?
-3. **Contrôle direct vs indirect** : le joueur dirige-t-il toujours un seul survivant au clavier, ou peut-il donner des ordres de déplacement (clic) à plusieurs ?
-4. **Temps** : jeu en temps réel pur, ou pause active pour donner des ordres ?
-5. **Objectif long terme** : survie infinie (score) ou objectifs/scénario ?
+Socle commun à toutes les voies de victoire (GDD 8.4) :
 
-Les réponses à ces questions doivent être reportées dans `game-design.md` avant d'attaquer les phases concernées (1 pour les questions 1–2, 4 pour les questions 3–4).
+1. **Communautés** : population, besoins (nourriture, eau, soins), moral et **tension interne** ; la troupe devient le noyau d'une communauté.
+2. **Lois & ordre** : définir des lois, désigner des agents, conséquences sur la tension.
+3. **Factions** : camps ennemis et **escouades itinérantes** générés par seed, avec relations et réputation.
+4. **Zones** : zones protégées vs **zones dangereuses** (plaines, villes fantômes, ruines, souterrains) et contrôle territorial.
+5. **Simulation hors champ** : les communautés lointaines évoluent de façon simplifiée (sans simuler chaque personnage) pour tenir l'échelle de 1 000 habitants.
+
+**Définition de terminé** : le monde contient plusieurs communautés vivantes ; on peut en fonder, en rejoindre, en piller.
+
+---
+
+## Phase 9 — Voies de victoire
+
+À livrer une par une, chacune avec ses compteurs et un écran de progression :
+
+1. **Diplomatique** (la Cité) : 1 000 habitants, sécurité, autosuffisance, tension maîtrisée par la loi.
+2. **Criminelle** (méthode Negan) : 10 camps, 1 000 personnes ou 100 escouades.
+3. **Religieuse** : adeptes, conversion pacifique puis conflits ; 1 000 adeptes ou sacrifices.
+4. **Scientifique** : arbre de recherche du virus anti-zombie (~1 000 étapes), laboratoire, échantillons.
+5. **Commerciale** et voies proposées (reconquête, fédération, exode, reconstruction, loup solitaire) une fois validées dans le GDD (8.3).
+
+**Définition de terminé** : chaque voie validée mène à un écran de victoire.
+
+---
+
+## Décisions de game design
+
+Validées et reportées dans `game-design.md` :
+
+1. **Défaite** : à la mort du **dernier survivant** (GDD 8.1).
+2. **Mort** : **définitive** ; un survivant tué **devient un zombie** (GDD 5.2).
+3. **Contrôle** : un seul personnage incarné à la fois ; les autres en **mode auto** exécutent les ordres donnés individuellement (GDD 4.1, 4.2).
+4. **Temps** : temps réel, avec un **menu de planification qui met le jeu en pause** (GDD 4.2).
+5. **Objectif** : plusieurs **voies de victoire** (GDD 8.2), dont des propositions à valider (GDD 8.3).
+
+### Nouvelles questions ouvertes
+
+1. **Voie commerciale** : la proposition du *Comptoir* (GDD 8.3) convient-elle ?
+2. Parmi les voies proposées (reconquête, fédération, exode, reconstruction, loup solitaire), lesquelles garder ?
+3. **Zombification** : tout survivant tué par un zombie se relève-t-il, ou seulement ceux qui ont été mordus (avec un délai d'incubation, soignable ou non) ?
+4. **Mode auto sans ordre** : un membre sans ordre doit-il suivre le personnage incarné, rester sur place ou retourner au camp ?
+5. **Voies combinées** : peut-on cumuler les compteurs de plusieurs voies (ex. adeptes religieux comptés comme habitants de la Cité) ?
