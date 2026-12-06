@@ -74,6 +74,7 @@ import {
   stabilizeChance,
 } from "./medical.ts"
 import PathFollower from "./PathFollower.ts"
+import { type PlannedAction, prunePlan, togglePlannedAction } from "./plan.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 
@@ -143,6 +144,11 @@ export default class Survivor extends Character {
     direction: 0,
   }
   public panicUntil = 0
+
+  /**
+   * Next actions set in the planner, carried out in order before the order.
+   */
+  public readonly plan: PlannedAction<AttackTarget>[] = []
   public readonly path: PathFollower
 
   private _selected = false
@@ -241,7 +247,7 @@ export default class Survivor extends Character {
    * Zombie the survivor is currently fighting in auto mode.
    */
   public get autoTarget(): AttackTarget | null {
-    return this._selected ? null : this._brain.threat
+    return this._selected && this.plan.length === 0 ? null : this._brain.threat
   }
 
   public get isPanicking(): boolean {
@@ -336,6 +342,24 @@ export default class Survivor extends Character {
       this.knowledges.needs.add("firstAid")
     }
     this._brain.reset()
+  }
+
+  /**
+   * Adds a step to the plan, or removes it if already planned. Returns false
+   * when the plan is full.
+   */
+  public togglePlan(action: PlannedAction<AttackTarget>): boolean {
+    return togglePlannedAction(this.plan, action)
+  }
+
+  /**
+   * Plan finished: the order is anchored where the survivor stands.
+   */
+  public completePlanStep(): void {
+    this.plan.shift()
+    if (this.plan.length === 0) {
+      this.setOrder(this.order.kind)
+    }
   }
 
   public switchWeapon(): void {
@@ -575,7 +599,7 @@ export default class Survivor extends Character {
     this._sprite.cursor = "pointer"
     this._sprite.on("pointertap", (event: FederatedPointerEvent) => {
       event.stopPropagation()
-      if (!this._world.paused && this.canAct) this._world.select(this)
+      this._world.onSurvivorClick(this)
     })
     this.selected = this._selected
 
@@ -601,7 +625,18 @@ export default class Survivor extends Character {
 
     if (!this.canAct) return
 
-    if (this._selected) {
+    prunePlan(this.plan, (target) => this._world.isValidTarget(target))
+
+    const steering = input.movement.x !== 0 || input.movement.y !== 0
+    if (this._selected && this.plan.length > 0 && steering) {
+      this.plan.length = 0
+      this._brain.reset()
+      this.notify("Plan cancelled")
+    }
+
+    if (this._selected && this.plan.length > 0) {
+      this._brain.update(ticker)
+    } else if (this._selected) {
       this.velocity.copyFrom(input.movement)
       if (this._search && (this.velocity.x !== 0 || this.velocity.y !== 0)) {
         this._cancelSearch()

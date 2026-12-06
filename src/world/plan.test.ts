@@ -1,0 +1,49 @@
+import { describe, expect, test } from "bun:test"
+import { PLAN_MAX_ACTIONS } from "../utils/constants.ts"
+import { type PlannedAction, prunePlan, togglePlannedAction } from "./plan.ts"
+
+type Dummy = { position: { x: number; y: number }; isDestroyed: boolean }
+
+const dummy = (): Dummy => ({ position: { x: 0, y: 0 }, isDestroyed: false })
+
+describe("plan", () => {
+  test("toggling the same target removes it", () => {
+    const plan: PlannedAction<Dummy>[] = []
+    const target = dummy()
+    togglePlannedAction(plan, { kind: "attack", target })
+    expect(plan.length).toBe(1)
+    togglePlannedAction(plan, { kind: "attack", target })
+    expect(plan.length).toBe(0)
+  })
+
+  test("the same container is only planned once", () => {
+    const plan: PlannedAction<Dummy>[] = []
+    const spot = { tx: 1, ty: 2, kind: "crate" as const }
+    togglePlannedAction(plan, { kind: "search", spot })
+    togglePlannedAction(plan, { kind: "search", spot: { ...spot } })
+    expect(plan.length).toBe(0)
+  })
+
+  test("moves always add a step, up to the limit", () => {
+    const plan: PlannedAction<Dummy>[] = []
+    for (let i = 0; i < PLAN_MAX_ACTIONS + 2; i++) {
+      togglePlannedAction(plan, { kind: "move", point: { x: 0, y: 0 } })
+    }
+    expect(plan.length).toBe(PLAN_MAX_ACTIONS)
+    expect(togglePlannedAction(plan, { kind: "attack", target: dummy() })).toBe(
+      false,
+    )
+  })
+
+  test("attacks on gone targets are dropped, other steps kept", () => {
+    const alive = dummy()
+    const dead = { ...dummy(), isDestroyed: true }
+    const plan: PlannedAction<Dummy>[] = [
+      { kind: "attack", target: dead },
+      { kind: "move", point: { x: 1, y: 1 } },
+      { kind: "attack", target: alive },
+    ]
+    prunePlan(plan, (target) => !target.isDestroyed)
+    expect(plan.map((step) => step.kind)).toEqual(["move", "attack"])
+  })
+})

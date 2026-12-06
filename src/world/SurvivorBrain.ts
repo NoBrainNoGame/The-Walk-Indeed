@@ -2,6 +2,7 @@ import type { Point, PointData, Ticker } from "pixi.js"
 import { watchDirections } from "../data/orders.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
+import type { AttackTarget } from "../scenes/Survival.ts"
 import {
   AMPUTATION_WAIT_FOR_MEDIC_MS,
   ANCHOR_LEASH,
@@ -19,6 +20,7 @@ import {
   PANIC_CHECK_MS,
   PANIC_DURATION_MS,
   PANIC_RADIUS,
+  PLAN_MOVE_ARRIVE,
   SEARCH_AREA_RADIUS,
   SELF_DEFENSE_RADIUS,
   TARGET_CHAIN_RADIUS,
@@ -55,7 +57,8 @@ function angleGap(a: number, b: number): number {
 export default class SurvivorBrain {
   private _decisionMs = Math.random() * BRAIN_DECISION_MS
   private _panicCheckMs = PANIC_CHECK_MS
-  private _threat: Zombie | null = null
+  private _threat: AttackTarget | null = null
+  private _planSearchStarted = false
   private _goal: Goal = null
   private _wanderPoint: Point | null = null
   private _wanderCooldownMs = 0
@@ -67,7 +70,7 @@ export default class SurvivorBrain {
     private readonly _world: Survival,
   ) {}
 
-  public get threat(): Zombie | null {
+  public get threat(): AttackTarget | null {
     return this._threat
   }
 
@@ -76,6 +79,7 @@ export default class SurvivorBrain {
     this._threat = null
     this._wanderPoint = null
     this._searchSpot = null
+    this._planSearchStarted = false
     this._survivor.path.clear()
   }
 
@@ -126,7 +130,8 @@ export default class SurvivorBrain {
     if (threat) {
       const distance = dist(survivor.position, threat.position)
       const healthRatio = survivor.health / survivor.maxHealth
-      const anchored = this._isAnchored()
+      const planned = threat === this._plannedTarget()
+      const anchored = this._isAnchored() && !planned
       const locked = threat === this._threat
 
       if (healthRatio < preferences.fleeBelow && distance < DEFENSIVE_RADIUS) {
@@ -160,15 +165,73 @@ export default class SurvivorBrain {
 
     this._threat = null
     if (this._takeCareOfSelf()) return
+    if (this._carryOutPlan()) return
     this._carryOutOrder()
+  }
+
+  private _plannedTarget(): AttackTarget | null {
+    const step = this._survivor.plan[0]
+    return step?.kind === "attack" ? step.target : null
+  }
+
+  /**
+   * Carries out the first move or search step of the plan (attacks are
+   * handled as locked targets). Returns false when there is none.
+   */
+  private _carryOutPlan(): boolean {
+    const survivor = this._survivor
+    const step = survivor.plan[0]
+    if (!step || step.kind === "attack") return false
+
+    if (step.kind === "move") {
+      if (dist(survivor.position, step.point) <= PLAN_MOVE_ARRIVE) {
+        this._goal = null
+        survivor.completePlanStep()
+      } else {
+        this._goal = { point: step.point, arrive: PLAN_MOVE_ARRIVE * 0.6 }
+      }
+      return true
+    }
+
+    const { spot } = step
+    if (survivor.searchProgress !== null) {
+      this._planSearchStarted = true
+      this._goal = null
+      return true
+    }
+    if (this._planSearchStarted) {
+      this._planSearchStarted = false
+      if (this._world.terrain.isOpened(spot.tx, spot.ty)) {
+        survivor.completePlanStep()
+        return true
+      }
+    }
+
+    const center = {
+      x: (spot.tx + 0.5) * TILE_SIZE,
+      y: (spot.ty + 0.5) * TILE_SIZE,
+    }
+    if (dist(survivor.position, center) <= INTERACT_RANGE * 0.9) {
+      this._goal = null
+      survivor.interact(spot)
+    } else {
+      this._goal = { point: center, arrive: INTERACT_RANGE * 0.8 }
+    }
+    return true
   }
 
   /**
    * Keeps fighting the locked zombie until it dies or gets away; once it is
    * dead, chains to the closest zombie around. Otherwise looks for one.
    */
-  private _acquireTarget(): Zombie | null {
+  private _acquireTarget(): AttackTarget | null {
     const survivor = this._survivor
+    const planned = this._plannedTarget()
+    if (planned) {
+      this._threat = planned
+      return planned
+    }
+
     const current = this._threat
 
     if (current && !current.isDestroyed) {
@@ -248,7 +311,11 @@ export default class SurvivorBrain {
     )
   }
 
-  private _engage(threat: Zombie, distance: number, anchored: boolean): void {
+  private _engage(
+    threat: AttackTarget,
+    distance: number,
+    anchored: boolean,
+  ): void {
     const survivor = this._survivor
     const firearm = this._usableFirearm()
 
@@ -324,7 +391,7 @@ export default class SurvivorBrain {
     return best
   }
 
-  private _flee(threat: Zombie): void {
+  private _flee(threat: AttackTarget): void {
     const survivor = this._survivor
     const leader = this._world.selectedSurvivor
     const away = angleBetween(threat.position, survivor.position)

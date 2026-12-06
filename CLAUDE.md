@@ -61,6 +61,8 @@ src/
 │   ├── Survivor.ts          # Survivor: inventory, weapons, orders, search, hunger, care (self/teammates), bites/infection/death, lessons
 │   ├── SurvivorBrain.ts     # Auto mode: orders, preferences, target lock & chaining, panic, medic, watch
 │   ├── PathFollower.ts      # Steering toward a goal: straight line or A* path around obstacles
+│   ├── plan.ts              # Planned actions queue (attack, move, search) per survivor (+ tests)
+│   ├── PlanMarkers.ts       # Draws every survivor's plan in the world, per-member colors
 │   ├── pathfinding.ts       # A* on the tile grid, 8 directions, no corner cutting (+ tests)
 │   ├── combat.ts            # Weapon skill from characteristics, melee hit/damage, shot spread (+ tests)
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
@@ -72,7 +74,7 @@ src/
 │   └── Zombie.ts            # Zombie AI (throttled listening, horde following, A* chasing, biting)
 ├── ui/
 │   ├── Button.ts            # Clickable pixel-font text
-│   ├── Planner.ts           # Planning menu (Tab/Start, pauses the game): orders & auto preferences
+│   ├── Planner.ts           # Planning side panel (Tab/Start, pauses, world visible): orders, plans, auto preferences
 │   ├── pixelFont.ts         # Pixel bitmap font loading + pixelText() helper
 │   └── SurvivalHud.ts       # Survival HUD and game over overlay
 ├── data/                    # Static game data & persisted settings
@@ -103,7 +105,8 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Scenes are instantiated on each switch** (`new scenes[name]()`), so scene state never leaks between runs. A scene asks for a switch with `this.switchScene(name)`.
 - **Scene time**: gameplay timers use `Survival.time` (ms, frozen on game over and while `Survival.paused`), never `Date.now()`.
 - **Pause**: while the planner is open, `Survival.update` only updates the HUD and the planner: world entities, fog and terrain are frozen.
-- **Survivor control**: the selected survivor reads input; every other one is driven by its `SurvivorBrain` (moves via `PathFollower`).
+- **Survivor control**: the selected survivor reads input (or runs its plan as autopilot); every other one is driven by its `SurvivorBrain` (moves via `PathFollower`).
+- **Pointer events**: world clicks go to `Survival._pointerCatcher`, a full-screen static container *under* the world. Never make the scene or world container `static`: Pixi would then hit-test every child (fog, tiles) and they would swallow clicks meant for sprites.
 - **World entities receive their `Survival` scene** in the constructor (`this._world`) and add their display objects to its stages (`characterStage`, `debugStage`, ...). Positions are world coordinates; `Camera` moves the scene container.
 - **Frame-rate independence**: scale per-frame movement by `ticker.deltaTime` and timers by `ticker.deltaMS`.
 - **Culling** is done by Pixi's `CullerPlugin`: set `cullable: true` on world display objects instead of adding/removing them manually.

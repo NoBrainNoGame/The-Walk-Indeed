@@ -177,3 +177,9 @@ export const AUTO_HEAL_BELOW = 0.5
 export const AMPUTATION_WAIT_FOR_MEDIC_MS = 20_000
 export const TARGET_CHAIN_RADIUS = TILE_SIZE * 7
 export const TARGET_LOSE_RADIUS = TILE_SIZE * 12
+
+/**
+ * Planned actions queued in the planner, per survivor.
+ */
+export const PLAN_MAX_ACTIONS = 6
+export const PLAN_MOVE_ARRIVE = TILE_SIZE / 2

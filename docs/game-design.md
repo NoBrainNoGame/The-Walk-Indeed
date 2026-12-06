@@ -111,12 +111,19 @@ Légende :
   - **Choix d'arme automatique** : arme à feu chargée si autorisée et si le zombie est à plus de `FIREARM_MIN_DISTANCE` (le tireur s'approche jusqu'à avoir la ligne de vue), sinon la meilleure arme de mêlée pour ses caractéristiques (dégâts × compétence).
   - **Besoins** : mange quand il a faim, se soigne sous 50 % de PV, s'ampute lui-même si aucun *Medic* n'est disponible ou s'il reste moins de 20 s.
   - **Panique** : chaque seconde, si au moins 2 + `mentalHealth`/25 zombies sont à moins de 4 tuiles, chance de paniquer de (1 − `mentalHealth`/100) × 0,5, réduite jusqu'à moitié par le `leadership` du personnage incarné s'il est à moins de 8 tuiles. Paniqué, il crie et fuit pendant 4 s (vers l'incarné si c'est à l'opposé de la menace).
-- `[x]` **Menu de planification** (`src/ui/Planner.ts`) : `Tab` / `Start` **met le jeu en pause** (temps, monde, brouillard et IA figés ; seuls le HUD et le menu vivent) ; `Tab`, `Escape` ou `B` reprennent. Navigation `Z`/`S` (ligne), `Q`/`D` ou clic (valeur), `W`/`X` (membre). Pour chaque membre : **ordre**, direction de veille, leçon, puis **préférences de mode auto** :
+- `[x]` **Menu de planification** (`src/ui/Planner.ts`) : `Tab` / `Start` **met le jeu en pause** (temps, monde, brouillard et IA figés ; seuls le HUD et le menu vivent) ; `Tab`, `Escape` ou `B` reprennent. **Le jeu reste visible** : le menu est un panneau à gauche et la caméra se centre sur le membre édité dans la partie libre de l'écran. Navigation `Z`/`S` (ligne), `Q`/`D` ou clic (valeur), `W`/`X` ou clic sur un survivant dans le monde (membre). Pour chaque membre : **ordre**, direction de veille, **plan**, leçon, puis **préférences de mode auto** :
   - **comportement par défaut** sans ordre : suivre le personnage incarné, rester sur place, errer autour (`[ ]` rentrer au camp, patrouiller : phase 5) ;
   - **attitude** : *agressif* (attaque tout zombie repéré), *défensif* (attaque ceux qui approchent à moins de 3 tuiles, ou ceux qu'il repère en veille ; défaut), *discret* (évite le combat et les armes à feu, recule) ;
   - **armes à feu** autorisées ou non (bruit) ;
   - **seuil de fuite** : jamais, 10 %, 25 % (défaut) ou 50 % des PV.
-  Le menu affiche aussi métier, caractéristiques, connaissances et besoins du membre.
+  Le menu affiche aussi le détail du plan, le métier, les caractéristiques, les connaissances et les besoins du membre.
+- `[x]` **Plan : les X prochaines actions** (`src/world/plan.ts`, `Survivor.plan`, jusqu'à `PLAN_MAX_ACTIONS` = 6 étapes par membre), en plus de l'ordre et des préférences. Pendant la pause, on clique dans le monde pour ajouter une étape au membre édité :
+  - un **zombie visible** ou un corps qui va se relever → *attaquer* : la cible est verrouillée et poursuivie par pathfinding jusqu'à sa mort, quelle que soit l'attitude et même loin de son poste ;
+  - un **meuble** exploré → *fouiller* : il s'y rend et le fouille ;
+  - un **sol** exploré et praticable → *aller là*.
+  Recliquer une étape la retire ; sur la ligne *Plan*, `Q` retire la dernière étape et `D` vide le plan. Les étapes s'exécutent dans l'ordre et **passent avant l'ordre** ; une cible morte entre-temps est retirée. En chemin, le survivant se défend normalement (selon son attitude) puis reprend son plan. Le plan fini, son ordre est réancré là où il s'arrête. Chaque plan est tracé dans le monde (ligne et repères numérotés à la couleur du membre, au-dessus du brouillard, cibles hors de vue masquées), en pause comme en jeu.
+  - Le **personnage incarné** peut aussi avoir un plan : à la reprise, il l'exécute seul (pilote automatique) ; toucher aux déplacements l'annule (« Plan cancelled »).
+  - `[ ]` Étapes à venir : actions de camp (construire, réparer, cultiver, …, phase 5), interagir avec un baril, un véhicule, un PNJ.
 
 ---
 
@@ -225,7 +232,7 @@ Légende :
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
   - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `F` fouiller, `A` manger, `C` soigner (un coéquipier blessé à portée en priorité, sinon soi-même), `W`/`X` personnage précédent/suivant, `Escape` Cancel, `Enter` Select, `Tab` planificateur). Un appui plus court qu'une frame est quand même pris en compte.
-  - Souris : clic sur un zombie pour l'attaquer (cf. 5.2), clic sur un survivant pour l'incarner, clic sur les valeurs du planificateur.
+  - Souris : clic sur un zombie pour l'attaquer (cf. 5.2), clic sur un survivant pour l'incarner ; en pause, clic dans le monde pour planifier (cf. 4.2), clic sur un survivant pour éditer son plan, clic sur les valeurs du planificateur.
   - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, X fouiller, LB manger, RB soigner, LT/RT personnage précédent/suivant, B Cancel, Start planificateur).
   - `F3` : affiche/masque les visualiseurs de debug.
 - `[x]` **HUD de survie** (`src/ui/SurvivalHud.ts`, police pixel ×2) : en haut à gauche le survivant sélectionné (nom et métier, barres segmentées de PV et de satiété, arme et munitions, états en rouge : morsure et compte à rebours, hémorragie, faim, membres perdus) ; en haut à droite le temps, les kills, les zombies actifs, la seed, la liste de la troupe (PV ou état, puis ce que fait chaque membre en mode auto : ordre, combat, leçon et progression, PANIC) et le contenu du sac avec son poids ; sous le personnage une aide contextuelle (fouiller le meuble proche, progression de la fouille, amputer avec la chance de réussite et le temps restant) ; en bas à gauche les notifications (butin, repas, soins, issues médicales), puis le rappel des contrôles. En pause, le planificateur recouvre l'écran.

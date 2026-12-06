@@ -20,16 +20,19 @@ import {
   watchDirections,
 } from "../data/orders.ts"
 import type Survival from "../scenes/Survival.ts"
-import { LESSON_DURATION_MS } from "../utils/constants.ts"
+import { LESSON_DURATION_MS, PLAN_MAX_ACTIONS } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
+import { memberColor } from "../world/PlanMarkers.ts"
+import type { PlannedAction } from "../world/plan.ts"
 import type Survivor from "../world/Survivor.ts"
 import { PIXEL_FONT_SIZE, pixelText } from "./pixelFont.ts"
 
 const SCALE = 2
-const LINE = PIXEL_FONT_SIZE * SCALE + 6
-const PANEL_WIDTH = 900
-const LABEL_WIDTH = 200
-const MAX_ROWS = 8
+const LINE = PIXEL_FONT_SIZE * SCALE + 4
+const PANEL_WIDTH = 660
+const PANEL_MARGIN = 12
+const LABEL_WIDTH = 190
+const MAX_ROWS = 9
 
 const WHITE = 0xffffff
 const MUTED = 0xa89cb8
@@ -48,8 +51,9 @@ type LessonOption = { knowledge: KnowledgeName; teacher: Survivor }
 const orderCycle = Object.keys(orderKinds) as OrderKind[]
 
 /**
- * Planning menu (Tab / Start): pauses the game and sets each survivor's
- * order and auto-mode preferences.
+ * Planning menu (Tab / Start): pauses the game, keeps the world visible and
+ * sets each survivor's order, auto-mode preferences and plan (next actions
+ * picked with the mouse in the world).
  */
 export default class Planner extends Entity {
   private readonly _container = new Container({
@@ -72,6 +76,10 @@ export default class Planner extends Entity {
 
   public override async onSetup(): Promise<void> {
     this._container.eventMode = "static"
+    this._background.eventMode = "static"
+    this._background.on("pointertap", (event: FederatedPointerEvent) =>
+      event.stopPropagation(),
+    )
     this._container.addChild(
       this._background,
       this._title,
@@ -96,8 +104,11 @@ export default class Planner extends Entity {
     }
 
     this._title.text = "PLANNING · PAUSED"
-    this._help.text =
-      "Z/S row · Q/D or click change · W/X member · Tab/Esc resume"
+    this._help.text = [
+      "Click a zombie: attack · furniture: search",
+      "ground: go there · survivor: plan for them",
+      "Z/S row · Q/D change · W/X member · Tab resume",
+    ].join("\n")
 
     this._scene.container.addChild(this._container)
   }
@@ -144,11 +155,38 @@ export default class Planner extends Entity {
     this._memberIndex = Math.max(0, index)
     this._cursor = 0
     this._container.visible = true
+    this._focusCamera()
     this._refresh()
   }
 
   public close(): void {
     this._container.visible = false
+  }
+
+  /**
+   * Survivor whose plan and settings are being edited.
+   */
+  public get member(): Survivor | null {
+    const members = this._members()
+    return members[this._memberIndex % Math.max(1, members.length)] ?? null
+  }
+
+  public focus(survivor: Survivor): void {
+    const index = this._members().indexOf(survivor)
+    if (index === -1) return
+    this._memberIndex = index
+    this._focusCamera()
+    this._refresh()
+  }
+
+  private _focusCamera(): void {
+    const member = this.member
+    if (!member) return
+    const shift = (PANEL_WIDTH + PANEL_MARGIN * 2) / 2
+    this._scene.focusCamera({
+      x: member.position.x - shift,
+      y: member.position.y,
+    })
   }
 
   private _members(): Survivor[] {
@@ -159,6 +197,7 @@ export default class Planner extends Entity {
     const count = this._members().length
     if (count === 0) return
     this._memberIndex = (this._memberIndex + step + count) % count
+    this._focusCamera()
   }
 
   private _cycle(step: number): void {
@@ -217,6 +256,15 @@ export default class Planner extends Entity {
           ),
       })
     }
+
+    rows.push({
+      label: "Plan",
+      value: `${survivor.plan.length}/${PLAN_MAX_ACTIONS} steps`,
+      cycle: (step) => {
+        if (step < 0) survivor.plan.pop()
+        else survivor.plan.length = 0
+      },
+    })
 
     const lesson = survivor.knowledges.lesson
     const teacher = survivor.teacher
@@ -294,21 +342,23 @@ export default class Planner extends Entity {
   }
 
   private _layout(survivor: Survivor | null): void {
-    const { width, height } = pixi.screen
-    const panelHeight = Math.min(height - 40, 640)
-    const left = Math.round((width - PANEL_WIDTH) / 2)
-    const top = Math.round((height - panelHeight) / 2)
+    const { height } = pixi.screen
+    const left = PANEL_MARGIN
+    const top = PANEL_MARGIN
+    const panelHeight = height - PANEL_MARGIN * 2
+    const x = left + 16
 
     this._background
       .clear()
-      .rect(0, 0, width, height)
-      .fill({ color: 0, alpha: 0.6 })
       .rect(left - 4, top - 4, PANEL_WIDTH + 8, panelHeight + 8)
       .fill(BORDER)
       .rect(left, top, PANEL_WIDTH, panelHeight)
-      .fill(PANEL)
+      .fill({ color: PANEL, alpha: 0.92 })
 
-    this._title.position.set(left + 24, top + 20)
+    this._title.position.set(x, top + 12)
+    this._title.tint = survivor
+      ? memberColor(this._scene.survivors.indexOf(survivor))
+      : HIGHLIGHT
 
     for (let i = 0; i < MAX_ROWS; i++) {
       const row = this._rows[i]
@@ -317,19 +367,22 @@ export default class Planner extends Entity {
       if (!label || !value) continue
       label.visible = value.visible = row !== undefined
       if (!row) continue
-      const y = top + 20 + LINE * (i + 2)
+      const y = top + 12 + LINE * (i + 2)
       const active = i === this._cursor
       setText(label, `${active ? "> " : "  "}${row.label}`)
       setText(value, `< ${row.value} >`)
       label.tint = active ? HIGHLIGHT : MUTED
       value.tint = active ? HIGHLIGHT : WHITE
-      label.position.set(left + 24, y)
-      value.position.set(left + 24 + LABEL_WIDTH, y)
+      label.position.set(x, y)
+      value.position.set(x + LABEL_WIDTH, y)
     }
 
-    this._details.position.set(left + 24, top + 20 + LINE * (MAX_ROWS + 3))
+    this._details.position.set(
+      x,
+      top + 12 + LINE * (Math.max(this._rows.length, 1) + 3),
+    )
     setText(this._details, survivor ? details(survivor) : "No one can act")
-    this._help.position.set(left + 24, top + panelHeight - LINE - 12)
+    this._help.position.set(x, top + panelHeight - LINE * 3 - 8)
   }
 
   private _text(tint: number): BitmapText {
@@ -389,12 +442,30 @@ function details(survivor: Survivor): string {
     .map((name) => knowledges[name].displayName)
     .join(", ")
 
+  const plan = survivor.plan.map(
+    (step, index) => `${index + 1}. ${describeStep(step)}`,
+  )
+
   return [
+    plan.length > 0 ? "Plan:" : "Plan: click in the world to add steps",
+    ...plan,
+    "",
     backgrounds[survivor.preset.background].displayName,
     ...statLines,
     `Knows: ${known || "nothing special"}`,
     `Needs: ${needs || "nothing"}`,
   ].join("\n")
+}
+
+function describeStep(step: PlannedAction): string {
+  switch (step.kind) {
+    case "attack":
+      return "Attack target"
+    case "move":
+      return "Go there"
+    case "search":
+      return `Search the ${step.spot.kind}`
+  }
 }
 
 function setText(text: BitmapText, value: string): void {

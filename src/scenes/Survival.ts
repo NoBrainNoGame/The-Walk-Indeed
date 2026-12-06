@@ -36,6 +36,8 @@ import { randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import FogOfWar from "../world/FogOfWar.ts"
+import PlanMarkers from "../world/PlanMarkers.ts"
+import type { PlannedAction } from "../world/plan.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
@@ -111,6 +113,16 @@ export default class Survival extends Scene {
 
   private readonly _hud = new SurvivalHud(this)
   private readonly _planner = new Planner(this)
+  private readonly _planMarkers = new PlanMarkers()
+
+  /**
+   * Under the world: receives clicks that hit no interactive sprite, without
+   * making every world display object hit-testable.
+   */
+  private readonly _pointerCatcher = new Container({
+    label: "pointer catcher",
+    eventMode: "static",
+  })
   private readonly _shotTracer = new Graphics()
   private readonly _watchZones = new Graphics()
   private readonly _targetMarkers = new Graphics()
@@ -133,17 +145,17 @@ export default class Survival extends Scene {
       this.fog.layer,
       this.debugStage,
       this.skyStage,
+      this._planMarkers.container,
     )
     this.floorEffectsStage.addChild(
       this._watchZones,
       this._targetMarkers,
       this._shotTracer,
     )
-    this.container.addChild(this.world)
-    this.container.eventMode = "static"
-    this.container.hitArea = pixi.screen
-    this.container.on("pointertap", this._onPointerTap, this)
-    this.container.on("pointermove", this._onPointerMove, this)
+    this._pointerCatcher.hitArea = pixi.screen
+    this._pointerCatcher.on("pointertap", this._onPointerTap, this)
+    this._pointerCatcher.on("pointermove", this._onPointerMove, this)
+    this.container.addChild(this._pointerCatcher, this.world)
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
@@ -186,6 +198,7 @@ export default class Survival extends Scene {
     if (this.paused) {
       this._hud.update(ticker)
       this._planner.update(ticker)
+      this._drawPlans()
       return
     }
 
@@ -212,6 +225,7 @@ export default class Survival extends Scene {
     this._switchSurvivorFromInput()
     this._ensureSelection()
     this._drawTroopOverlays()
+    this._drawPlans()
 
     if (!this.survivors.some((survivor) => survivor.isAlive)) {
       this.isGameOver = true
@@ -222,6 +236,7 @@ export default class Survival extends Scene {
   public override onDestroy(): void {
     debug.off("change", this._onDebugChange, this)
     this.terrain.destroy()
+    this._planMarkers.destroy()
     this.fog.destroy()
     super.onDestroy()
   }
@@ -274,6 +289,32 @@ export default class Survival extends Scene {
     this.survivors.splice(index, 1)
     this.removeChild(survivor)
     this.addZombie(survivor.position, `${survivor.preset.sprite}-zombie`)
+  }
+
+  /**
+   * Centers the view on `position` at once (used by the planner while the
+   * world is frozen).
+   */
+  public focusCamera(position: PointData): void {
+    this.camera.snap(position)
+    this.camera.update()
+    this.terrain.update(this.camera.view, 0, true)
+    this.fog.update(this.camera.view, 0, true)
+  }
+
+  /**
+   * In the planner, clicking a survivor edits their plan; otherwise it makes
+   * them the incarnated survivor.
+   */
+  public onSurvivorClick(survivor: Survivor): void {
+    if (!survivor.canAct) return
+    if (this.paused) this._planner.focus(survivor)
+    else this.select(survivor)
+  }
+
+  public isValidTarget(target: AttackTarget): boolean {
+    if (target.isDestroyed) return false
+    return target instanceof Survivor ? target.willRise : true
   }
 
   public setPaused(paused: boolean): void {
@@ -535,7 +576,11 @@ export default class Survival extends Scene {
    * nothing: no shot into the void.
    */
   private _onPointerTap(event: FederatedPointerEvent): void {
-    if (this.paused || this.isGameOver) return
+    if (this.isGameOver) return
+    if (this.paused) {
+      this._planClick(this._worldPoint(event))
+      return
+    }
     const survivor = this.selectedSurvivor
     if (!survivor?.canAct) return
 
@@ -553,13 +598,65 @@ export default class Survival extends Scene {
     survivor.attack(target)
   }
 
+  /**
+   * Adds the clicked thing to the planned member's plan: a target to attack,
+   * a container to search or an explored walkable spot to reach. Clicking a
+   * planned step again removes it.
+   */
+  private _planClick(point: PointData): void {
+    const member = this._planner.member
+    if (!member) return
+
+    const target = this._targetAt(point)
+    if (target) {
+      this._addToPlan(member, { kind: "attack", target })
+      return
+    }
+
+    const tx = Math.floor(point.x / TILE_SIZE)
+    const ty = Math.floor(point.y / TILE_SIZE)
+    if (!this.fog.isExplored(tx, ty)) return
+
+    const spot = this.terrain.findContainer(point, TILE_SIZE * 0.75)
+    if (spot) {
+      this._addToPlan(member, { kind: "search", spot })
+      return
+    }
+
+    const planned = member.plan.findIndex(
+      (step) => step.kind === "move" && dist(step.point, point) < TILE_SIZE / 2,
+    )
+    if (planned !== -1) {
+      member.plan.splice(planned, 1)
+      return
+    }
+
+    if (!this.terrain.isWalkable(point)) return
+    this._addToPlan(member, {
+      kind: "move",
+      point: { x: point.x, y: point.y },
+    })
+  }
+
+  private _addToPlan(member: Survivor, step: PlannedAction<AttackTarget>) {
+    if (!member.togglePlan(step)) this.notify("Plan full")
+  }
+
+  private _drawPlans(): void {
+    this._planMarkers.draw(
+      this.survivors,
+      this.paused ? this._planner.member : null,
+      (position) => this.fog.isVisible(position),
+    )
+  }
+
   private _onPointerMove(event: FederatedPointerEvent): void {
-    const target =
-      this.paused || this.isGameOver
-        ? null
-        : this._targetAt(this._worldPoint(event))
-    const cursor = target ? "crosshair" : "default"
-    if (this.container.cursor !== cursor) this.container.cursor = cursor
+    if (this.isGameOver) return
+    const target = this._targetAt(this._worldPoint(event))
+    const cursor = target ? "crosshair" : this.paused ? "pointer" : "default"
+    if (this._pointerCatcher.cursor !== cursor) {
+      this._pointerCatcher.cursor = cursor
+    }
   }
 
   private _worldPoint(event: FederatedPointerEvent): PointData {
