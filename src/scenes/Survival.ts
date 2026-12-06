@@ -129,8 +129,27 @@ export default class Survival extends Scene {
   private _shotTracerRemainingMs = 0
   private _spawnCooldownMs = 0
 
+  /**
+   * No incarnated survivor: the whole troop runs on its own (V / Select).
+   */
+  public troopAuto = false
+  private _lastControlled: Survivor | null = null
+
   public get selectedSurvivor(): Survivor | null {
     return this.survivors.find((survivor) => survivor.selected) ?? null
+  }
+
+  /**
+   * Who the troop follows: the incarnated survivor, or in troop auto mode
+   * the first one with tasks, else the first one able to act.
+   */
+  public get leader(): Survivor | null {
+    return (
+      this.selectedSurvivor ??
+      this.survivors.find((s) => s.canAct && s.plan.length > 0) ??
+      this.survivors.find((s) => s.canAct) ??
+      null
+    )
   }
 
   public override async onSetup(): Promise<void> {
@@ -205,7 +224,7 @@ export default class Survival extends Scene {
     super.update(ticker)
     if (!this.isSetup) return
 
-    const focus = this.selectedSurvivor
+    const focus = this.leader
     if (focus) this.camera.follow(focus.position, ticker.deltaMS)
     this.camera.update()
     this.terrain.update(this.camera.view, ticker.deltaMS)
@@ -222,6 +241,7 @@ export default class Survival extends Scene {
 
     this._spawnZombies(ticker)
     this._despawnFarZombies()
+    if (input.isActionJustPressed(GameAction.AutoMode)) this.toggleTroopAuto()
     this._switchSurvivorFromInput()
     this._ensureSelection()
     this._drawTroopOverlays()
@@ -319,14 +339,39 @@ export default class Survival extends Scene {
 
   public setPaused(paused: boolean): void {
     this.paused = paused
-    if (paused) this._planner.open()
-    else this._planner.close()
+    if (paused) {
+      this._planner.open()
+      return
+    }
+    this._planner.close()
+    for (const survivor of this.survivors) survivor.tasksPaused = false
   }
 
   public select(...survivors: Survivor[]): void {
+    if (survivors.length > 0) this.troopAuto = false
     for (const survivor of this.survivors) {
       survivor.selected = survivors.includes(survivor)
     }
+  }
+
+  /**
+   * Hands the incarnated survivor over to auto mode too (everyone carries
+   * out their tasks and orders), or takes control of the leader again.
+   */
+  public toggleTroopAuto(): void {
+    if (this.troopAuto) {
+      const previous = this._lastControlled
+      const next = previous?.canAct ? previous : this.leader
+      if (next) {
+        this.select(next)
+        this.notify(`You control ${next.preset.displayName}`)
+      }
+      return
+    }
+    this._lastControlled = this.selectedSurvivor
+    this.select()
+    this.troopAuto = true
+    this.notify("Whole troop in auto mode")
   }
 
   /**
@@ -639,7 +684,7 @@ export default class Survival extends Scene {
   }
 
   private _addToPlan(member: Survivor, step: PlannedAction<AttackTarget>) {
-    if (!member.togglePlan(step)) this.notify("Plan full")
+    if (!member.togglePlan(step)) this.notify("Task list full")
   }
 
   private _drawPlans(): void {
@@ -760,6 +805,7 @@ export default class Survival extends Scene {
   }
 
   private _ensureSelection(): void {
+    if (this.troopAuto) return
     const selected = this.selectedSurvivor
     if (selected?.canAct) return
 

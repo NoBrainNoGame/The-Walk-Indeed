@@ -36,7 +36,7 @@ const FOOD_COLOR = 0xd89a3a
 const DARK = 0x140a10
 
 const CONTROLS =
-  "ZQSD move · E/click attack · R weapon · F search · A eat · C care · W/X switch · Tab plan"
+  "ZQSD move · E/click attack · R weapon · F search · A eat · C care · W/X switch · V auto · Tab plan"
 
 type Toast = { text: BitmapText; remainingMs: number }
 
@@ -208,7 +208,12 @@ export default class SurvivalHud extends Entity {
     this._bars.visible = visible
 
     if (!survivor) {
-      setText(this._hint, "")
+      setText(
+        this._hint,
+        this._scene.troopAuto
+          ? "Troop in auto mode · V: take control · Tab: plan"
+          : "",
+      )
       return
     }
 
@@ -352,18 +357,26 @@ function troopLine(survivor: Survivor): string {
         ? "fainted"
         : `${Math.ceil(survivor.health)} HP`
   const name = `${survivor.selected ? "> " : ""}${survivor.preset.displayName} ${state}`
-  if (!survivor.canAct || survivor.selected) return name
+  if (!survivor.canAct) return name
+
+  const tasks = survivor.plan.length
+  if (survivor.selected) {
+    if (tasks === 0) return name
+    return `${name} · ${tasks} tasks ${survivor.tasksPaused ? "paused" : "running"}`
+  }
 
   const lesson = survivor.knowledges.lesson
   const activity = survivor.isPanicking
     ? "PANIC"
     : survivor.autoTarget
       ? "fighting"
-      : lesson
-        ? `learning ${knowledges[lesson.knowledge].displayName} ${Math.floor((lesson.elapsedMs / LESSON_DURATION_MS) * 100)}%`
-        : survivor.order.kind === "none"
-          ? survivor.preferences.behaviour
-          : orderKinds[survivor.order.kind]
+      : tasks > 0
+        ? `${tasks} tasks`
+        : lesson
+          ? `learning ${knowledges[lesson.knowledge].displayName} ${Math.floor((lesson.elapsedMs / LESSON_DURATION_MS) * 100)}%`
+          : survivor.order.kind === "none"
+            ? survivor.preferences.behaviour
+            : orderKinds[survivor.order.kind]
   return `${name} · ${activity}`
 }
 

@@ -74,7 +74,12 @@ import {
   stabilizeChance,
 } from "./medical.ts"
 import PathFollower from "./PathFollower.ts"
-import { type PlannedAction, prunePlan, togglePlannedAction } from "./plan.ts"
+import {
+  advancePlan,
+  type PlannedAction,
+  prunePlan,
+  togglePlannedAction,
+} from "./plan.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 
@@ -149,6 +154,12 @@ export default class Survivor extends Character {
    * Next actions set in the planner, carried out in order before the order.
    */
   public readonly plan: PlannedAction<AttackTarget>[] = []
+
+  /**
+   * The player took control: the task list waits until the survivor is back
+   * in auto mode (or the planner is closed).
+   */
+  public tasksPaused = false
   public readonly path: PathFollower
 
   private _selected = false
@@ -192,7 +203,10 @@ export default class Survivor extends Character {
   }
 
   public set selected(value: boolean) {
-    if (this._selected && !value) this.setOrder(this.order.kind)
+    if (this._selected && !value) {
+      this.tasksPaused = false
+      this.setOrder(this.order.kind)
+    }
     this._selected = value
     if (value) this.velocity.set(0, 0)
     if (this._sprite) this._sprite.filters = value ? [selectionFilter] : []
@@ -247,7 +261,9 @@ export default class Survivor extends Character {
    * Zombie the survivor is currently fighting in auto mode.
    */
   public get autoTarget(): AttackTarget | null {
-    return this._selected && this.plan.length === 0 ? null : this._brain.threat
+    return this._selected && (this.plan.length === 0 || this.tasksPaused)
+      ? null
+      : this._brain.threat
   }
 
   public get isPanicking(): boolean {
@@ -353,10 +369,12 @@ export default class Survivor extends Character {
   }
 
   /**
-   * Plan finished: the order is anchored where the survivor stands.
+   * Current task done: it goes back to the end of the list when tasks
+   * repeat (attacks never do). Once the list is empty, the order is anchored
+   * where the survivor stands.
    */
   public completePlanStep(): void {
-    this.plan.shift()
+    advancePlan(this.plan, this.preferences.repeatTasks)
     if (this.plan.length === 0) {
       this.setOrder(this.order.kind)
     }
@@ -628,13 +646,19 @@ export default class Survivor extends Character {
     prunePlan(this.plan, (target) => this._world.isValidTarget(target))
 
     const steering = input.movement.x !== 0 || input.movement.y !== 0
-    if (this._selected && this.plan.length > 0 && steering) {
-      this.plan.length = 0
+    const tasksRunning = this.plan.length > 0 && !this.tasksPaused
+    if (this._selected && tasksRunning && steering) {
+      if (this.preferences.onControl === "cancel") {
+        this.plan.length = 0
+        this.notify("Tasks cancelled")
+      } else {
+        this.tasksPaused = true
+        this.notify("Tasks paused")
+      }
       this._brain.reset()
-      this.notify("Plan cancelled")
     }
 
-    if (this._selected && this.plan.length > 0) {
+    if (this._selected && this.plan.length > 0 && !this.tasksPaused) {
       this._brain.update(ticker)
     } else if (this._selected) {
       this.velocity.copyFrom(input.movement)

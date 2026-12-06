@@ -14,6 +14,7 @@ import { type KnowledgeName, knowledges } from "../data/knowledges.ts"
 import {
   attitudes,
   behaviours,
+  controlPolicies,
   fleeThresholds,
   type OrderKind,
   orderKinds,
@@ -31,8 +32,8 @@ const SCALE = 2
 const LINE = PIXEL_FONT_SIZE * SCALE + 4
 const PANEL_WIDTH = 660
 const PANEL_MARGIN = 12
-const LABEL_WIDTH = 190
-const MAX_ROWS = 9
+const LABEL_WIDTH = 220
+const MAX_ROWS = 11
 
 const WHITE = 0xffffff
 const MUTED = 0xa89cb8
@@ -258,13 +259,34 @@ export default class Planner extends Entity {
     }
 
     rows.push({
-      label: "Plan",
-      value: `${survivor.plan.length}/${PLAN_MAX_ACTIONS} steps`,
+      label: "Tasks",
+      value: `${survivor.plan.length}/${PLAN_MAX_ACTIONS}${survivor.tasksPaused ? " paused" : ""}`,
       cycle: (step) => {
         if (step < 0) survivor.plan.pop()
         else survivor.plan.length = 0
       },
     })
+
+    rows.push(
+      {
+        label: "Repeat",
+        value: preferences.repeatTasks ? "Loop the tasks" : "Once",
+        cycle: () => {
+          preferences.repeatTasks = !preferences.repeatTasks
+        },
+      },
+      {
+        label: "If controlled",
+        value: controlPolicies[preferences.onControl],
+        cycle: (step) => {
+          preferences.onControl = cycleKey(
+            controlPolicies,
+            preferences.onControl,
+            step,
+          )
+        },
+      },
+    )
 
     const lesson = survivor.knowledges.lesson
     const teacher = survivor.teacher
@@ -377,12 +399,17 @@ export default class Planner extends Entity {
       value.position.set(x + LABEL_WIDTH, y)
     }
 
-    this._details.position.set(
-      x,
-      top + 12 + LINE * (Math.max(this._rows.length, 1) + 3),
+    const detailsY = top + 12 + LINE * (Math.max(this._rows.length, 1) + 3)
+    const helpY = top + panelHeight - LINE * 3 - 8
+    const lines = Math.max(0, Math.floor((helpY - detailsY) / LINE) - 1)
+    this._details.position.set(x, detailsY)
+    setText(
+      this._details,
+      survivor
+        ? details(survivor).split("\n").slice(0, lines).join("\n")
+        : "No one can act",
     )
-    setText(this._details, survivor ? details(survivor) : "No one can act")
-    this._help.position.set(x, top + panelHeight - LINE * 3 - 8)
+    this._help.position.set(x, helpY)
   }
 
   private _text(tint: number): BitmapText {
@@ -447,7 +474,7 @@ function details(survivor: Survivor): string {
   )
 
   return [
-    plan.length > 0 ? "Plan:" : "Plan: click in the world to add steps",
+    plan.length > 0 ? "Tasks:" : "Tasks: click in the world to add some",
     ...plan,
     "",
     backgrounds[survivor.preset.background].displayName,

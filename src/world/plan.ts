@@ -39,6 +39,18 @@ export function togglePlannedAction<T extends Targetable>(
 }
 
 /**
+ * Finishes the current step. With `repeat`, it goes back to the end of the
+ * list, except attacks (their target is gone).
+ */
+export function advancePlan<T extends Targetable>(
+  plan: PlannedAction<T>[],
+  repeat: boolean,
+): void {
+  const done = plan.shift()
+  if (done && repeat && done.kind !== "attack") plan.push(done)
+}
+
+/**
  * Drops attacks on targets that are gone (`isValid` false).
  */
 export function prunePlan<T extends Targetable>(

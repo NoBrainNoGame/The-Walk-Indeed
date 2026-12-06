@@ -181,5 +181,5 @@ export const TARGET_LOSE_RADIUS = TILE_SIZE * 12
 /**
  * Planned actions queued in the planner, per survivor.
  */
-export const PLAN_MAX_ACTIONS = 6
+export const PLAN_MAX_ACTIONS = 8
 export const PLAN_MOVE_ARRIVE = TILE_SIZE / 2

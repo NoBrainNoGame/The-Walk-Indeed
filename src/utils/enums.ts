@@ -46,4 +46,5 @@ export enum GameAction {
   Care,
   PreviousSurvivor,
   NextSurvivor,
+  AutoMode,
 }

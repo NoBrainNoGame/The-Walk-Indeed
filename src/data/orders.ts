@@ -52,13 +52,30 @@ export type AutoPreferences = {
    * Health ratio under which the survivor flees from nearby zombies.
    */
   fleeBelow: number
+  /**
+   * Finished tasks go back to the end of the list (patrols, routines).
+   */
+  repeatTasks: boolean
+  /**
+   * What happens to the task list when the player takes control.
+   */
+  onControl: ControlPolicy
 }
+
+export const controlPolicies = {
+  pause: "Pause tasks",
+  cancel: "Cancel tasks",
+} as const
+
+export type ControlPolicy = keyof typeof controlPolicies
 
 export const defaultPreferences: AutoPreferences = {
   behaviour: "follow",
   attitude: "defensive",
   firearms: true,
   fleeBelow: 0.25,
+  repeatTasks: false,
+  onControl: "pause",
 }
 
 /**

@@ -393,7 +393,7 @@ export default class SurvivorBrain {
 
   private _flee(threat: AttackTarget): void {
     const survivor = this._survivor
-    const leader = this._world.selectedSurvivor
+    const leader = this._world.leader
     const away = angleBetween(threat.position, survivor.position)
     const radians = (away * Math.PI) / 180
 
@@ -494,7 +494,7 @@ export default class SurvivorBrain {
 
   private _follow(): void {
     const survivor = this._survivor
-    const leader = this._world.selectedSurvivor
+    const leader = this._world.leader
     if (!leader || leader === survivor) {
       this._goal = null
       return
@@ -640,7 +640,7 @@ export default class SurvivorBrain {
     const mentalHealth = survivor.preset.characteristics.mentalHealth
     if (count < 2 + Math.floor(mentalHealth / 25)) return
 
-    const leader = this._world.selectedSurvivor
+    const leader = this._world.leader
     const leadership =
       leader &&
       leader !== survivor &&

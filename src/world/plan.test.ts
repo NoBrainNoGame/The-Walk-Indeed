@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { PLAN_MAX_ACTIONS } from "../utils/constants.ts"
-import { type PlannedAction, prunePlan, togglePlannedAction } from "./plan.ts"
+import {
+  advancePlan,
+  type PlannedAction,
+  prunePlan,
+  togglePlannedAction,
+} from "./plan.ts"
 
 type Dummy = { position: { x: number; y: number }; isDestroyed: boolean }
 
@@ -45,5 +50,24 @@ describe("plan", () => {
     ]
     prunePlan(plan, (target) => !target.isDestroyed)
     expect(plan.map((step) => step.kind)).toEqual(["move", "attack"])
+  })
+
+  test("repeated tasks loop, attacks do not", () => {
+    const a = { x: 0, y: 0 }
+    const b = { x: 1, y: 1 }
+    const plan: PlannedAction<Dummy>[] = [
+      { kind: "attack", target: dummy() },
+      { kind: "move", point: a },
+      { kind: "move", point: b },
+    ]
+    advancePlan(plan, true)
+    expect(plan.length).toBe(2)
+    advancePlan(plan, true)
+    expect(plan.map((step) => step.kind === "move" && step.point)).toEqual([
+      b,
+      a,
+    ])
+    advancePlan(plan, false)
+    expect(plan.length).toBe(1)
   })
 })
