@@ -48,4 +48,5 @@ export enum GameAction {
   NextSurvivor,
   AutoMode,
   Build,
+  Map,
 }

@@ -20,6 +20,7 @@ const keyboardMap = new Map<string, GameAction>([
   ["x", GameAction.NextSurvivor],
   ["v", GameAction.AutoMode],
   ["b", GameAction.Build],
+  ["m", GameAction.Map],
 ])
 
 const gamepadMap = new Map<GamepadButton, GameAction>([

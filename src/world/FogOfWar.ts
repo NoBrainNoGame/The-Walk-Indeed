@@ -88,6 +88,13 @@ export default class FogOfWar {
     return Math.max(own, this.lifted.get(tileKey(tx, ty)) ?? UNSEEN)
   }
 
+  /**
+   * Explored tiles of a chunk (1 per explored tile), if any were seen.
+   */
+  public exploredChunk(cx: number, cy: number): Uint8Array | undefined {
+    return this._explored.get(chunkKey(cx, cy))
+  }
+
   public isExplored(tx: number, ty: number): boolean {
     const cx = Math.floor(tx / CHUNK_TILES)
     const cy = Math.floor(ty / CHUNK_TILES)

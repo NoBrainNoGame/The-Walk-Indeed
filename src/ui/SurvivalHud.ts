@@ -41,6 +41,15 @@ const BAR_WIDTH = 200
 const BAR_HEIGHT = 10
 const TROOP_WIDTH = 300
 const TROOP_ROW = 40
+
+/**
+ * Right edge and bottom of the troop list, for what is laid out below it.
+ */
+export function troopListBottom(members: number): number {
+  return MARGIN + 44 + members * (TROOP_ROW + 4)
+}
+
+export const HUD_MARGIN = MARGIN
 const CELL = 40
 const INVENTORY_COLUMNS = 6
 const MAX_TOASTS = 5
@@ -56,6 +65,7 @@ const CONTROLS: [string, string][] = [
   ["W X", "switch"],
   ["V", "auto"],
   ["B", "build"],
+  ["M", "map"],
   ["TAB", "plan"],
 ]
 

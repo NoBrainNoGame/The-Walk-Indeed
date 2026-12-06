@@ -33,6 +33,7 @@ import { vehicleCatalog } from "../data/vehicles.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
 import Dialogue from "../ui/Dialogue.ts"
+import Minimap from "../ui/Minimap.ts"
 import Planner from "../ui/Planner.ts"
 import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
@@ -233,6 +234,7 @@ export default class Survival extends Scene {
   public readonly rooftops = new Rooftops(this)
 
   private readonly _hud = new SurvivalHud(this)
+  private readonly _minimap = new Minimap(this)
   private readonly _planner = new Planner(this)
   private readonly _planMarkers = new PlanMarkers()
   private readonly _prompts = new ActionPrompts(this)
@@ -382,7 +384,13 @@ export default class Survival extends Scene {
 
     this.fog.update(this.camera.view, 0, true)
 
-    this.addChild(this._prompts, this._hud, this._planner, this._dialogue)
+    this.addChild(
+      this._prompts,
+      this._hud,
+      this._planner,
+      this._dialogue,
+      this._minimap,
+    )
   }
 
   public override update(ticker: Ticker): void {
@@ -402,6 +410,7 @@ export default class Survival extends Scene {
 
     if (this.paused) {
       this._hud.update(ticker)
+      this._minimap.update(ticker)
       this._prompts.update(ticker)
       this._planner.update(ticker)
       this._drawPlans()
@@ -411,6 +420,7 @@ export default class Survival extends Scene {
     if (this._dialogue.isOpen) {
       if (this.isGameOver) this._dialogue.close()
       this._hud.update(ticker)
+      this._minimap.update(ticker)
       this._prompts.update(ticker)
       this._dialogue.update(ticker)
       this._drawPlans()
@@ -426,6 +436,7 @@ export default class Survival extends Scene {
         this.closeMenu()
       }
       this._hud.update(ticker)
+      this._minimap.update(ticker)
       this._prompts.update(ticker)
       this._drawPlans()
       return

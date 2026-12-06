@@ -90,6 +90,7 @@ src/
 │   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
 │   ├── Dialogue.ts          # Stranger dialogue (pauses): questions, recruit, trade, attack
 │   ├── Button.ts            # Clickable pixel-font text
+│   ├── Minimap.ts           # Explored-terrain minimap and large map (M or click)
 │   ├── Planner.ts           # Planning side panel (Tab/Start, pauses, world visible): orders, plans, auto preferences
 │   ├── palette.ts           # Title-screen palette shared by the HUD, planner and prompts
 │   ├── pixelFont.ts         # Pixel bitmap font loading + pixelText() helper
