@@ -11,7 +11,7 @@ export default class App extends Entity {
   public override async onSetup(): Promise<void> {
     await pixi.init({
       resizeTo: window,
-      background: "#000000",
+      background: "#0b0716",
       antialias: false,
       roundPixels: true,
     })

@@ -10,6 +10,7 @@ Usage: python3 tools/sprites/tiles.py
 from __future__ import annotations
 
 import json
+import math
 import random
 from collections.abc import Callable
 from pathlib import Path
@@ -31,47 +32,68 @@ def rgb(hex_color: str) -> Color:
     return (value >> 16 & 255, value >> 8 & 255, value & 255, 255)
 
 
-GRASS = rgb("#3f6b3a")
-GRASS_LIGHT = rgb("#4f7d45")
-GRASS_DARK = rgb("#335a31")
-FOREST = rgb("#2c4a2c")
-FOREST_LIGHT = rgb("#365736")
-FLOWER_RED = rgb("#b8434a")
-FLOWER_YELLOW = rgb("#d8b84a")
-DIRT = rgb("#6b5238")
-DIRT_LIGHT = rgb("#7d6244")
-DIRT_DARK = rgb("#57432e")
-SAND = rgb("#b8a374")
-SAND_DARK = rgb("#a08c60")
-WATER = rgb("#2b4f72")
-WATER_LIGHT = rgb("#4a7398")
-WATER_DARK = rgb("#223f5c")
-ROAD = rgb("#3a3940")
-ROAD_LIGHT = rgb("#46454c")
-ROAD_DARK = rgb("#302f35")
-ROAD_LINE = rgb("#c9a94a")
-FLOOR = rgb("#6e4e34")
-FLOOR_LIGHT = rgb("#80603f")
-FLOOR_DARK = rgb("#563b27")
-WALL = rgb("#5c5560")
-WALL_LIGHT = rgb("#787078")
-WALL_DARK = rgb("#3e3842")
-OUTLINE = rgb("#181014")
-TRUNK = rgb("#5a3d28")
-TRUNK_DARK = rgb("#3f2a1c")
-LEAVES = rgb("#2f5a2c")
-LEAVES_LIGHT = rgb("#3f7238")
-LEAVES_DARK = rgb("#244522")
-PINE = rgb("#24483a")
-PINE_LIGHT = rgb("#2f5a48")
-ROCK = rgb("#6d6a70")
-ROCK_LIGHT = rgb("#8a868c")
-ROCK_DARK = rgb("#4f4c52")
+# Night palette, taken from the title screen: moonlit greens, plum walls with
+# lit windows, purple asphalt.
+GRASS = rgb("#2f4a3a")
+GRASS_LIGHT = rgb("#3b5a46")
+GRASS_DARK = rgb("#243a2f")
+FOREST = rgb("#1f3329")
+FOREST_LIGHT = rgb("#284034")
+FLOWER_RED = rgb("#c0182a")
+FLOWER_YELLOW = rgb("#f2c45a")
+DIRT = rgb("#4a3a36")
+DIRT_LIGHT = rgb("#5a4842")
+DIRT_DARK = rgb("#3a2c2c")
+SAND = rgb("#7a6a5c")
+SAND_DARK = rgb("#665848")
+WATER = rgb("#1c2a4a")
+WATER_LIGHT = rgb("#3a5a8a")
+WATER_DARK = rgb("#151f3a")
+MOON = rgb("#f0dcb0")
+ROAD = rgb("#241c2a")
+ROAD_LIGHT = rgb("#2e2534")
+ROAD_DARK = rgb("#1a1420")
+ROAD_LINE = rgb("#8a6a3a")
+FLOOR = rgb("#4e3530")
+FLOOR_LIGHT = rgb("#5e423a")
+FLOOR_DARK = rgb("#3a2624")
+WALL = rgb("#3b2a48")
+WALL_LIGHT = rgb("#4e3a5e")
+WALL_DARK = rgb("#24182e")
+WINDOW_LIT = rgb("#f2c45a")
+WINDOW_GLOW = rgb("#b8884a")
+WINDOW_DIM = rgb("#3a2a30")
+OUTLINE = rgb("#0b0716")
+TRUNK = rgb("#4a3028")
+TRUNK_DARK = rgb("#30201c")
+LEAVES = rgb("#244232")
+LEAVES_LIGHT = rgb("#30543c")
+LEAVES_DARK = rgb("#18301f")
+PINE = rgb("#1c3a34")
+PINE_LIGHT = rgb("#264a40")
+ROCK = rgb("#4e4858")
+ROCK_LIGHT = rgb("#6a6276")
+ROCK_DARK = rgb("#363040")
 SHADOW = (0, 0, 0, 80)
 
 
 def canvas(width: int = GRID, height: int = GRID, fill: Color | None = None) -> Image.Image:
     return Image.new("RGBA", (width, height), fill or (0, 0, 0, 0))
+
+
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def dither(image: Image.Image, color: Color, density: float, seed: int, waves: int = 1) -> None:
+    """Ordered (Bayer) dithering of `color` over a smooth, tileable pattern,
+    like the dithered skies of the title screen."""
+    rng = random.Random(seed)
+    phase_x, phase_y = rng.uniform(0, math.tau), rng.uniform(0, math.tau)
+    for y in range(image.height):
+        for x in range(image.width):
+            value = 0.5 + 0.25 * math.sin(math.tau * waves * x / image.width + phase_x) + 0.25 * math.sin(math.tau * waves * y / image.height + phase_y)
+            if BAYER[y % 4][x % 4] / 16 < value * density:
+                image.putpixel((x, y), color)
 
 
 def speckle(image: Image.Image, colors: list[Color], count: int, seed: int) -> None:
@@ -85,7 +107,8 @@ def speckle(image: Image.Image, colors: list[Color], count: int, seed: int) -> N
 
 def grass(seed: int, extra: str = "") -> Image.Image:
     image = canvas(fill=GRASS)
-    speckle(image, [GRASS_LIGHT, GRASS_DARK], 70, seed)
+    dither(image, GRASS_DARK, 0.45, seed)
+    speckle(image, [GRASS_LIGHT], 22, seed)
     rng = random.Random(seed + 1)
     if extra == "tufts":
         for _ in range(5):
@@ -102,35 +125,40 @@ def grass(seed: int, extra: str = "") -> Image.Image:
 
 def forest(seed: int) -> Image.Image:
     image = canvas(fill=FOREST)
-    speckle(image, [FOREST_LIGHT, GRASS_DARK, DIRT_DARK], 60, seed)
+    dither(image, FOREST_LIGHT, 0.35, seed)
+    speckle(image, [GRASS_DARK, DIRT_DARK], 30, seed)
     return image
 
 
 def dirt(seed: int) -> Image.Image:
     image = canvas(fill=DIRT)
-    speckle(image, [DIRT_LIGHT, DIRT_DARK], 80, seed)
+    dither(image, DIRT_DARK, 0.5, seed)
+    speckle(image, [DIRT_LIGHT], 30, seed)
     return image
 
 
 def sand(seed: int) -> Image.Image:
     image = canvas(fill=SAND)
-    speckle(image, [SAND_DARK], 40, seed)
+    dither(image, SAND_DARK, 0.4, seed)
     return image
 
 
 def water(frame: int) -> Image.Image:
     image = canvas(fill=WATER)
-    speckle(image, [WATER_DARK], 30, 7)
+    dither(image, WATER_DARK, 0.5, 7)
     for row in (3, 11, 19):
         for x in range(GRID):
             if (x + frame * 3 + row) % 8 < 3:
                 image.putpixel((x, row + (frame if x % 2 else 0)), WATER_LIGHT)
+    for x, y in ((5 + frame, 7), (17 - frame, 15)):
+        image.putpixel((x, y), MOON)
     return image
 
 
 def road(line: str = "") -> Image.Image:
     image = canvas(fill=ROAD)
-    speckle(image, [ROAD_LIGHT, ROAD_DARK], 60, 3)
+    dither(image, ROAD_DARK, 0.4, 3)
+    speckle(image, [ROAD_LIGHT], 25, 3)
     if line == "h":
         for x in range(2, 14):
             image.putpixel((x, 11), ROAD_LINE)
@@ -157,7 +185,7 @@ def floor(seed: int) -> Image.Image:
     return image
 
 
-def wall() -> Image.Image:
+def wall(window: str = "") -> Image.Image:
     image = canvas(fill=WALL)
     for y in range(GRID):
         for x in range(GRID):
@@ -166,6 +194,15 @@ def wall() -> Image.Image:
                 image.putpixel((x, y), WALL_DARK)
             elif y % 4 == 0:
                 image.putpixel((x, y), WALL_LIGHT)
+    if window:
+        lit = window == "lit"
+        box(image, 6, 5, 17, 18, WALL_DARK)
+        box(image, 7, 6, 16, 17, WINDOW_LIT if lit else WINDOW_DIM)
+        if lit:
+            box(image, 7, 6, 16, 7, MOON)
+            box(image, 7, 15, 16, 17, WINDOW_GLOW)
+        box(image, 11, 6, 12, 17, WALL_DARK)
+        box(image, 7, 11, 16, 12, WALL_DARK)
     return image
 
 
@@ -235,16 +272,16 @@ def rock() -> Image.Image:
     return with_shadow(image, 8)
 
 
-CABINET = rgb("#7a5534")
-CABINET_LIGHT = rgb("#93683f")
-CABINET_DARK = rgb("#5a3e26")
-FRIDGE = rgb("#c8ccd0")
-FRIDGE_LIGHT = rgb("#e4e6e8")
-FRIDGE_DARK = rgb("#9a9ea4")
-CRATE = rgb("#9a7444")
-CRATE_DARK = rgb("#6e5230")
-INSIDE = rgb("#20161a")
-HANDLE = rgb("#d8b84a")
+CABINET = rgb("#6a4434")
+CABINET_LIGHT = rgb("#82563f")
+CABINET_DARK = rgb("#4a2e26")
+FRIDGE = rgb("#a8a8bc")
+FRIDGE_LIGHT = rgb("#c8c4d8")
+FRIDGE_DARK = rgb("#7a7890")
+CRATE = rgb("#8a6444")
+CRATE_DARK = rgb("#5e4230")
+INSIDE = rgb("#140c14")
+HANDLE = rgb("#f2c45a")
 
 
 def box(image: Image.Image, x0: int, y0: int, x1: int, y1: int, color: Color) -> None:
@@ -332,6 +369,8 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "floor-0": lambda: floor(9),
     "floor-1": lambda: floor(10),
     "wall-0": wall,
+    "wall-lit": lambda: wall("lit"),
+    "wall-dim": lambda: wall("dim"),
     "tree": tree,
     "pine": pine,
     "rock": rock,

@@ -341,6 +341,7 @@ export class WorldGenerator {
 
     const roll = hash2d(this.seed, tx, ty, Salt.Variant)
     if (ground === Ground.Grass) return roll < 0.75 ? 0 : roll < 0.93 ? 1 : 2
+    if (ground === Ground.Wall) return roll < 0.72 ? 0 : roll < 0.86 ? 1 : 2
     return roll < 0.5 ? 0 : 1
   }
 

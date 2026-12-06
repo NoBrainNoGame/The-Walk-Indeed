@@ -52,7 +52,7 @@ const groundFrames: Record<Ground, readonly string[]> = {
   [Ground.Water]: ["water-0", "water-1"],
   [Ground.Road]: ["road-0", "road-h", "road-v"],
   [Ground.Floor]: ["floor-0", "floor-1"],
-  [Ground.Wall]: ["wall-0", "wall-0"],
+  [Ground.Wall]: ["wall-0", "wall-lit", "wall-dim"],
 }
 
 const propFrames: Record<Exclude<Prop, 0>, string> = {

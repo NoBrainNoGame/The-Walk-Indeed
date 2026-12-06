@@ -126,7 +126,7 @@ export const TOAST_DURATION_MS = 3500
 export const VISION_RADIUS_TILES = 13
 export const VISION_INTERVAL_MS = 100
 export const REMEMBERED_FOG_ALPHA = 0.55
-export const FOG_COLOR = 0x0a080e
+export const FOG_COLOR = 0x0b0716
 /**
  * How long a character or a piece of furniture out of sight stays drawn at
  * its remembered place, fading out.
