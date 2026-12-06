@@ -4,8 +4,10 @@ import { weapons } from "../data/weapons.ts"
 import {
   deviatedAngle,
   goreKill,
+  headshotChance,
   meleeDamage,
   meleeHitChance,
+  pierceDamage,
   rollZombieGait,
   shotSpread,
   weaponSkill,
@@ -75,5 +77,12 @@ describe("zombie bodies", () => {
   test("firearm kills always blow the head up", () => {
     expect(goreKill(true, false)).toBe(true)
     expect(goreKill(false, false)).toBe(false)
+  })
+
+  test("bullets lose power through each body", () => {
+    expect(pierceDamage(100, 0)).toBe(100)
+    expect(pierceDamage(100, 1)).toBeLessThan(100)
+    expect(pierceDamage(100, 2)).toBeLessThan(pierceDamage(100, 1))
+    expect(headshotChance(1)).toBeGreaterThan(headshotChance(0))
   })
 })

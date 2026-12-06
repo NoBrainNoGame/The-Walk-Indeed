@@ -2,7 +2,10 @@ import type { PointData } from "pixi.js"
 import type { Characteristics } from "../data/characteristics.ts"
 import type { Weapon } from "../data/weapons.ts"
 import {
+  BULLET_PIERCE_DAMAGE_FACTOR,
   GORE_MELEE_CHANCE,
+  HEADSHOT_BASE_CHANCE,
+  HEADSHOT_SKILL_CHANCE,
   MELEE_DAMAGE_FACTOR_RANGE,
   MELEE_HIT_CHANCE_RANGE,
   MIN_SPREAD_SHARE,
@@ -88,4 +91,19 @@ export function rollZombieGait(roll = Math.random()): Gait {
   )
     return "walk-noarm"
   return "walk"
+}
+
+/**
+ * Chance that a bullet hitting a body goes through the head (instant,
+ * gory kill); otherwise it wounds and goes on.
+ */
+export function headshotChance(skill: number): number {
+  return HEADSHOT_BASE_CHANCE + HEADSHOT_SKILL_CHANCE * skill
+}
+
+/**
+ * Damage dealt to the `index`-th body on a bullet's path (0 = first).
+ */
+export function pierceDamage(damage: number, index: number): number {
+  return damage * BULLET_PIERCE_DAMAGE_FACTOR ** index
 }

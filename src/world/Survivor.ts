@@ -66,8 +66,10 @@ import {
   deviatedAngle,
   goreKill,
   type Hit,
+  headshotChance,
   meleeDamage,
   meleeHitChance,
+  pierceDamage,
   shotSpread,
   weaponSkill,
 } from "./combat.ts"
@@ -543,21 +545,32 @@ export default class Survivor extends Character {
         Math.random(),
       )
       this._world.effects.muzzleFlash(this.position.x, this.position.y, angle)
-      const hit = this._world.shoot(this, weapon.range, angle)
-      if (hit) {
-        hit.receiveHit({
-          damage: weapon.damage,
-          from: this.position,
-          gore: true,
-          by: this,
-        })
-      } else {
+      const hits = this._world.shoot(this, weapon.range, angle)
+      if (hits.length === 0) {
         this._world.effects.floatingText(
           "MISS",
           aimed.position.x,
           aimed.position.y,
         )
+        return
       }
+      const radians = (angle * Math.PI) / 180
+      const dx = Math.cos(radians)
+      const dy = Math.sin(radians)
+      hits.forEach((hit, index) => {
+        const head = Math.random() < headshotChance(skill)
+        if (!head) {
+          this._world.effects.exitWound(hit.position.x, hit.position.y, dx, dy)
+        }
+        hit.receiveHit({
+          damage: head
+            ? Number.POSITIVE_INFINITY
+            : pierceDamage(weapon.damage, index),
+          from: this.position,
+          gore: head,
+          by: this,
+        })
+      })
       return
     }
 

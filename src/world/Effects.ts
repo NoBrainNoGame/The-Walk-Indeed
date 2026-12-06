@@ -206,6 +206,16 @@ export default class Effects extends Entity {
     this.blood(x, y - 10, x, y + 10, SPLINTER_COLORS)
   }
 
+  /**
+   * A bullet going through a body: blood bursts out of the back, along
+   * the bullet's direction (`dx`, `dy`), and splashes the ground behind.
+   */
+  public exitWound(x: number, y: number, dx: number, dy: number): void {
+    this.blood(x, y, x - dx, y - dy)
+    this.blood(x + dx * 6, y + dy * 6, x - dx * 2, y - dy * 2)
+    this.splat(x + dx * 18, y + dy * 18)
+  }
+
   public blood(
     x: number,
     y: number,

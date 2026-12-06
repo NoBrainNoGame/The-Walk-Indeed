@@ -257,3 +257,12 @@ export const RAID_INTERVAL_MS = 5 * 60_000
 export const RAID_SIZE_MIN = 2
 export const RAID_SIZE_MAX = 3
 export const RAIDER_STRUCTURE_DAMAGE = 15
+
+/**
+ * Bullets go through bodies: up to BULLET_MAX_PIERCE targets, each one
+ * taking BULLET_PIERCE_DAMAGE_FACTOR of what the previous one took.
+ */
+export const BULLET_MAX_PIERCE = 4
+export const BULLET_PIERCE_DAMAGE_FACTOR = 0.65
+export const HEADSHOT_BASE_CHANCE = 0.2
+export const HEADSHOT_SKILL_CHANCE = 0.4

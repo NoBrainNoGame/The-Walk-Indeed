@@ -37,6 +37,7 @@ import { palette } from "../ui/palette.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   AUTOSAVE_MS,
+  BULLET_MAX_PIERCE,
   CHARACTER_FEET_RADIUS,
   CHUNK_SIZE,
   CLICK_TARGET_RADIUS,
@@ -991,30 +992,29 @@ export default class Survival extends Scene {
   }
 
   /**
-   * Fires along `angle` (degrees) and returns the first target hit.
+   * Fires along `angle` (degrees) and returns the bodies the bullet goes
+   * through, closest first (it stops at a wall or after BULLET_MAX_PIERCE
+   * bodies).
    */
   public shoot(
     attacker: Survivor,
     range: number,
     angle = attacker.facingAngle,
-  ): AttackTarget | null {
+  ): AttackTarget[] {
     const radians = (angle * Math.PI) / 180
     const dx = Math.cos(radians)
     const dy = Math.sin(radians)
 
     const reach = this.terrain.raycast(attacker.position, dx, dy, range)
-    const best = { target: null as AttackTarget | null, distance: reach }
+    const hits: { target: AttackTarget; along: number }[] = []
 
     const consider = (target: AttackTarget) => {
       const ox = target.position.x - attacker.position.x
       const oy = target.position.y - attacker.position.y
       const along = ox * dx + oy * dy
-
-      if (along <= 0 || along >= best.distance) return
+      if (along <= 0 || along >= reach) return
       if (Math.abs(ox * dy - oy * dx) > SHOT_HIT_RADIUS) return
-
-      best.target = target
-      best.distance = along
+      hits.push({ target, along })
     }
 
     const middle = {
@@ -1030,12 +1030,17 @@ export default class Survival extends Scene {
       if (this.isValidTargetFor(attacker, human)) consider(human)
     }
 
+    hits.sort((a, b) => a.along - b.along)
+    if (hits.length > BULLET_MAX_PIERCE) hits.length = BULLET_MAX_PIERCE
+    const last =
+      hits.length === BULLET_MAX_PIERCE ? (hits.at(-1)?.along ?? reach) : reach
+
     this._showShot(attacker.position, {
-      x: attacker.position.x + dx * best.distance,
-      y: attacker.position.y + dy * best.distance,
+      x: attacker.position.x + dx * last,
+      y: attacker.position.y + dy * last,
     })
 
-    return best.target
+    return hits.map((hit) => hit.target)
   }
 
   private _showShot(from: PointData, to: PointData): void {
