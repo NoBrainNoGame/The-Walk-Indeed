@@ -319,3 +319,13 @@ export const VEHICLE_REPAIR_MS = 8000
  */
 export const JERRYCAN_LITERS = 10
 export const BOARD_RANGE = TILE_SIZE * 4
+
+/**
+ * 2.5D: how much the ground plane leans back (0 for a flat top-down view).
+ * Rows at the bottom of the screen are magnified up to 1 + this.
+ */
+export const PERSPECTIVE_TILT = 0.35
+/**
+ * Height of a house storey seen in 2.5D, in px.
+ */
+export const STOREY_HEIGHT = TILE_SIZE

@@ -385,6 +385,13 @@ export class WorldGenerator {
     return fractalNoise(this.seed, tx, ty, { scale: 36, salt: Salt.Moisture })
   }
 
+  /**
+   * Visual variant of a tile (lit or dark window, grass flavour, ...).
+   */
+  public variantAt(tx: number, ty: number): number {
+    return this._variant(tx, ty, this.groundAt(tx, ty))
+  }
+
   private _variant(tx: number, ty: number, ground: Ground): number {
     if (ground === Ground.Road) {
       const row = this._roadRow(ty)

@@ -47,6 +47,7 @@ import {
   MELEE_ARC_DEGREES,
   NOISE_WAVE_MIN_VOLUME,
   PARODY_CHANCE,
+  PERSPECTIVE_TILT,
   RAID_FIRST_MS,
   RAID_INTERVAL_MS,
   RAID_SIZE_MAX,
@@ -83,8 +84,11 @@ import { rollVehicles } from "../world/driving.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
 import { groundDist, groundX, levelOf } from "../world/levels.ts"
+import PerspectiveFilter from "../world/PerspectiveFilter.ts"
 import PlanMarkers from "../world/PlanMarkers.ts"
+import { flatFromTilted, tiltedFromFlat } from "../world/perspective.ts"
 import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
+import Rooftops from "../world/Rooftops.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
@@ -203,6 +207,7 @@ export default class Survival extends Scene {
    * Construction sites and structures of the troop's camp.
    */
   public readonly camp = new Camp(this)
+  public readonly rooftops = new Rooftops(this)
 
   private readonly _hud = new SurvivalHud(this)
   private readonly _planner = new Planner(this)
@@ -253,10 +258,7 @@ export default class Survival extends Scene {
     )
     const hit = pixi.renderer.events.rootBoundary.hitTest(screen.x, screen.y)
     if (!this._isWorldEvent(hit)) return
-    this._prompts.openMenu({
-      x: screen.x + this.camera.view.x,
-      y: screen.y + this.camera.view.y,
-    })
+    this._prompts.openMenu(this.screenToWorld(screen))
   }
   private readonly _onWheel = (event: WheelEvent) => {
     if (this.buildMode) this.cycleBuildMode(Math.sign(event.deltaY) || 1)
@@ -313,8 +315,9 @@ export default class Survival extends Scene {
     this._pointerCatcher.on("pointertap", this._onPointerTap, this)
     this._pointerCatcher.on("pointermove", this._onPointerMove, this)
     this._pointerCatcher.on("globalpointermove", (event) => {
-      this._pointerWorld.x = event.global.x + this.camera.view.x
-      this._pointerWorld.y = event.global.y + this.camera.view.y
+      const point = this.screenToWorld(event.global)
+      this._pointerWorld.x = point.x
+      this._pointerWorld.y = point.y
     })
     pixi.canvas.addEventListener("contextmenu", this._onContextMenu)
     window.addEventListener("beforeunload", this._onBeforeUnload)
@@ -324,11 +327,19 @@ export default class Survival extends Scene {
       this._prompts.onPointerMove,
       this._prompts,
     )
-    this.container.addChild(this._pointerCatcher, this.world)
+    this.container.addChild(
+      this._pointerCatcher,
+      this.world,
+      this._prompts.panelLayer,
+    )
+    if (PERSPECTIVE_TILT > 0) {
+      this.world.filters = [new PerspectiveFilter(PERSPECTIVE_TILT)]
+      this.world.filterArea = this.camera.view
+    }
 
     this.debugStage.visible = debug.enabled
     debug.on("change", this._onDebugChange, this)
-    this.addChild(this.effects, this.camp)
+    this.addChild(this.effects, this.camp, this.rooftops)
 
     await this.terrain.load()
 
@@ -1470,6 +1481,11 @@ export default class Survival extends Scene {
   private _onPointerTap(event: FederatedPointerEvent): void {
     if (this.isGameOver) return
     if (event.button === 2) return
+    const clicked = this._troopMemberAt(this._worldPoint(event))
+    if (clicked) {
+      this.onSurvivorClick(clicked)
+      return
+    }
     if (this.menuOpen) {
       this.closeMenu()
       return
@@ -1571,10 +1587,45 @@ export default class Survival extends Scene {
   }
 
   private _worldPoint(event: FederatedPointerEvent): PointData {
-    return {
-      x: event.global.x + this.camera.view.x,
-      y: event.global.y + this.camera.view.y,
+    return this.screenToWorld(event.global)
+  }
+
+  private _troopMemberAt(point: PointData): Survivor | null {
+    for (const survivor of this.survivors) {
+      if (!survivor.canAct || survivor.vehicle) continue
+      const dx = point.x - survivor.position.x
+      const dy = point.y - (survivor.position.y - 4)
+      if (Math.abs(dx) < 14 && Math.abs(dy) < 22) return survivor
     }
+    return null
+  }
+
+  /**
+   * The world point shown at screen point `screen` (through the 2.5D tilt).
+   */
+  public screenToWorld(screen: PointData): PointData {
+    const view = this.camera.view
+    const flat = flatFromTilted(
+      screen.x / view.width,
+      screen.y / view.height,
+      PERSPECTIVE_TILT,
+      { x: 0, y: 0 },
+    )
+    return { x: view.x + flat.x * view.width, y: view.y + flat.y * view.height }
+  }
+
+  /**
+   * Where world point `point` shows on screen (through the 2.5D tilt).
+   */
+  public worldToScreen(point: PointData): PointData {
+    const view = this.camera.view
+    const tilted = tiltedFromFlat(
+      (point.x - view.x) / view.width,
+      (point.y - view.y) / view.height,
+      PERSPECTIVE_TILT,
+      { x: 0, y: 0 },
+    )
+    return { x: tilted.x * view.width, y: tilted.y * view.height }
   }
 
   public targetAt(point: PointData): AttackTarget | null {

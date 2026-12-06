@@ -135,7 +135,7 @@
 - **Audio** : effets sonores (pas, tirs, grognements) spatialisés selon la distance.
 - **Cycle jour/nuit** (optionnel, à valider) : vision réduite la nuit, zombies plus actifs.
 - **Véhicules** ✅ (livré en avance) : voitures, motos, vélos et chevaux seedés, états (en état, à sec, en panne, épave), conduite, passagers, carburant, réparation par un mécano, accidents qui détruisent l'avant, zombies écrasés, sauvegarde. **Reste** : véhicules pour les membres en mode auto, coffres, klaxon (diversion), chevaux qui paniquent.
-- **Architecture** ✅ (livré en avance) : maisons à pièces, fenêtres où l'on voit en s'approchant, étages par escalier, murs en autotiles façon RPG Maker.
+- **Architecture** ✅ (livré en avance) : maisons à pièces, fenêtres où l'on voit en s'approchant (signalées par la lumière qui les traverse), étages par escalier, murs en autotiles façon RPG Maker, rendu 2.5D (sol incliné, maisons en volume avec façade et toit tant qu'on ne voit pas dedans).
 
 ---
 

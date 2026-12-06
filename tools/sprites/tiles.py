@@ -287,6 +287,53 @@ def window_overlay(face: bool, lit: bool) -> Image.Image:
     return image
 
 
+ROOF = rgb("#5a2a3a")
+ROOF_LIGHT = rgb("#7a3a4a")
+ROOF_DARK = rgb("#3a1a28")
+
+
+def roof(part: str) -> Image.Image:
+    """Shingles of a gabled roof seen in 2.5D: the north slope catches the
+    moonlight, the south one is in shade, the ridge runs between them."""
+    base = {"n": ROOF_LIGHT, "s": ROOF, "ridge": ROOF_LIGHT}[part]
+    shade = {"n": ROOF, "s": ROOF_DARK, "ridge": ROOF}[part]
+    image = canvas(fill=base)
+    for y in range(GRID):
+        row = y // 4
+        for x in range(GRID):
+            if y % 4 == 3 or ((x + (row % 2) * 3) % 6 == 5 and y % 4 != 0):
+                image.putpixel((x, y), shade)
+    if part == "ridge":
+        box(image, 0, 10, GRID - 1, 13, WALL_CAP_LIGHT)
+        box(image, 0, 14, GRID - 1, 14, OUTLINE)
+        box(image, 0, 9, GRID - 1, 9, ROOF_DARK)
+    return image
+
+
+def facade(kind: str) -> Image.Image:
+    """Front wall of a whole building, one storey high."""
+    image = canvas(fill=WALL)
+    bricks(image, 0)
+    box(image, 0, GRID - 2, GRID - 1, GRID - 1, OUTLINE)
+    if kind.startswith("window"):
+        lit = kind.endswith("lit")
+        box(image, 6, 6, 17, 17, OUTLINE)
+        box(image, 7, 7, 16, 16, WINDOW_LIT if lit else WINDOW_DIM)
+        if lit:
+            box(image, 7, 7, 16, 8, MOON)
+            box(image, 7, 14, 16, 16, WINDOW_GLOW)
+        box(image, 11, 7, 12, 16, OUTLINE)
+        box(image, 7, 11, 16, 12, OUTLINE)
+        box(image, 5, 18, 18, 19, WALL_LIGHT)
+    elif kind == "door-l":
+        box(image, 2, 4, GRID - 1, GRID - 1, OUTLINE)
+        box(image, 3, 5, GRID - 1, GRID - 1, rgb("#140c1c"))
+    elif kind == "door-r":
+        box(image, 0, 4, GRID - 3, GRID - 1, OUTLINE)
+        box(image, 0, 5, GRID - 4, GRID - 1, rgb("#140c1c"))
+    return image
+
+
 def light_beam() -> Image.Image:
     """Light falling through a window, from the top edge downward: a
     widening, fading trapezoid made of dithered white (tinted and added in
@@ -620,6 +667,14 @@ TILES: dict[str, Callable[[], Image.Image]] = {
         for key, draw in quarters(f"wq-face-{kind}", wall_face(kind)).items()
     },
     "light-beam": light_beam,
+    "roof-n": lambda: roof("n"),
+    "roof-s": lambda: roof("s"),
+    "roof-ridge": lambda: roof("ridge"),
+    "facade-wall": lambda: facade("wall"),
+    "facade-window-lit": lambda: facade("window-lit"),
+    "facade-window-dim": lambda: facade("window-dim"),
+    "facade-door-l": lambda: facade("door-l"),
+    "facade-door-r": lambda: facade("door-r"),
     "window-face-lit": lambda: window_overlay(True, True),
     "window-face-dim": lambda: window_overlay(True, False),
     "stairs-up": lambda: stairs(True),

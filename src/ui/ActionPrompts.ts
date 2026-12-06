@@ -11,6 +11,7 @@ import {
   type Ticker,
 } from "pixi.js"
 import Entity from "../core/Entity.ts"
+import { pixi } from "../core/pixi.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
@@ -76,6 +77,15 @@ export default class ActionPrompts extends Entity {
   private _sheet!: Spritesheet
   private _iconsUsed = 0
   private readonly _pointer = { x: 0, y: 0 }
+  private readonly _pointerScreen = { x: 0, y: 0 }
+  /**
+   * Bubbles live on the screen, above the tilted world, so that their
+   * buttons are clicked where they are seen.
+   */
+  public readonly panelLayer = new Container({
+    label: "prompt panels",
+    eventMode: "passive",
+  })
   private _hovered: Subject | null = null
   private _menu: Subject | null = null
   private _hoverGraceMs = 0
@@ -119,10 +129,10 @@ export default class ActionPrompts extends Entity {
       if (!panel) {
         panel = new PromptPanel()
         this._panels.set(prompt.key, panel)
-        this.container.addChild(panel.container)
+        this.panelLayer.addChild(panel.container)
       }
-      panel.show(prompt, this._world.camera.view)
-      if (panel.contains(this._pointer)) overPanel = true
+      panel.show(prompt, this._world.worldToScreen(prompt.anchor))
+      if (panel.contains(this._pointerScreen)) overPanel = true
     }
 
     for (const [key, panel] of this._panels) {
@@ -139,8 +149,11 @@ export default class ActionPrompts extends Entity {
   }
 
   public onPointerMove(event: FederatedPointerEvent): void {
-    this._pointer.x = event.global.x + this._world.camera.view.x
-    this._pointer.y = event.global.y + this._world.camera.view.y
+    const point = this._world.screenToWorld(event.global)
+    this._pointer.x = point.x
+    this._pointer.y = point.y
+    this._pointerScreen.x = event.global.x
+    this._pointerScreen.y = event.global.y
   }
 
   public get menuOpen(): boolean {
@@ -657,7 +670,7 @@ class PromptPanel {
     this.container.addChild(this._frame, this._highlight)
   }
 
-  public show(prompt: Prompt, view: Rectangle): void {
+  public show(prompt: Prompt, anchor: PointData): void {
     const signature = [
       prompt.title,
       ...prompt.options.map((o) => `${o.actor}${o.text}${o.run !== null}`),
@@ -668,15 +681,16 @@ class PromptPanel {
     }
     this._runs = prompt.options.map((option) => option.run)
 
+    const screen = pixi.screen
     const x = clamp(
-      Math.round(prompt.anchor.x - this._width / 2),
-      view.x + 4,
-      view.x + view.width - this._width - 4,
+      Math.round(anchor.x - this._width / 2),
+      4,
+      screen.width - this._width - 4,
     )
     const y = clamp(
-      Math.round(prompt.anchor.y - 58 - this._height),
-      view.y + 4,
-      view.y + view.height - this._height - 4,
+      Math.round(anchor.y - 58 - this._height),
+      4,
+      screen.height - this._height - 4,
     )
     this.container.position.set(x, y)
   }

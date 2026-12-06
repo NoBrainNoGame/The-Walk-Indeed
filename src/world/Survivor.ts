@@ -1,7 +1,6 @@
 import {
   Assets,
   Container,
-  type FederatedPointerEvent,
   Graphics,
   type PointData,
   Sprite,
@@ -835,12 +834,6 @@ export default class Survivor extends Character {
 
     this.container.label = this.preset.displayName
 
-    this._sprite.eventMode = "static"
-    this._sprite.cursor = "pointer"
-    this._sprite.on("pointertap", (event: FederatedPointerEvent) => {
-      event.stopPropagation()
-      this._world.onSurvivorClick(this)
-    })
     this.selected = this._selected
 
     this._actionBubble.addChild(

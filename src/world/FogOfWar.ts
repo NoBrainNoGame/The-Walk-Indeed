@@ -53,6 +53,11 @@ export default class FogOfWar {
   public readonly layer = new Container({ label: "fog" })
 
   private readonly _visible = new Set<number>()
+  /**
+   * Tiles drawn at least this clear (1: remembered, 2: visible) without
+   * counting as seen: the roofs and fronts of houses seen from outside.
+   */
+  public readonly lifted = new Map<number, number>()
   private readonly _explored = new Map<string, Uint8Array>()
   private readonly _chunks = new Map<string, FogChunk>()
   private readonly _furnitureSeenAt = new Map<number, number>()
@@ -203,11 +208,15 @@ export default class FogOfWar {
     for (let ly = 0; ly < CHUNK_TILES; ly++) {
       for (let lx = 0; lx < CHUNK_TILES; lx++) {
         const index = ly * CHUNK_TILES + lx
-        const state = this._visible.has(tileKey(baseX + lx, baseY + ly))
-          ? VISIBLE
-          : explored?.[index] === 1
-            ? REMEMBERED
-            : UNSEEN
+        const key = tileKey(baseX + lx, baseY + ly)
+        const state = Math.max(
+          this._visible.has(key)
+            ? VISIBLE
+            : explored?.[index] === 1
+              ? REMEMBERED
+              : UNSEEN,
+          this.lifted.get(key) ?? UNSEEN,
+        )
         if (chunk.states[index] === state) continue
 
         chunk.states[index] = state

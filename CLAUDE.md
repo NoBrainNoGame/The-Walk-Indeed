@@ -77,6 +77,9 @@ src/
 │   ├── Camp.ts              # Camp sites/structures: placement rules, work, damage, watchtower, save
 │   ├── save.ts              # Save format (seed + world diff + troop), localStorage, start options (+ tests)
 │   ├── levels.ts            # Upper floors: level of a position, ground projection, LEVEL_OFFSET
+│   ├── perspective.ts       # 2.5D tilt mapping between flat and tilted screen (+ tests)
+│   ├── PerspectiveFilter.ts # GLSL filter tilting the world container
+│   ├── Rooftops.ts          # Whole buildings (facade + roof) while nobody sees inside, fog lifting
 │   ├── driving.ts           # Seeded vehicle placement, conditions, crashes, steering (+ tests)
 │   ├── Vehicle.ts           # Car/moto/bike/horse entity: driving, crashes, running over, repair, fuel
 │   └── Zombie.ts            # Zombie AI (hearing noise, purposeful-horde following, A* chasing through the camp, biting, breaking structures)
@@ -111,7 +114,7 @@ src/
 
 Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
-**Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales, use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
+**Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales (the world is then tilted by the 2.5D `PerspectiveFilter`, nearest-sampled), use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
 ## Key Patterns & PixiJS v8 Guardrails
 
@@ -148,3 +151,4 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Floors**: upper floors live in the same tile grid shifted by `LEVEL_OFFSET_TILES` (`src/world/levels.ts`); stairs tiles teleport characters (`Character._takeStairs`), `PathFollower` routes through stairs across levels. Compare distances between possibly different floors with `groundDist`, and spawn things at `groundX`.
 - **Walls** are RPG Maker style autotiles: `Terrain._showWall` builds each wall/window tile from 4 quarter frames (`wq-<kind>-<corner>`) chosen from its neighbours.
 - **Vehicles**: `Survival.vehicles`; parked ones are solid through `Terrain.vehicles`. Survivors inside have `vehicle` set: hidden, not standing, not targetable. `F` goes through `Survival.useVehicle` before searching containers.
+- **2.5D**: the world container is tilted by `PerspectiveFilter` (`PERSPECTIVE_TILT`). Convert pointer positions with `Survival.screenToWorld` (never `global + camera.view`) and place interactive world UI on screen with `worldToScreen` (`ActionPrompts.panelLayer`); world sprites must not be interactive since hit tests ignore the filter.
