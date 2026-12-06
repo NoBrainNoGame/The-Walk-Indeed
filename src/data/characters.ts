@@ -1,7 +1,7 @@
 import type { BackgroundName } from "./backgrounds.ts"
 import type { Characteristics } from "./characteristics.ts"
+import type { ItemStacks } from "./items.ts"
 import type { SurvivorSprite } from "./sprites.ts"
-import type { WeaponName } from "./weapons.ts"
 
 export type CharacterName = keyof typeof characters
 
@@ -11,8 +11,10 @@ export type CharacterPreset = {
   sprite: SurvivorSprite
   background: BackgroundName
   characteristics: Characteristics
-  weapons: readonly WeaponName[]
-  ammo?: Partial<Record<WeaponName, number>>
+  /**
+   * Starting inventory.
+   */
+  items: ItemStacks
 }
 
 export const characters = {
@@ -21,8 +23,7 @@ export const characters = {
     description: "A former police officer leading the group",
     sprite: "nick",
     background: "policeOfficer",
-    weapons: ["knife", "pistol"],
-    ammo: { pistol: 15 },
+    items: { knife: 1, pistol: 1, pistolAmmo: 15, bandage: 2, cannedFood: 1 },
     characteristics: {
       mentalHealth: 10,
       charisma: 60,
@@ -38,7 +39,7 @@ export const characters = {
     description: "Nick's son, a teenager who grew up too fast",
     sprite: "charles",
     background: "student",
-    weapons: ["knife"],
+    items: { knife: 1, chips: 2 },
     characteristics: {
       mentalHealth: 10,
       charisma: 70,
@@ -54,7 +55,7 @@ export const characters = {
     description: "A lone hunter who can fix any engine",
     sprite: "larry",
     background: "mechanic",
-    weapons: ["bat"],
+    items: { bat: 1, cannedFood: 1, nails: 20 },
     characteristics: {
       mentalHealth: 60,
       leadership: 60,

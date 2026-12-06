@@ -13,7 +13,7 @@
 | 0 ✅ | Assainir les fondations | — (dette technique) | Même jeu, stable et performant |
 | 1 ✅ | Boucle de survie minimale | 4.1, 5.1, 5.2, 7, 8.1 | Survivre le plus longtemps possible face à un afflux de zombies |
 | 2 ✅ | Monde procédural par seed | 3 | Explorer un monde infini et déterministe |
-| 3 | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
+| 3 ✅ | Ressources, inventaire & HUD | 6, 7 | Fouiller, ramasser, se soigner, s'équiper |
 | 4 | Troupe & ordres tactiques | 4.1, 4.2 | Incarner un survivant, donner des ordres aux autres en pause |
 | 5 | Camp & persistance | 3, 6 | Construire un camp et retrouver sa partie |
 | 6 | Rencontres & diplomatie | 4.2 | Recruter, négocier ou attaquer des survivants |
@@ -67,15 +67,17 @@
 
 ---
 
-## Phase 3 — Ressources, inventaire & HUD
+## Phase 3 — Ressources, inventaire & HUD ✅
 
-1. **Conteneurs fouillables** dans les bâtiments générés (loot déterministe par seed + position).
-2. **Inventaire** par survivant (slots / poids), ramassage, équipement d'arme.
-3. **Ressources** (GDD 6) : nourriture (faim liée à `metabolism`), soins (possibles selon les connaissances `firstAid` / `medicine`), matériaux de construction.
-4. **Bruit de fouille** : fouiller émet un son (nouvelle action ou réutilisation de `build`).
-5. **HUD** (GDD 7) : barre de vie, faim, arme équipée, munitions, mini-liste de la troupe.
+- [x] **Meubles fouillables** dans les maisons générées (frigos, armoires, caisses), contenu déterministe par seed + position (`src/world/loot.ts`), état ouvert/contenu restant gardé par `Terrain`.
+- [x] **Inventaire** au poids (`src/world/Inventory.ts`, catalogue `src/data/items.ts`), armes tirées de l'inventaire, munitions consommées, nouvelles armes (machette, hache).
+- [x] **Ressources** : faim liée à `metabolism` et mort de faim, nourriture, bandages et trousses de soin (efficaces à moitié sans formation), matériaux ramassés pour la phase 5.
+- [x] **Amputation** et **hémorragies** (`src/world/medical.ts`) selon les connaissances `firstAid` / `medicine`, perte de membre (vitesse, armes à deux mains).
+- [x] **Bruit de fouille** (`search`, volume 1,5).
+- [x] **HUD** : barres de PV et de satiété, arme et munitions, états médicaux, liste de la troupe, sac, aide contextuelle, notifications.
+- [x] Tests `Inventory.test.ts`, `medical.test.ts` (règles médicales et butin), conteneurs dans `generation.test.ts`.
 
-**Définition de terminé** : explorer est récompensé ; on peut mourir de faim ou survivre grâce aux soins.
+**Reste pour plus tard** : se débarrasser d'un corps ; soif, cuisine et chasse ; objets au sol et échanges entre survivants (phase 4) ; opérer un autre survivant (phase 4, ordres).
 
 ---
 

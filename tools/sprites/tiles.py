@@ -235,6 +235,74 @@ def rock() -> Image.Image:
     return with_shadow(image, 8)
 
 
+CABINET = rgb("#7a5534")
+CABINET_LIGHT = rgb("#93683f")
+CABINET_DARK = rgb("#5a3e26")
+FRIDGE = rgb("#c8ccd0")
+FRIDGE_LIGHT = rgb("#e4e6e8")
+FRIDGE_DARK = rgb("#9a9ea4")
+CRATE = rgb("#9a7444")
+CRATE_DARK = rgb("#6e5230")
+INSIDE = rgb("#20161a")
+HANDLE = rgb("#d8b84a")
+
+
+def box(image: Image.Image, x0: int, y0: int, x1: int, y1: int, color: Color) -> None:
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            image.putpixel((x, y), color)
+
+
+def cabinet(opened: bool) -> Image.Image:
+    image = canvas(GRID, 28)
+    box(image, 3, 2, 20, 25, CABINET)
+    box(image, 3, 2, 20, 4, CABINET_LIGHT)
+    box(image, 3, 23, 20, 25, CABINET_DARK)
+    if opened:
+        box(image, 5, 7, 18, 21, INSIDE)
+        box(image, 5, 13, 18, 13, CABINET_DARK)
+        box(image, 1, 6, 4, 22, CABINET_LIGHT)
+        box(image, 19, 6, 22, 22, CABINET_LIGHT)
+    else:
+        box(image, 11, 6, 12, 22, CABINET_DARK)
+        image.putpixel((9, 14), HANDLE)
+        image.putpixel((14, 14), HANDLE)
+    return with_shadow(image, 9)
+
+
+def fridge(opened: bool) -> Image.Image:
+    image = canvas(GRID, 28)
+    box(image, 5, 1, 18, 25, FRIDGE)
+    box(image, 5, 1, 18, 2, FRIDGE_LIGHT)
+    box(image, 5, 24, 18, 25, FRIDGE_DARK)
+    box(image, 5, 9, 18, 9, FRIDGE_DARK)
+    if opened:
+        box(image, 7, 11, 16, 22, INSIDE)
+        box(image, 7, 16, 16, 16, FRIDGE_DARK)
+        box(image, 17, 10, 21, 24, FRIDGE_LIGHT)
+    else:
+        box(image, 15, 4, 15, 7, FRIDGE_DARK)
+        box(image, 15, 12, 15, 17, FRIDGE_DARK)
+    return with_shadow(image, 8)
+
+
+def crate(opened: bool) -> Image.Image:
+    image = canvas(GRID, 24)
+    box(image, 3, 6, 20, 21, CRATE)
+    for x in (3, 20):
+        box(image, x, 6, x, 21, CRATE_DARK)
+    for y in (6, 13, 21):
+        box(image, 3, y, 20, y, CRATE_DARK)
+    if opened:
+        box(image, 5, 7, 18, 12, INSIDE)
+        box(image, 2, 1, 21, 4, CRATE)
+        box(image, 2, 4, 21, 4, CRATE_DARK)
+    else:
+        for i in range(14):
+            image.putpixel((4 + i, 14 + i // 2), CRATE_DARK)
+    return with_shadow(image, 9)
+
+
 def speckle_in(image: Image.Image, target: Color, color: Color, count: int, seed: int) -> None:
     rng = random.Random(seed)
     spots = [
@@ -267,6 +335,12 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "tree": tree,
     "pine": pine,
     "rock": rock,
+    "cabinet": lambda: cabinet(False),
+    "cabinet-open": lambda: cabinet(True),
+    "fridge": lambda: fridge(False),
+    "fridge-open": lambda: fridge(True),
+    "crate": lambda: crate(False),
+    "crate-open": lambda: crate(True),
 }
 
 

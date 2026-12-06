@@ -110,3 +110,37 @@ describe("WorldGenerator", () => {
     expect(CHUNK_TILES).toBe(16)
   })
 })
+
+describe("building containers", () => {
+  test("sit in interior corners, never next to the door", () => {
+    const generator = new WorldGenerator(8)
+    let total = 0
+    for (let bx = -4; bx < 4; bx++) {
+      for (let by = -4; by < 4; by++) {
+        for (const building of generator.buildingsInBlock(bx, by)) {
+          for (const container of building.containers) {
+            total++
+            expect(generator.groundAt(container.x, container.y)).toBe(
+              Ground.Floor,
+            )
+            const distance = Math.max(
+              Math.abs(container.x - building.doorX),
+              Math.abs(container.y - building.doorY),
+            )
+            expect(distance).toBeGreaterThan(1)
+            const chunk = generator.generateChunk(
+              Math.floor(container.x / CHUNK_TILES),
+              Math.floor(container.y / CHUNK_TILES),
+            )
+            const index = tileIndex(
+              container.x - chunk.cx * CHUNK_TILES,
+              container.y - chunk.cy * CHUNK_TILES,
+            )
+            expect(chunk.props[index]).toBe(container.prop)
+          }
+        }
+      }
+    }
+    expect(total).toBeGreaterThan(10)
+  })
+})

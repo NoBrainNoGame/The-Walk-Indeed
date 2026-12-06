@@ -1,6 +1,6 @@
 import type { ActionName } from "./actions.ts"
 
-export type WeaponName = keyof typeof weapons
+export type WeaponName = keyof typeof weaponDefinitions
 
 export type WeaponType = "melee" | "firearm" | "throwable"
 
@@ -14,9 +14,21 @@ export type Weapon = {
   range: number
   cooldownMs: number
   action: ActionName
+  /**
+   * Needs both hands: unusable after losing an arm.
+   */
+  twoHanded?: boolean
+  /**
+   * Has a blade: can be used to amputate.
+   */
+  sharp?: boolean
+  /**
+   * Item consumed by each shot.
+   */
+  ammo?: "pistolAmmo"
 }
 
-export const weapons = {
+const weaponDefinitions = {
   fists: {
     displayName: "Fists",
     type: "melee",
@@ -32,6 +44,7 @@ export const weapons = {
     range: 48,
     cooldownMs: 450,
     action: "fight",
+    sharp: true,
   },
   bat: {
     displayName: "Baseball bat",
@@ -40,6 +53,26 @@ export const weapons = {
     range: 64,
     cooldownMs: 800,
     action: "fight",
+    twoHanded: true,
+  },
+  machete: {
+    displayName: "Machete",
+    type: "melee",
+    damage: 50,
+    range: 56,
+    cooldownMs: 600,
+    action: "fight",
+    sharp: true,
+  },
+  axe: {
+    displayName: "Axe",
+    type: "melee",
+    damage: 80,
+    range: 64,
+    cooldownMs: 1000,
+    action: "fight",
+    twoHanded: true,
+    sharp: true,
   },
   pistol: {
     displayName: "Pistol",
@@ -48,5 +81,8 @@ export const weapons = {
     range: 480,
     cooldownMs: 400,
     action: "shot",
+    ammo: "pistolAmmo",
   },
 } satisfies Record<string, Weapon>
+
+export const weapons: Record<WeaponName, Weapon> = weaponDefinitions

@@ -81,7 +81,7 @@ Légende :
   3. l'élève a appris **moins de 3 connaissances** par enseignement (celles de son métier ne comptent pas) ;
   4. l'élève **suit le professeur pendant 10 minutes** (temps réel, pause exclue). Le temps ne compte que si l'élève reste à moins de `LESSON_FOLLOW_DISTANCE` (3 tuiles) du professeur ; s'éloigner suspend la leçon sans la remettre à zéro. Si le professeur meurt, la leçon est annulée.
   - `[ ]` Interface pour lancer une leçon (planificateur) et ordre « suivre le professeur » en mode auto.
-- `[ ]` **Déclencheurs du besoin personnel** (liste extensible) :
+- `[~]` **Déclencheurs du besoin personnel** (liste extensible) : `[x]` une amputation ratée sans formation médicale donne le besoin de `firstAid` ; `[ ]` les autres déclencheurs :
   - **Ordre ou rôle** qui exige la connaissance : ex. assigné à l'infirmerie → besoin de `medicine` ; assigné au potager → besoin de `farming`.
   - **Événement vécu** : ex. avoir vu un proche mourir faute de soins → besoin de `firstAid` ; être resté bloqué devant une porte verrouillée → besoin de `lockpicking`.
 - `[~]` **Sélection & contrôle** (`src/world/Survivor.ts`, `Survival.ts`) : la partie démarre avec **Nick Grimes** (`rick`) sélectionné (`OutlineFilter` rouge) et déplaçable au clavier/manette ; cliquer un survivant le sélectionne à la place des autres (`Survival.select`). Si le survivant sélectionné tombe, la sélection passe au premier survivant encore capable d'agir.
@@ -129,9 +129,13 @@ Légende :
   | Poings | melee | 10 | 40 px | 500 ms | `fight` (1) |
   | Couteau | melee | 35 | 48 px | 450 ms | `fight` (1) |
   | Batte de baseball | melee | 55 | 64 px | 800 ms | `fight` (1) |
+  | Machette | melee, tranchante | 50 | 56 px | 600 ms | `fight` (1) |
+  | Hache | melee, tranchante, 2 mains | 80 | 64 px | 1000 ms | `fight` (1) |
   | Pistolet | firearm | 100 | 480 px | 400 ms | `shot` (10) |
 
-- `[x]` **Équipement de départ** : Nick Grimes couteau + pistolet (15 balles), Charles Grimes couteau, Larry Dixon batte. `R` / `Y` change d'arme.
+  Le couteau est tranchant, la batte se tient à deux mains. Les armes **tranchantes** permettent d'amputer ; les armes **à deux mains** sont inutilisables après la perte d'un bras. Le pistolet consomme l'objet `pistolAmmo`.
+
+- `[x]` **Équipement de départ** (inventaire des presets, `items`) : Nick Grimes couteau, pistolet, 15 balles, 2 bandages, 1 conserve ; Charles Grimes couteau, 2 chips ; Larry Dixon batte, 1 conserve, 20 clous. Les armes utilisables sont celles de l'inventaire, plus les poings en dernier recours ; `R` / `Y` passe à la suivante.
 - `[x]` **Combat** :
   - **Corps-à-corps** (maintenir `E` / `A`) : frappe la cible la plus proche dans un arc de 120° devant le survivant, sinon la plus proche à portée (le survivant se tourne vers elle). Dégâts × (0,5 + `closeCombatSkill` / 100).
   - **Arme à feu** (un tir par appui) : tir en ligne droite dans la direction regardée, touche la première cible sur la trajectoire (tolérance ½ tuile), consomme une balle, trace visible. Le bruit (`shot`, volume 10) attire la horde.
@@ -149,9 +153,9 @@ Légende :
   2. **Évanoui** : il s'évanouit et ne peut plus rien faire pendant **1 minute** de base.
   3. **Réveil en zombie** : il se relève en zombie, rejoint la horde et peut attaquer ses anciens compagnons.
   - Les durées dépendent du **`metabolism`** : elles sont multipliées par un facteur allant de **×0,75** (métabolisme 0, l'infection gagne vite) à **×1,5** (métabolisme 100, le corps résiste). Soit de 3 min à 6 min au total.
-  - Un mort non infecté (balle, chute, faim, …) suit directement l'étape 3 après **1 minute**.
-  - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps**. Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
-- `[ ]` **Amputation** (phase 3) : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
+  - Un mort non infecté (balle, hémorragie, faim, …) suit directement l'étape 3 après **1 minute**.
+  - Jusqu'au réveil, on peut l'en empêcher en **détruisant le cerveau** ou en **se débarrassant du corps** (`[ ]` pas encore implémenté). Les cadavres non traités (cause quelconque hors tête) suivent la même règle.
+- `[x]` **Amputation** (`C` / `RB` pendant la minute qui suit une morsure à une extrémité, avec une arme tranchante dans l'inventaire ; règles pures dans `src/world/medical.ts`). En attendant les ordres de troupe (phase 4), le survivant s'opère lui-même avec ses propres connaissances. L'amputation retire toujours l'infection et coûte 20 PV. Le jet se découpe ainsi : les 3/4 inférieurs de la chance de réussite (`AMPUTATION_CLEAN_SHARE`) donnent une coupe nette, le dernier quart une **hémorragie lente** (mort en `SLOW_HEMORRHAGE_MS` = 8 min sans soins), l'échec une **hémorragie** (mort en `HEMORRHAGE_MS` = 3 min). Re-appuyer sur `C` tente de stopper l'hémorragie (`medicine` : sûr ; `firstAid` : 60 %, une seule tentative par blessure ; sans formation : impossible). Une jambe perdue ralentit (×`LOST_LEG_SPEED_FACTOR` = 0,6), un bras perdu interdit les armes à deux mains. Règles détaillées : possible dans **1 minute** (temps réel) suivant la morsure d'une extrémité. Son résultat dépend d'un **jet de dé** dont la chance de réussite dépend des **connaissances** de celui qui opère (cf. 4.1) :
 
   | Connaissance de l'opérateur | Chance de réussite |
   |---|---|
@@ -172,7 +176,11 @@ Légende :
 
 ## 6. Camp, Ressources & Survie
 
-- `[ ]` **Récolte de ressources** : fouille de conteneurs/bâtiments, matériaux de construction, nourriture/soins (liés à `metabolism`, `medicine`).
+- `[x]` **Fouille** : les maisons contiennent jusqu'à 4 meubles fouillables dans les coins intérieurs, jamais devant la porte (`CONTAINER_CHANCE`) : **frigos** (nourriture), **armoires** (soins, munitions, couteau, rarement un pistolet), **caisses** (matériaux, armes de mêlée, munitions). Leur contenu est tiré de la seed et de leur position (`src/world/loot.ts`), donc identique d'une partie à l'autre pour une même seed. `F` / `X` près d'un meuble (`INTERACT_RANGE`) lance une fouille de `SEARCH_DURATION_MS` = 2,5 s, bruyante (`search`, volume 1,5), interrompue si on bouge, attaque ou se fait mordre. Le meuble s'affiche ouvert ensuite ; ce qui ne rentre pas dans le sac y reste. Les meubles ouverts et leur contenu restant sont gardés par `Terrain` (futur diff de sauvegarde).
+- `[x]` **Inventaire** (`src/world/Inventory.ts`) : limité par le poids (`INVENTORY_MAX_WEIGHT` = 20 kg). Objets (`src/data/items.ts`) : armes, munitions de pistolet, conserves (+40), chips (+15), soda (+10), bandages (+20 PV), trousses de soin (+60 PV, moitié sans `firstAid`/`medicine`), planches, clous, ferraille (pour la construction de la phase 5).
+- `[x]` **Faim** : la satiété (0-100) baisse de `HUNGER_PER_MINUTE` = 8 points par minute, ×0,75 à ×1,25 selon `metabolism` (un métabolisme élevé résiste mieux à l'infection mais mange plus). « Hungry » sous `HUNGRY_THRESHOLD` = 30 ; à 0, le survivant perd `STARVATION_DAMAGE_PER_MINUTE` = 10 PV par minute et finit par mourir (puis se relever). `A` / `LB` mange l'aliment qui comble le mieux la faim sans gaspiller.
+- `[x]` **Soins** : `C` / `RB` traite le problème le plus urgent : amputer, sinon stopper une hémorragie, sinon soigner les PV avec le meilleur objet médical disponible.
+- `[ ]` **Matériaux** : ramassés mais pas encore utilisés (construction en phase 5). `[ ]` Soif, cuisine, chasse.
 - `[ ]` **Construction de camp** : poser des barricades, murs, postes de guet, ateliers (sauvegardés par position dans la persistance différentielle).
 
 ---
@@ -186,11 +194,11 @@ Légende :
 - `[x]` **Écran titre (`TitleScreen`)** : scène procédurale en basse résolution (≈ `TITLE_PIXEL_HEIGHT` = 200 pixels virtuels de haut, agrandie d'un facteur entier) : ciel nocturne en dégradé tramé, étoiles, pleine lune, deux skylines en parallaxe dont les fenêtres s'allument/s'éteignent (`TITLE_WINDOW_FLICKER_MS`), rue où déambulent `TITLE_ZOMBIE_COUNT` zombies animés, scanlines CRT. Titre *THE WALK, INDEED* rouge sang avec ombre, menu arcade *NEW GAME* / *MUSIC: ON/OFF* avec curseur `>` clignotant (`TITLE_BLINK_MS`), navigable au clavier (`Z`/`S`, `Enter`/`E`), à la manette (D-Pad/stick, A/X) et à la souris. La musique `main.mp3` est conservée, son réglage est persisté dans `localStorage`. Mise en page refaite au redimensionnement.
 - `[~]` **Paramètres** : `src/data/settings.ts` gère `music` et `musicVolume` dans `localStorage`. `[ ]` Scène de paramètres à créer (le fichier vide a été retiré).
 - `[x]` **Contrôles (`InputManager`)** :
-  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `Escape` Cancel, `Enter` Select, `Tab` Menu). Un appui plus court qu'une frame est quand même pris en compte.
-  - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, B/X/Start).
+  - Clavier AZERTY (`Z/Q/S/D` pour bouger, `E` attaquer, `R` changer d'arme, `F` fouiller, `A` manger, `C` soigner, `Escape` Cancel, `Enter` Select, `Tab` Menu). Un appui plus court qu'une frame est quand même pris en compte.
+  - Manette XInput (stick gauche, D-Pad, A attaquer, Y changer d'arme, X fouiller, LB manger, RB soigner, B Cancel, Start Menu).
   - `F3` : affiche/masque les visualiseurs de debug.
-- `[x]` **HUD de survie minimal** (`src/ui/SurvivalHud.ts`) : temps survécu, zombies tués, zombies actifs ; pour le survivant sélectionné : nom, PV, arme et munitions, état (mordu et zone, compte à rebours avant évanouissement / réveil, mort). Rappel des contrôles en bas d'écran. Textes en police pixel (×2).
-- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, HUD complet (inventaire, membres de la troupe, ordres/états).
+- `[x]` **HUD de survie** (`src/ui/SurvivalHud.ts`, police pixel ×2) : en haut à gauche le survivant sélectionné (nom et métier, barres segmentées de PV et de satiété, arme et munitions, états en rouge : morsure et compte à rebours, hémorragie, faim, membres perdus) ; en haut à droite le temps, les kills, les zombies actifs, la liste de la troupe (PV ou état) et le contenu du sac avec son poids ; sous le personnage une aide contextuelle (fouiller le meuble proche, progression de la fouille, amputer avec la chance de réussite et le temps restant) ; en bas à gauche les notifications (butin, repas, soins, issues médicales), puis le rappel des contrôles et la seed.
+- `[ ]` **Améliorations contrôles & HUD** : support QWERTY/flèches, bindings configurables, ordres/états de troupe.
 
 ---
 

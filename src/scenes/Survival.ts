@@ -99,6 +99,7 @@ export default class Survival extends Scene {
     await super.onSetup()
 
     this.container.label = "survival"
+    Object.assign(globalThis, { __SURVIVAL__: this })
     this.world.addChild(
       this.floorStage,
       this.floorEffectsStage,
@@ -214,6 +215,13 @@ export default class Survival extends Scene {
     for (const survivor of this.survivors) {
       survivor.selected = survivors.includes(survivor)
     }
+  }
+
+  /**
+   * Shows a short message to the player.
+   */
+  public notify(message: string): void {
+    this._hud.toast(message)
   }
 
   public backToTitle(): void {

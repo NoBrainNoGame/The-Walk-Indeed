@@ -2,6 +2,7 @@ import {
   BUILDING_CHANCE,
   BUILDING_LOTS_PER_SIDE,
   CHUNK_TILES,
+  CONTAINER_CHANCE,
   DIRT_LEVEL,
   FOREST_LEVEL,
   ROAD_CHANCE,
@@ -15,6 +16,7 @@ import {
   WATER_LEVEL,
 } from "../utils/constants.ts"
 import { hash2d } from "../utils/random.ts"
+import type { ContainerKind } from "./loot.ts"
 import { fractalNoise } from "./noise.ts"
 
 export const Ground = {
@@ -35,9 +37,27 @@ export const Prop = {
   Tree: 1,
   Pine: 2,
   Rock: 3,
+  Cabinet: 4,
+  Fridge: 5,
+  Crate: 6,
 } as const
 
 export type Prop = (typeof Prop)[keyof typeof Prop]
+
+export type ContainerProp =
+  | typeof Prop.Cabinet
+  | typeof Prop.Fridge
+  | typeof Prop.Crate
+
+export const containerKinds: Record<ContainerProp, ContainerKind> = {
+  [Prop.Cabinet]: "cabinet",
+  [Prop.Fridge]: "fridge",
+  [Prop.Crate]: "crate",
+}
+
+export function isContainerProp(prop: number): prop is ContainerProp {
+  return prop === Prop.Cabinet || prop === Prop.Fridge || prop === Prop.Crate
+}
 
 export const RoadMarking = { None: 0, Horizontal: 1, Vertical: 2 } as const
 
@@ -60,6 +80,10 @@ export type Building = {
   doorX: number
   doorY: number
   doorHorizontal: boolean
+  /**
+   * Searchable furniture in the interior corners, away from the door.
+   */
+  containers: { x: number; y: number; prop: ContainerProp }[]
 }
 
 const Salt = {
@@ -222,18 +246,51 @@ export class WorldGenerator {
     const along = doorHorizontal ? width : height
     const doorOffset = 1 + Math.floor(roll(6) * (along - 3))
 
+    const doorX = doorHorizontal
+      ? x + doorOffset
+      : side === 2
+        ? x
+        : x + width - 1
+    const doorY = doorHorizontal
+      ? side === 0
+        ? y
+        : y + height - 1
+      : y + doorOffset
+    const doorTiles = [
+      [doorX, doorY],
+      doorHorizontal ? [doorX + 1, doorY] : [doorX, doorY + 1],
+    ] as const
+
+    const corners = [
+      [x + 1, y + 1],
+      [x + width - 2, y + 1],
+      [x + 1, y + height - 2],
+      [x + width - 2, y + height - 2],
+    ] as const
+
+    const containers: Building["containers"] = []
+    corners.forEach(([cx, cy], index) => {
+      const nearDoor = doorTiles.some(
+        ([dx, dy]) => Math.max(Math.abs(cx - dx), Math.abs(cy - dy)) <= 1,
+      )
+      if (nearDoor || roll(10 + index) > CONTAINER_CHANCE) return
+      const kind = roll(20 + index)
+      containers.push({
+        x: cx,
+        y: cy,
+        prop: kind < 0.3 ? Prop.Fridge : kind < 0.7 ? Prop.Cabinet : Prop.Crate,
+      })
+    })
+
     return {
       x,
       y,
       width,
       height,
       doorHorizontal,
-      doorX: doorHorizontal ? x + doorOffset : side === 2 ? x : x + width - 1,
-      doorY: doorHorizontal
-        ? side === 0
-          ? y
-          : y + height - 1
-        : y + doorOffset,
+      doorX,
+      doorY,
+      containers,
     }
   }
 
@@ -288,6 +345,12 @@ export class WorldGenerator {
   }
 
   private _propAt(tx: number, ty: number, ground: Ground): Prop {
+    if (ground === Ground.Floor) {
+      const container = this.buildingAt(tx, ty)?.containers.find(
+        (c) => c.x === tx && c.y === ty,
+      )
+      return container?.prop ?? Prop.None
+    }
     if (ground !== Ground.Grass && ground !== Ground.Forest) return Prop.None
     if (this._nearRoadOrBuilding(tx, ty)) return Prop.None
 

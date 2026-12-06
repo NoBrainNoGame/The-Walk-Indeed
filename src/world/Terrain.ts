@@ -8,6 +8,7 @@ import {
   type Spritesheet,
   type Texture,
 } from "pixi.js"
+import type { ItemStacks } from "../data/items.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   CHUNK_DATA_KEEP_RADIUS,
@@ -22,13 +23,16 @@ import {
 import { isAreaFree, type SolidTest } from "./collision.ts"
 import {
   type ChunkData,
+  containerKinds,
   Ground,
+  isContainerProp,
   isSolidGround,
   Prop,
   RoadMarking,
   tileIndex,
   WorldGenerator,
 } from "./generation.ts"
+import { type ContainerKind, rollLoot } from "./loot.ts"
 
 const TILESET = "/assets/tiles/tiles.json"
 
@@ -55,7 +59,12 @@ const propFrames: Record<Exclude<Prop, 0>, string> = {
   [Prop.Tree]: "tree",
   [Prop.Pine]: "pine",
   [Prop.Rock]: "rock",
+  [Prop.Cabinet]: "cabinet",
+  [Prop.Fridge]: "fridge",
+  [Prop.Crate]: "crate",
 }
+
+export type ContainerSpot = { tx: number; ty: number; kind: ContainerKind }
 
 const pending: Point[] = []
 
@@ -74,6 +83,13 @@ export default class Terrain {
 
   private readonly _data = new Map<string, ChunkData>()
   private readonly _views = new Map<string, ChunkView>()
+
+  /**
+   * Contents left in the containers already opened, by tile key. Part of the
+   * world diff to save (phase 5).
+   */
+  private readonly _opened = new Map<string, ItemStacks>()
+  private readonly _containerSprites = new Map<string, Sprite>()
   private _sheet!: Spritesheet
   private _waterFrame = 0
   private _waterCooldownMs = WATER_FRAME_MS
@@ -83,6 +99,10 @@ export default class Terrain {
     public readonly seed: number,
   ) {
     this.generator = new WorldGenerator(seed)
+  }
+
+  public get tileSize(): number {
+    return TILE_SIZE
   }
 
   public get loadedChunks(): number {
@@ -112,6 +132,66 @@ export default class Terrain {
       isSolidGround(data.ground[index] ?? 0) ||
       (data.props[index] ?? 0) !== Prop.None
     )
+  }
+
+  public propAt(tx: number, ty: number): Prop {
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const data = this.chunk(cx, cy)
+    return (data.props[
+      tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    ] ?? Prop.None) as Prop
+  }
+
+  /**
+   * Closest searchable container whose tile center is within `range`.
+   */
+  public findContainer(
+    position: PointData,
+    range: number,
+  ): ContainerSpot | null {
+    const reach = Math.ceil(range / TILE_SIZE)
+    const ptx = Math.floor(position.x / TILE_SIZE)
+    const pty = Math.floor(position.y / TILE_SIZE)
+    let best: ContainerSpot | null = null
+    let bestDistance = range
+
+    for (let ty = pty - reach; ty <= pty + reach; ty++) {
+      for (let tx = ptx - reach; tx <= ptx + reach; tx++) {
+        const prop = this.propAt(tx, ty)
+        if (!isContainerProp(prop)) continue
+        const distance = Math.hypot(
+          (tx + 0.5) * TILE_SIZE - position.x,
+          (ty + 0.5) * TILE_SIZE - position.y,
+        )
+        if (distance <= bestDistance) {
+          best = { tx, ty, kind: containerKinds[prop] }
+          bestDistance = distance
+        }
+      }
+    }
+
+    return best
+  }
+
+  public isOpened(tx: number, ty: number): boolean {
+    return this._opened.has(chunkKey(tx, ty))
+  }
+
+  /**
+   * Contents of a container, rolled from the seed the first time it is
+   * opened. The returned stacks are live: take items out of them.
+   */
+  public openContainer(spot: ContainerSpot): ItemStacks {
+    const key = chunkKey(spot.tx, spot.ty)
+    let contents = this._opened.get(key)
+    if (!contents) {
+      contents = rollLoot(this.seed, spot.tx, spot.ty, spot.kind)
+      this._opened.set(key, contents)
+      const sprite = this._containerSprites.get(key)
+      if (sprite) sprite.texture = this._texture(`${spot.kind}-open`)
+    }
+    return contents
   }
 
   public isWalkable(position: PointData): boolean {
@@ -257,8 +337,13 @@ export default class Terrain {
 
         const prop = (data.props[index] ?? Prop.None) as Prop
         if (prop !== Prop.None) {
+          const tx = cx * CHUNK_TILES + lx
+          const ty = cy * CHUNK_TILES + ly
+          const opened = isContainerProp(prop) && this.isOpened(tx, ty)
           const sprite = new Sprite({
-            texture: this._texture(propFrames[prop]),
+            texture: this._texture(
+              opened ? `${propFrames[prop]}-open` : propFrames[prop],
+            ),
             anchor: { x: 0.5, y: 1 },
             position: {
               x: cx * CHUNK_SIZE + (lx + 0.5) * TILE_SIZE,
@@ -269,6 +354,9 @@ export default class Terrain {
           sprite.zIndex = sprite.y - TILE_SIZE / 2
           chunkView.props.push(sprite)
           this._world.characterStage.addChild(sprite)
+          if (isContainerProp(prop)) {
+            this._containerSprites.set(chunkKey(tx, ty), sprite)
+          }
         }
       }
     }
@@ -280,6 +368,9 @@ export default class Terrain {
   private _hide(key: string, chunkView: ChunkView): void {
     chunkView.floor.destroy({ children: true })
     for (const prop of chunkView.props) prop.destroy()
+    for (const [key, sprite] of this._containerSprites) {
+      if (sprite.destroyed) this._containerSprites.delete(key)
+    }
     this._views.delete(key)
   }
 

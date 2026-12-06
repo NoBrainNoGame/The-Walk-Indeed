@@ -29,6 +29,20 @@ export const actions = {
     description: "Shot with a gun",
     soundVolume: 10,
   },
+  search: {
+    displayName: "Search",
+    description: "Search a container",
+    soundVolume: 1.5,
+  },
+  eat: {
+    displayName: "Eat",
+    soundVolume: 0.5,
+  },
+  heal: {
+    displayName: "Heal",
+    description: "Medical care",
+    soundVolume: 0.5,
+  },
   build: {
     displayName: "Build",
     description: "Build something",

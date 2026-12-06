@@ -77,6 +77,7 @@ export const ROAD_CHANCE = 0.65
 export const TOWN_THRESHOLD = -0.1
 export const BUILDING_LOTS_PER_SIDE = 3
 export const BUILDING_CHANCE = 0.7
+export const CONTAINER_CHANCE = 0.6
 export const WATER_LEVEL = -0.42
 export const SHORE_LEVEL = -0.35
 export const FOREST_LEVEL = 0.2
@@ -91,3 +92,29 @@ export const ROCK_CHANCE = 0.006
 export const CHARACTER_COLLISION_HALF_SIZE = 10
 export const CHARACTER_COLLISION_OFFSET_Y = 10
 export const SPAWN_ATTEMPTS = 8
+
+export const INVENTORY_MAX_WEIGHT = 20
+export const INTERACT_RANGE = TILE_SIZE * 1.25
+export const SEARCH_DURATION_MS = 2500
+
+/**
+ * Satiety (0-100) lost per minute, scaled by metabolism (×0.75 to ×1.25).
+ */
+export const HUNGER_PER_MINUTE = 8
+export const HUNGER_FACTOR_RANGE = [0.75, 1.25] as const
+export const STARVATION_DAMAGE_PER_MINUTE = 10
+export const HUNGRY_THRESHOLD = 30
+
+export const AMPUTATION_WINDOW_MS = 60 * 1000
+export const AMPUTATION_CHANCE = { none: 0.15, firstAid: 0.6, medicine: 0.85 }
+/**
+ * Share of the successful rolls that are clean; the others leave a slow
+ * hemorrhage.
+ */
+export const AMPUTATION_CLEAN_SHARE = 0.75
+export const HEMORRHAGE_MS = 3 * 60 * 1000
+export const SLOW_HEMORRHAGE_MS = 8 * 60 * 1000
+export const FIRST_AID_STABILIZE_CHANCE = 0.6
+export const LOST_LEG_SPEED_FACTOR = 0.6
+
+export const TOAST_DURATION_MS = 3500

@@ -41,4 +41,7 @@ export enum GameAction {
   Select,
   Menu,
   SwitchWeapon,
+  Interact,
+  Eat,
+  Care,
 }

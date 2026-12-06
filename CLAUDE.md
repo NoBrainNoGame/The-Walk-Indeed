@@ -56,8 +56,11 @@ src/
 │   ├── noise.ts             # Seeded value noise + fractal noise
 │   ├── collision.ts         # Feet-box collisions with sliding (+ tests)
 │   ├── Character.ts         # Animated character: health, facing, transient actions, hit flash, movement
-│   ├── Survivor.ts          # Survivor: preset, weapons, bites/infection/death, lessons
+│   ├── Survivor.ts          # Survivor: inventory, weapons, search, hunger, care, bites/infection/death, lessons
 │   ├── Knowledges.ts        # Per-character knowledges and teaching rules (+ tests)
+│   ├── Inventory.ts         # Weight-limited item stacks (+ tests)
+│   ├── loot.ts              # Container loot tables, deterministic rollLoot (tested in medical.test.ts)
+│   ├── medical.ts           # Amputation, hemorrhage, healing and hunger rules (+ tests)
 │   ├── infection.ts         # Bite chance/zones and infection timeline (+ tests)
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   └── Zombie.ts            # Zombie AI (throttled listening, horde following, biting)
@@ -70,7 +73,8 @@ src/
 │   ├── characteristics.ts   # Numeric character stats (0-100, never evolve)
 │   ├── knowledges.ts        # Level-less, teachable knowledges (firstAid, medicine, ...)
 │   ├── backgrounds.ts       # Pre-outbreak jobs and the knowledges they give
-│   ├── characters.ts        # Survivor presets (sprite, background, characteristics, weapons, ammo)
+│   ├── characters.ts        # Survivor presets (sprite, background, characteristics, starting items)
+│   ├── items.ts             # Items catalog (weapons, ammo, food, medical, materials)
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
@@ -100,4 +104,6 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **PixiJS v8 `TextStyle`**: Use `stroke: { color, width }` instead of the deprecated `strokeThickness`.
 - **World generation must stay deterministic**: anything derived from the map uses the seed (`hash2d`, `fractalNoise`, `mulberry32`), never `Math.random()`. Gameplay randomness (zombie spawns, bites) may use `Math.random()`.
 - **Terrain queries** (`terrain.isSolidAt`, `isWalkable`, `findWalkable`, `raycast`) work anywhere: chunk data is generated on demand.
+- **Catalog typing**: `items` and `weapons` are exported as `Record<Name, Item|Weapon>` so optional fields can be read on any entry; names come from the literal definitions.
+- **Headless testing**: the running `Survival` scene is exposed as `globalThis.__SURVIVAL__` (next to `__PIXI_APP__`) for Playwright checks.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.
