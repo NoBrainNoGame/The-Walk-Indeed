@@ -6,6 +6,8 @@ import {
   WAYPOINT_REACHED_DISTANCE,
 } from "../utils/constants.ts"
 import { dist } from "../utils/math.ts"
+import { Ground } from "./generation.ts"
+import { levelOf } from "./levels.ts"
 import { findPath } from "./pathfinding.ts"
 import type Terrain from "./Terrain.ts"
 import type { TilePoint } from "./vision.ts"
@@ -47,6 +49,16 @@ export default class PathFollower {
     deltaMs: number,
     velocity: Point,
   ): boolean {
+    if (levelOf(position.x) !== levelOf(goal.x)) {
+      const stairs = this._terrain.stairsToward(position, goal)
+      if (!stairs) {
+        velocity.set(0, 0)
+        return false
+      }
+      goal = stairs
+      arriveDistance = 0
+    }
+
     if (dist(position, goal) <= arriveDistance) {
       velocity.set(0, 0)
       this.clear()
@@ -72,7 +84,10 @@ export default class PathFollower {
       this._path = findPath(
         toTile(position),
         goalTile,
-        (tx, ty) => this._terrain.isSolidTile(tx, ty, this._withStructures),
+        (tx, ty) =>
+          this._terrain.isSolidTile(tx, ty, this._withStructures) ||
+          (this._terrain.groundTile(tx, ty) === Ground.Stairs &&
+            (tx !== goalTile.tx || ty !== goalTile.ty)),
         this._maxNodes,
       )
       this._index = 0

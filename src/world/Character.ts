@@ -13,14 +13,18 @@ import { type SpriteName, spritesheetUrl } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
   ACTION_DURATION_MS,
+  CHARACTER_COLLISION_OFFSET_Y,
   HIT_FLASH_MS,
   IDLE_FRAME,
   SOUND_RADIUS_PER_VOLUME,
+  TILE_SIZE,
   WALK_ANIMATION_SPEED,
 } from "../utils/constants.ts"
 import { Direction } from "../utils/enums.ts"
 import { angleToDirection, vectorAngle } from "../utils/math.ts"
 import { moveWithCollisions } from "./collision.ts"
+import { Ground } from "./generation.ts"
+import { LEVEL_OFFSET, levelOf } from "./levels.ts"
 
 const HIT_TINT = 0xff4444
 
@@ -60,6 +64,7 @@ export default abstract class Character extends Entity {
   protected _spritesheet!: Spritesheet
   private _gait: Gait = "walk"
   private _pose: Pose | null = null
+  private _onStairs = false
   private _currentAction: ActionName = "idle"
   private _actionRemainingMs = 0
   private _flashRemainingMs = 0
@@ -190,6 +195,8 @@ export default abstract class Character extends Entity {
         this._world.terrain.isSolidAt,
       )
 
+    if (moving) this._takeStairs()
+
     if (moving && this._pose === null) {
       this.facingAngle = vectorAngle(this.velocity)
       this._face(angleToDirection(this.facingAngle))
@@ -203,6 +210,24 @@ export default abstract class Character extends Entity {
     this._syncContainer()
 
     return blocked
+  }
+
+  /**
+   * Stepping onto stairs leads to the same spot on the other floor.
+   */
+  private _takeStairs(): void {
+    const onStairs =
+      this._world.terrain.groundTile(
+        Math.floor(this.position.x / TILE_SIZE),
+        Math.floor(
+          (this.position.y + CHARACTER_COLLISION_OFFSET_Y) / TILE_SIZE,
+        ),
+      ) === Ground.Stairs
+    if (onStairs && !this._onStairs) {
+      this.position.x +=
+        levelOf(this.position.x) > 0 ? -LEVEL_OFFSET : LEVEL_OFFSET
+    }
+    this._onStairs = onStairs
   }
 
   /**

@@ -2,6 +2,11 @@ import { type Container, Point, type PointData, Rectangle } from "pixi.js"
 import { pixi } from "../core/pixi.ts"
 import { CAMERA_SMOOTHING } from "../utils/constants.ts"
 
+/**
+ * Beyond this jump (taking the stairs), the camera cuts instead of sliding.
+ */
+const CAMERA_SNAP_DISTANCE = 4000
+
 export default class Camera {
   /**
    * World position displayed at the center of the screen.
@@ -19,6 +24,10 @@ export default class Camera {
    * Moves smoothly toward `target`; the gap shrinks exponentially over time.
    */
   public follow(target: PointData, deltaMs: number): void {
+    if (Math.abs(target.x - this.position.x) > CAMERA_SNAP_DISTANCE) {
+      this.snap(target)
+      return
+    }
     const t = 1 - Math.exp((-CAMERA_SMOOTHING * deltaMs) / 1000)
 
     this.position.x += (target.x - this.position.x) * t

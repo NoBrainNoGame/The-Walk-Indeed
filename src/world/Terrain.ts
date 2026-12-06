@@ -11,14 +11,17 @@ import {
 import type { ItemStacks } from "../data/items.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
+  CHARACTER_COLLISION_OFFSET_Y,
   CHUNK_DATA_KEEP_RADIUS,
   CHUNK_LOAD_MARGIN,
   CHUNK_LOADS_PER_FRAME,
   CHUNK_SIZE,
   CHUNK_TILES,
   CHUNK_UNLOAD_MARGIN,
+  LEVEL_OFFSET_TILES,
   TILE_SIZE,
   WATER_FRAME_MS,
+  WINDOW_PEEK_TILES,
 } from "../utils/constants.ts"
 import { isAreaFree, type SolidTest } from "./collision.ts"
 import {
@@ -32,6 +35,7 @@ import {
   tileIndex,
   WorldGenerator,
 } from "./generation.ts"
+import { tileLevel } from "./levels.ts"
 import { type ContainerKind, rollLoot } from "./loot.ts"
 
 const TILESET = "/assets/tiles/tiles.json"
@@ -52,8 +56,14 @@ const groundFrames: Record<Ground, readonly string[]> = {
   [Ground.Water]: ["water-0", "water-1"],
   [Ground.Road]: ["road-0", "road-h", "road-v"],
   [Ground.Floor]: ["floor-0", "floor-1"],
-  [Ground.Wall]: ["wall-0", "wall-lit", "wall-dim"],
+  [Ground.Wall]: ["wall-0"],
+  [Ground.Window]: ["wall-lit", "wall-dim"],
+  [Ground.Stairs]: ["stairs-up", "stairs-down"],
+  [Ground.Void]: ["grass-0"],
 }
+
+const VOID_TINT = 0x45405a
+const CHUNKS_PER_LEVEL = LEVEL_OFFSET_TILES / CHUNK_TILES
 
 const propFrames: Record<Exclude<Prop, 0>, string> = {
   [Prop.Tree]: "tree",
@@ -134,17 +144,57 @@ export default class Terrain {
     return data
   }
 
+  public groundTile(tx: number, ty: number): Ground {
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const data = this.chunk(cx, cy)
+    return (data.ground[
+      tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    ] ?? Ground.Grass) as Ground
+  }
+
   /**
-   * Blocks the line of sight: walls and trees.
+   * The stairs to take to go from `from` toward `to` on another floor: down
+   * from the current building, or up into the building of `to`.
    */
-  public readonly isOpaqueTile = (tx: number, ty: number): boolean => {
+  public stairsToward(from: PointData, to: PointData): PointData | null {
+    const level = tileLevel(Math.floor(from.x / TILE_SIZE))
+    const anchor = level > 0 ? from : to
+    const building = this.generator.buildingAt(
+      Math.floor(anchor.x / TILE_SIZE),
+      Math.floor((anchor.y + CHARACTER_COLLISION_OFFSET_Y) / TILE_SIZE),
+    )
+    if (!building?.stairs) return null
+    return {
+      x: (building.stairs.x + level * LEVEL_OFFSET_TILES + 0.5) * TILE_SIZE,
+      y: (building.stairs.y + 0.5) * TILE_SIZE - CHARACTER_COLLISION_OFFSET_Y,
+    }
+  }
+
+  /**
+   * Blocks the line of sight: walls and trees. Windows only let through the
+   * gaze of someone standing right next to them (at `ox, oy`).
+   */
+  public readonly isOpaqueTile = (
+    tx: number,
+    ty: number,
+    ox = Number.NaN,
+    oy = Number.NaN,
+  ): boolean => {
     const cx = Math.floor(tx / CHUNK_TILES)
     const cy = Math.floor(ty / CHUNK_TILES)
     const data = this.chunk(cx, cy)
     const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
     const prop = data.props[index]
+    const ground = data.ground[index]
+    if (ground === Ground.Window) {
+      return !(
+        Math.abs(tx - ox) <= WINDOW_PEEK_TILES &&
+        Math.abs(ty - oy) <= WINDOW_PEEK_TILES
+      )
+    }
     return (
-      data.ground[index] === Ground.Wall ||
+      ground === Ground.Wall ||
       prop === Prop.Tree ||
       prop === Prop.Pine ||
       (this.structures?.isOpaqueTile(tx, ty) ?? false)
@@ -385,25 +435,32 @@ export default class Terrain {
       cullableChildren: false,
     })
     const chunkView: ChunkView = { cx, cy, floor, props: [], water: [] }
+    const below =
+      tileLevel(cx * CHUNK_TILES) > 0
+        ? this.generator.generateChunk(cx - CHUNKS_PER_LEVEL, cy)
+        : null
 
     for (let ly = 0; ly < CHUNK_TILES; ly++) {
       for (let lx = 0; lx < CHUNK_TILES; lx++) {
         const index = tileIndex(lx, ly)
-        const ground = (data.ground[index] ?? Ground.Grass) as Ground
+        const isVoid = data.ground[index] === Ground.Void
+        const source = isVoid ? below : data
+        const ground = (source?.ground[index] ?? Ground.Grass) as Ground
         const frames = groundFrames[ground]
         const variant =
           ground === Ground.Water
             ? this._waterFrame
             : ground === Ground.Road
-              ? (data.variants[index] ?? RoadMarking.None)
-              : (data.variants[index] ?? 0) % frames.length
+              ? (source?.variants[index] ?? RoadMarking.None)
+              : (source?.variants[index] ?? 0) % frames.length
 
         const tile = new Sprite({
           texture: this._texture(frames[variant] ?? frames[0] ?? "grass-0"),
           position: { x: lx * TILE_SIZE, y: ly * TILE_SIZE },
         })
+        if (isVoid) tile.tint = VOID_TINT
         floor.addChild(tile)
-        if (ground === Ground.Water) chunkView.water.push(tile)
+        if (ground === Ground.Water && !isVoid) chunkView.water.push(tile)
 
         const prop = (data.props[index] ?? Prop.None) as Prop
         if (prop !== Prop.None) {

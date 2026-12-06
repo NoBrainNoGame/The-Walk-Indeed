@@ -78,6 +78,7 @@ import { separation } from "../world/collision.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import Effects from "../world/Effects.ts"
 import FogOfWar from "../world/FogOfWar.ts"
+import { groundDist, groundX, levelOf } from "../world/levels.ts"
 import PlanMarkers from "../world/PlanMarkers.ts"
 import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
@@ -669,9 +670,13 @@ export default class Survival extends Scene {
       radius,
       volume >= 5 ? palette.title : palette.active,
     )
-    for (const zombie of this.zombieGrid.query(position, radius, candidates)) {
+    const heard =
+      levelOf(position.x) > 0
+        ? { x: groundX(position.x), y: position.y }
+        : position
+    for (const zombie of this.zombieGrid.query(heard, radius, candidates)) {
       if (zombie.isDestroyed || !zombie.isStanding) continue
-      if (dist(zombie.position, position) <= radius) zombie.hear(position)
+      if (dist(zombie.position, heard) <= radius) zombie.hear(heard)
     }
   }
 
@@ -1122,7 +1127,8 @@ export default class Survival extends Scene {
       if (
         zombie &&
         !zombie.hasTarget &&
-        dist(zombie.position, this.camera.position) > ZOMBIE_DESPAWN_DISTANCE
+        groundDist(zombie.position, this.camera.position) >
+          ZOMBIE_DESPAWN_DISTANCE
       ) {
         this._removeZombie(zombie)
       }
@@ -1435,6 +1441,7 @@ export default class Survival extends Scene {
     this._strangerScanMs = 1000
 
     const view = this.camera.view
+    if (levelOf(view.x) > 0) return
     const seed = this.terrain.seed
     const x0 = Math.floor(view.x / CHUNK_SIZE) - 1
     const y0 = Math.floor(view.y / CHUNK_SIZE) - 1
@@ -1518,8 +1525,12 @@ export default class Survival extends Scene {
     return null
   }
 
+  /**
+   * Seen from upstairs, newcomers still arrive on the ground.
+   */
   private _randomOffscreenPosition(): Point {
-    const { x, y, width, height } = this.camera.view
+    const { y, width, height } = this.camera.view
+    const x = groundX(this.camera.view.x)
     const left = x - ZOMBIE_SPAWN_MARGIN
     const top = y - ZOMBIE_SPAWN_MARGIN
     const right = x + width + ZOMBIE_SPAWN_MARGIN

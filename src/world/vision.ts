@@ -22,7 +22,7 @@ export type VisionOrigin = TilePoint & { radius?: number }
 export function computeVisibility(
   origins: readonly VisionOrigin[],
   defaultRadius: number,
-  isOpaque: (tx: number, ty: number) => boolean,
+  isOpaque: (tx: number, ty: number, ox: number, oy: number) => boolean,
   visible = new Set<number>(),
 ): Set<number> {
   visible.clear()
@@ -48,7 +48,7 @@ function castRay(
   x1: number,
   y1: number,
   radius: number,
-  isOpaque: (tx: number, ty: number) => boolean,
+  isOpaque: (tx: number, ty: number, ox: number, oy: number) => boolean,
   visible: Set<number>,
 ): void {
   const dx = Math.abs(x1 - x0)
@@ -73,6 +73,6 @@ function castRay(
 
     if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > limit) return
     visible.add(tileKey(x, y))
-    if (isOpaque(x, y)) return
+    if (isOpaque(x, y, x0, y0)) return
   }
 }

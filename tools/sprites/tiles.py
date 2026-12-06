@@ -206,6 +206,25 @@ def wall(window: str = "") -> Image.Image:
     return image
 
 
+def stairs(up: bool) -> Image.Image:
+    image = floor(11)
+    box(image, 2, 1, 21, 22, OUTLINE)
+    steps = 5
+    for step in range(steps):
+        y0 = 2 + step * 4
+        shade = step if up else steps - 1 - step
+        color = [FLOOR_DARK, FLOOR, FLOOR_LIGHT, WALL_LIGHT, MOON][shade]
+        box(image, 3, y0, 20, y0 + 2, color)
+        box(image, 3, y0 + 3, 20, y0 + 3, OUTLINE)
+    arrow = MOON if not up else WINDOW_LIT
+    tip = 9 if up else 15
+    direction = -1 if up else 1
+    for row in range(4):
+        y = tip - direction * row
+        box(image, 11 - row, y, 12 + row, y, arrow)
+    return image
+
+
 def outline(image: Image.Image) -> Image.Image:
     result = image.copy()
     pixels = image.load()
@@ -485,6 +504,8 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "wall-0": wall,
     "wall-lit": lambda: wall("lit"),
     "wall-dim": lambda: wall("dim"),
+    "stairs-up": lambda: stairs(True),
+    "stairs-down": lambda: stairs(False),
     "tree": tree,
     "pine": pine,
     "rock": rock,

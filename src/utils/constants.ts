@@ -75,9 +75,28 @@ export const ROAD_SPACING = 40
 export const ROAD_HALF_WIDTH = 1
 export const ROAD_CHANCE = 0.65
 export const TOWN_THRESHOLD = -0.1
-export const BUILDING_LOTS_PER_SIDE = 3
+export const BUILDING_LOTS_PER_SIDE = 2
 export const BUILDING_CHANCE = 0.7
-export const CONTAINER_CHANCE = 0.6
+export const CONTAINER_CHANCE = 0.45
+/**
+ * Chance for a big enough building to have an upper floor.
+ */
+export const UPPER_FLOOR_CHANCE = 0.55
+export const UPPER_FLOOR_MIN_AREA = 90
+/**
+ * Upper floors live in a far away copy of the tile grid, this many tiles to
+ * the east of the ground floor.
+ */
+export const LEVEL_OFFSET_TILES = 1 << 16
+/**
+ * One window every this many wall tiles (ground floor, upper floor).
+ */
+export const WINDOW_SPACING = 5
+export const UPPER_WINDOW_SPACING = 3
+/**
+ * Someone this close (in tiles) to a window sees through it.
+ */
+export const WINDOW_PEEK_TILES = 1
 export const WATER_LEVEL = -0.42
 export const SHORE_LEVEL = -0.35
 export const FOREST_LEVEL = 0.2

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { CHUNK_TILES } from "../utils/constants.ts"
+import { CHUNK_TILES, LEVEL_OFFSET_TILES } from "../utils/constants.ts"
 import { hash2d, mulberry32 } from "../utils/random.ts"
 import {
+  type Building,
   Ground,
   isSolidGround,
   Prop,
@@ -142,5 +143,124 @@ describe("building containers", () => {
       }
     }
     expect(total).toBeGreaterThan(10)
+  })
+})
+
+describe("houses", () => {
+  const generator = new WorldGenerator(11)
+  const buildings: Building[] = []
+  for (let bx = -5; bx < 5; bx++) {
+    for (let by = -5; by < 5; by++) {
+      buildings.push(...generator.buildingsInBlock(bx, by))
+    }
+  }
+
+  const reachable = (building: Building, level: number) => {
+    const offset = level * LEVEL_OFFSET_TILES
+    const inside = (x: number, y: number) =>
+      x > building.x &&
+      y > building.y &&
+      x < building.x + building.width - 1 &&
+      y < building.y + building.height - 1
+    const walkable = (x: number, y: number) => {
+      const ground = generator.groundAt(x + offset, y)
+      return ground === Ground.Floor || ground === Ground.Stairs
+    }
+    const start = building.stairs ?? {
+      x: building.doorHorizontal
+        ? building.doorX
+        : building.doorX === building.x
+          ? building.x + 1
+          : building.doorX - 1,
+      y: building.doorHorizontal
+        ? building.doorY === building.y
+          ? building.y + 1
+          : building.doorY - 1
+        : building.doorY,
+    }
+    const seen = new Set([`${start.x},${start.y}`])
+    const queue = [start]
+    while (queue.length > 0) {
+      const tile = queue.pop()
+      if (!tile) break
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const x = tile.x + dx
+        const y = tile.y + dy
+        const key = `${x},${y}`
+        if (seen.has(key) || !inside(x, y) || !walkable(x, y)) continue
+        seen.add(key)
+        queue.push({ x, y })
+      }
+    }
+    let total = 0
+    for (let y = building.y + 1; y < building.y + building.height - 1; y++) {
+      for (let x = building.x + 1; x < building.x + building.width - 1; x++) {
+        if (walkable(x, y)) total++
+      }
+    }
+    return seen.size === total
+  }
+
+  test("have rooms, every one of them reachable", () => {
+    let partitioned = 0
+    for (const building of buildings) {
+      let inner = 0
+      for (let y = building.y + 1; y < building.y + building.height - 1; y++) {
+        for (let x = building.x + 1; x < building.x + building.width - 1; x++) {
+          if (generator.groundAt(x, y) === Ground.Wall) inner++
+        }
+      }
+      if (inner > 0) partitioned++
+      expect(reachable(building, 0)).toBe(true)
+      if (building.stairs) expect(reachable(building, 1)).toBe(true)
+    }
+    expect(partitioned).toBeGreaterThan(buildings.length / 2)
+  })
+
+  test("some have an upper floor reached by stairs on both floors", () => {
+    const upper = buildings.filter((building) => building.stairs)
+    expect(upper.length).toBeGreaterThan(0)
+    for (const building of upper) {
+      const stairs = building.stairs
+      if (!stairs) continue
+      expect(generator.groundAt(stairs.x, stairs.y)).toBe(Ground.Stairs)
+      expect(generator.groundAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y)).toBe(
+        Ground.Stairs,
+      )
+      expect(
+        generator.groundAt(building.x - 1 + LEVEL_OFFSET_TILES, building.y),
+      ).toBe(Ground.Void)
+      expect(
+        generator.buildingAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y),
+      ).toBe(building)
+    }
+    expect(isSolidGround(Ground.Void)).toBe(true)
+  })
+
+  test("windows are few and never next to the door", () => {
+    let walls = 0
+    let windows = 0
+    for (const building of buildings) {
+      for (let y = building.y; y < building.y + building.height; y++) {
+        for (let x = building.x; x < building.x + building.width; x++) {
+          const ground = generator.groundAt(x, y)
+          if (ground === Ground.Wall) walls++
+          if (ground !== Ground.Window) continue
+          windows++
+          const distance = Math.max(
+            Math.abs(x - building.doorX),
+            Math.abs(y - building.doorY),
+          )
+          expect(distance).toBeGreaterThan(1)
+        }
+      }
+    }
+    expect(windows).toBeGreaterThan(0)
+    expect(windows / (walls + windows)).toBeLessThan(0.2)
   })
 })
