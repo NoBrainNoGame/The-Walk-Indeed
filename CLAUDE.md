@@ -126,7 +126,7 @@ src/
 
 Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `voices/<voice>-<line>.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
-Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py` regenerates `src/audio/theme.ts` from the FLP, `python3 tools/voices/split.py <voice> <take.mp3>` splits an ElevenLabs take into line files. Play sounds through `sfx`/`music`/`ambience`/`voices`, never `HTMLAudioElement`.
+Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py` regenerates `src/audio/theme.ts` from the FLP, `python3 tools/voices/split.py <voice> <take.mp3> [words.json]` splits an ElevenLabs take (lines separated by `[long pause]`) into line files, exactly with the take's transcription word timestamps. Play sounds through `sfx`/`music`/`ambience`/`voices`, never `HTMLAudioElement`.
 
 **Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales (the world is then tilted by the 2.5D `PerspectiveFilter`, nearest-sampled), use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
