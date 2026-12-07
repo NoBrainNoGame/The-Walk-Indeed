@@ -22,6 +22,7 @@ import {
   TILE_SIZE,
   WALL_HEIGHT,
   WATER_FRAME_MS,
+  WINDOW_HITS,
   WINDOW_PEEK_TILES,
 } from "../utils/constants.ts"
 import { isAreaFree, type SolidTest } from "./collision.ts"
@@ -63,6 +64,7 @@ const groundFrames: Record<Ground, readonly string[]> = {
   [Ground.Floor]: ["floor-0", "floor-1"],
   [Ground.Wall]: ["wall-0"],
   [Ground.Window]: ["wall-lit", "wall-dim"],
+  [Ground.BrokenWindow]: ["wall-dim"],
   [Ground.Stairs]: ["stairs-up", "stairs-down"],
   [Ground.Void]: ["grass-0"],
 }
@@ -93,10 +95,36 @@ function chunkKey(cx: number, cy: number): string {
  * Infinite seeded terrain: generates chunk data on demand, shows the chunks
  * around the camera and answers collision queries.
  */
+function tileList(map: Map<string, Set<number>>): string[] {
+  const tiles: string[] = []
+  for (const [key, indices] of map) {
+    const [cx = 0, cy = 0] = key.split(",").map(Number)
+    for (const index of indices) {
+      const lx = index % CHUNK_TILES
+      const ly = Math.floor(index / CHUNK_TILES)
+      tiles.push(`${cx * CHUNK_TILES + lx},${cy * CHUNK_TILES + ly}`)
+    }
+  }
+  return tiles
+}
+
 export default class Terrain {
   public readonly generator: WorldGenerator
   public readonly isSolidAt: SolidTest = (x, y) =>
     this.isSolidTile(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE))
+
+  /**
+   * Same as `isSolidAt` for those who cannot climb (crawlers, the badly
+   * hurt): broken windows stay closed to them.
+   */
+  public readonly isSolidAtGrounded: SolidTest = (x, y) => {
+    const tx = Math.floor(x / TILE_SIZE)
+    const ty = Math.floor(y / TILE_SIZE)
+    return (
+      this.isSolidTile(tx, ty) ||
+      this.groundTile(tx, ty) === Ground.BrokenWindow
+    )
+  }
 
   private readonly _data = new Map<string, ChunkData>()
   private readonly _views = new Map<string, ChunkView>()
@@ -111,6 +139,11 @@ export default class Terrain {
    * the world diff to save.
    */
   private readonly _removed = new Map<string, Set<number>>()
+  /**
+   * Windows smashed (by chunk) and the hits taken by those still whole.
+   */
+  private readonly _broken = new Map<string, Set<number>>()
+  private readonly _windowHits = new Map<string, number>()
   private readonly _containerSprites = new Map<string, Sprite>()
   private readonly _propSprites = new Map<
     Sprite,
@@ -156,6 +189,11 @@ export default class Terrain {
     let data = this._data.get(key)
     if (!data) {
       data = this.generator.generateChunk(cx, cy)
+      for (const index of this._broken.get(key) ?? []) {
+        if (data.ground[index] === Ground.Window) {
+          data.ground[index] = Ground.BrokenWindow
+        }
+      }
       for (const index of this._removed.get(key) ?? []) {
         this._clear(data, index)
       }
@@ -181,7 +219,59 @@ export default class Terrain {
     removed.add(index)
     this._clear(this.chunk(cx, cy), index)
     this._opened.delete(chunkKey(tx, ty))
+    this._redrawAround(tx, ty)
+  }
 
+  /**
+   * A hit on the window at (tx, ty); returns true when it breaks.
+   */
+  public hitWindow(tx: number, ty: number, hits = 1): boolean {
+    if (this.groundTile(tx, ty) !== Ground.Window) return false
+    const key = chunkKey(tx, ty)
+    const taken = (this._windowHits.get(key) ?? 0) + hits
+    if (taken < WINDOW_HITS) {
+      this._windowHits.set(key, taken)
+      return false
+    }
+    this._windowHits.delete(key)
+    this.breakWindow(tx, ty)
+    return true
+  }
+
+  /**
+   * Smashes the window at (tx, ty): it becomes an opening.
+   */
+  public breakWindow(tx: number, ty: number): void {
+    if (this.groundTile(tx, ty) !== Ground.Window) return
+    const cx = Math.floor(tx / CHUNK_TILES)
+    const cy = Math.floor(ty / CHUNK_TILES)
+    const key = chunkKey(cx, cy)
+    const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
+    let broken = this._broken.get(key)
+    if (!broken) {
+      broken = new Set()
+      this._broken.set(key, broken)
+    }
+    broken.add(index)
+    this.chunk(cx, cy).ground[index] = Ground.BrokenWindow
+    this._redrawAround(tx, ty)
+  }
+
+  /**
+   * Windows smashed, as "tx,ty" (world diff to save).
+   */
+  public get brokenTiles(): string[] {
+    return tileList(this._broken)
+  }
+
+  public restoreBroken(tiles: string[]): void {
+    for (const tile of tiles) {
+      const [tx = 0, ty = 0] = tile.split(",").map(Number)
+      this.breakWindow(tx, ty)
+    }
+  }
+
+  private _redrawAround(tx: number, ty: number): void {
     const redraw = new Set<string>()
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -202,16 +292,7 @@ export default class Terrain {
    * Tiles taken apart, as "tx,ty" (world diff to save).
    */
   public get removedTiles(): string[] {
-    const tiles: string[] = []
-    for (const [key, indices] of this._removed) {
-      const [cx = 0, cy = 0] = key.split(",").map(Number)
-      for (const index of indices) {
-        const lx = index % CHUNK_TILES
-        const ly = Math.floor(index / CHUNK_TILES)
-        tiles.push(`${cx * CHUNK_TILES + lx},${cy * CHUNK_TILES + ly}`)
-      }
-    }
-    return tiles
+    return tileList(this._removed)
   }
 
   public restoreRemoved(tiles: string[]): void {
@@ -224,7 +305,11 @@ export default class Terrain {
   private _clear(data: ChunkData, index: number): void {
     data.props[index] = Prop.None
     const ground = data.ground[index]
-    if (ground === Ground.Wall || ground === Ground.Window) {
+    if (
+      ground === Ground.Wall ||
+      ground === Ground.Window ||
+      ground === Ground.BrokenWindow
+    ) {
       data.ground[index] = Ground.Floor
     }
   }
@@ -272,6 +357,7 @@ export default class Terrain {
     const index = tileIndex(tx - cx * CHUNK_TILES, ty - cy * CHUNK_TILES)
     const prop = data.props[index]
     const ground = data.ground[index]
+    if (ground === Ground.BrokenWindow) return false
     if (ground === Ground.Window) {
       return !(
         Math.abs(tx - ox) <= WINDOW_PEEK_TILES &&
@@ -413,6 +499,7 @@ export default class Terrain {
     dy: number,
     range: number,
     withStructures = true,
+    windows: { tx: number; ty: number }[] | null = null,
   ) {
     const step = TILE_SIZE / 4
     for (let distance = step; distance < range; distance += step) {
@@ -420,6 +507,11 @@ export default class Terrain {
       const y = from.y + dy * distance
       const tx = Math.floor(x / TILE_SIZE)
       const ty = Math.floor(y / TILE_SIZE)
+      if (windows && this.groundTile(tx, ty) === Ground.Window) {
+        const last = windows.at(-1)
+        if (!last || last.tx !== tx || last.ty !== ty) windows.push({ tx, ty })
+        continue
+      }
       if (this.isSolidTile(tx, ty, withStructures)) {
         return distance
       }
@@ -548,7 +640,11 @@ export default class Terrain {
 
   private _isWallTile(tx: number, ty: number): boolean {
     const ground = this.groundTile(tx, ty)
-    return ground === Ground.Wall || ground === Ground.Window
+    return (
+      ground === Ground.Wall ||
+      ground === Ground.Window ||
+      ground === Ground.BrokenWindow
+    )
   }
 
   /**
@@ -565,9 +661,12 @@ export default class Terrain {
     const y0 = ty * T
     const x1 = x0 + T
     const y1 = y0 + T
-    const window = this.groundTile(tx, ty) === Ground.Window
+    const ground = this.groundTile(tx, ty)
+    const window = ground === Ground.Window || ground === Ground.BrokenWindow
     const windowFrame = this._texture(
-      `window-face-${this.generator.variantAt(tx, ty) === 0 ? "lit" : "dim"}`,
+      ground === Ground.BrokenWindow
+        ? "window-face-broken"
+        : `window-face-${this.generator.variantAt(tx, ty) === 0 ? "lit" : "dim"}`,
     )
     const flank = (x: number, side: -1 | 1) => {
       const [far, near] = side < 0 ? [y0, y1] : [y1, y0]
@@ -721,7 +820,12 @@ export default class Terrain {
               ? (source?.variants[index] ?? RoadMarking.None)
               : (source?.variants[index] ?? 0) % frames.length
 
-        if (!isVoid && (ground === Ground.Wall || ground === Ground.Window)) {
+        if (
+          !isVoid &&
+          (ground === Ground.Wall ||
+            ground === Ground.Window ||
+            ground === Ground.BrokenWindow)
+        ) {
           const tx = cx * CHUNK_TILES + lx
           const ty = cy * CHUNK_TILES + ly
           this._showWall(wallRow(ly), tx, ty)

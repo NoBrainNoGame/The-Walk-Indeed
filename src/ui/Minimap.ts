@@ -28,6 +28,7 @@ const groundColors: Record<number, number> = {
   [Ground.Floor]: 0x6e4c3a,
   [Ground.Wall]: 0xa08ad0,
   [Ground.Window]: 0xf2c45a,
+  [Ground.BrokenWindow]: 0x6a5a88,
   [Ground.Stairs]: 0xd8cce8,
   [Ground.Void]: 0x150f1e,
 }

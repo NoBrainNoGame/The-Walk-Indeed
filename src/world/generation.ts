@@ -46,6 +46,11 @@ export const Ground = {
    * Around upper floors: empty air above the ground.
    */
   Void: 10,
+  /**
+   * A smashed window: an opening that can be climbed through, slowly, by
+   * those who still stand well on their legs.
+   */
+  BrokenWindow: 11,
 } as const
 
 export type Ground = (typeof Ground)[keyof typeof Ground]

@@ -33,6 +33,15 @@ export default class PathFollower {
     private readonly _withStructures = true,
   ) {}
 
+  /**
+   * Can climb through broken windows (crawlers and the badly hurt cannot).
+   */
+  public climb = true
+  /**
+   * Plans through whole windows too, to smash them (zombies on a hunt).
+   */
+  public smash = false
+
   public clear(): void {
     this._path = null
     this._goalTile = null
@@ -84,10 +93,18 @@ export default class PathFollower {
       this._path = findPath(
         toTile(position),
         goalTile,
-        (tx, ty) =>
-          this._terrain.isSolidTile(tx, ty, this._withStructures) ||
-          (this._terrain.groundTile(tx, ty) === Ground.Stairs &&
-            (tx !== goalTile.tx || ty !== goalTile.ty)),
+        (tx, ty) => {
+          const ground = this._terrain.groundTile(tx, ty)
+          if (ground === Ground.Window && this.smash && this.climb) {
+            return false
+          }
+          if (ground === Ground.BrokenWindow) return !this.climb
+          return (
+            this._terrain.isSolidTile(tx, ty, this._withStructures) ||
+            (ground === Ground.Stairs &&
+              (tx !== goalTile.tx || ty !== goalTile.ty))
+          )
+        },
         this._maxNodes,
       )
       this._index = 0
@@ -130,6 +147,17 @@ export default class PathFollower {
       )
       if (free < distance) {
         return false
+      }
+    }
+    if (!this.climb) {
+      for (let along = 0; along < distance; along += TILE_SIZE / 4) {
+        const tx = Math.floor((from.x + dx * along) / TILE_SIZE)
+        const ty = Math.floor(
+          (from.y + CHARACTER_COLLISION_OFFSET_Y + dy * along) / TILE_SIZE,
+        )
+        if (this._terrain.groundTile(tx, ty) === Ground.BrokenWindow) {
+          return false
+        }
       }
     }
     return true

@@ -287,6 +287,21 @@ def window_overlay(face: bool, lit: bool) -> Image.Image:
     return image
 
 
+def broken_window_overlay() -> Image.Image:
+    """A window whose glass was smashed: a dark hole with shards left in
+    the frame, low enough to climb through."""
+    image = canvas()
+    box(image, 6, HALF + 1, 17, GRID - 3, OUTLINE)
+    box(image, 7, HALF + 2, 16, GRID - 4, rgb("#140c1c"))
+    for x, y in [(7, HALF + 2), (8, HALF + 2), (7, HALF + 3), (16, HALF + 2),
+                 (15, HALF + 2), (16, HALF + 3), (16, HALF + 4), (7, GRID - 4),
+                 (8, GRID - 4), (16, GRID - 4)]:
+        image.putpixel((x, y), WINDOW_DIM)
+    image.putpixel((9, HALF + 2), MOON)
+    image.putpixel((15, GRID - 4), MOON)
+    return image
+
+
 ROOF = rgb("#5a2a3a")
 ROOF_LIGHT = rgb("#7a3a4a")
 ROOF_DARK = rgb("#3a1a28")
@@ -677,6 +692,7 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "facade-door-r": lambda: facade("door-r"),
     "window-face-lit": lambda: window_overlay(True, True),
     "window-face-dim": lambda: window_overlay(True, False),
+    "window-face-broken": broken_window_overlay,
     "stairs-up": lambda: stairs(True),
     "stairs-down": lambda: stairs(False),
     "tree": tree,

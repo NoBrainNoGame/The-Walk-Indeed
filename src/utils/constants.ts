@@ -97,6 +97,14 @@ export const UPPER_WINDOW_SPACING = 3
  * Someone this close (in tiles) to a window sees through it.
  */
 export const WINDOW_PEEK_TILES = 1
+/**
+ * Hits a zombie needs to smash a window, speed factor while climbing
+ * through a broken one, and the health share below which a survivor is
+ * too hurt to climb.
+ */
+export const WINDOW_HITS = 4
+export const WINDOW_CLIMB_SPEED = 0.3
+export const WINDOW_CLIMB_MIN_HEALTH = 0.35
 export const WATER_LEVEL = -0.42
 export const SHORE_LEVEL = -0.35
 export const FOREST_LEVEL = 0.2

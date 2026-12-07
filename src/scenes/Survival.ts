@@ -127,6 +127,7 @@ import Zombie from "../world/Zombie.ts"
 export type AttackTarget = Zombie | Survivor
 
 const candidates: Zombie[] = []
+const windowsHit: { tx: number; ty: number }[] = []
 const separationNeighbours: Zombie[] = []
 const separationPush = { x: 0, y: 0 }
 
@@ -571,6 +572,7 @@ export default class Survival extends Scene {
     this.time = save.time
     this.kills = save.kills
     this.terrain.restoreOpened(save.opened)
+    this.terrain.restoreBroken(save.broken)
     this.terrain.restoreRemoved(save.removed)
     this.camp.restore(save.camp)
     let selected: Survivor | null = null
@@ -619,6 +621,7 @@ export default class Survival extends Scene {
       troopAuto: this.troopAuto,
       opened: this.terrain.openedContainers,
       removed: this.terrain.removedTiles,
+      broken: this.terrain.brokenTiles,
       camp: this.camp.save(),
       humanKills: this.humanKills,
       nextRaidAt: this._nextRaidAt,
@@ -849,7 +852,7 @@ export default class Survival extends Scene {
     if (prop !== Prop.None) return null
     const ground = this.terrain.groundTile(tx, ty)
     if (ground === Ground.Wall) return { ...salvageTable.wall, refusal: null }
-    if (ground === Ground.Window) {
+    if (ground === Ground.Window || ground === Ground.BrokenWindow) {
       return { ...salvageTable.window, refusal: null }
     }
     return null
@@ -1469,7 +1472,15 @@ export default class Survival extends Scene {
     const dx = Math.cos(radians)
     const dy = Math.sin(radians)
 
-    const reach = this.terrain.raycast(attacker.position, dx, dy, range)
+    windowsHit.length = 0
+    const reach = this.terrain.raycast(
+      attacker.position,
+      dx,
+      dy,
+      range,
+      true,
+      windowsHit,
+    )
     const hits: { target: AttackTarget; along: number }[] = []
 
     const consider = (target: AttackTarget) => {
@@ -1498,6 +1509,20 @@ export default class Survival extends Scene {
     if (hits.length > BULLET_MAX_PIERCE) hits.length = BULLET_MAX_PIERCE
     const last =
       hits.length === BULLET_MAX_PIERCE ? (hits.at(-1)?.along ?? reach) : reach
+
+    for (const window of windowsHit) {
+      const x = (window.tx + 0.5) * TILE_SIZE
+      const y = (window.ty + 0.5) * TILE_SIZE
+      if (
+        (x - attacker.position.x) * dx + (y - attacker.position.y) * dy >
+        last
+      ) {
+        break
+      }
+      this.terrain.breakWindow(window.tx, window.ty)
+      this.effects.splinters(x, y)
+      sfx.glass({ x, y })
+    }
 
     this._showShot(attacker.position, {
       x: attacker.position.x + dx * last,
@@ -1662,11 +1687,14 @@ export default class Survival extends Scene {
     const distance = dist(shooter.position, target.position)
     if (distance > range) return "Too far"
     if (distance < 1) return null
+    windowsHit.length = 0
     const reach = this.terrain.raycast(
       shooter.position,
       (target.position.x - shooter.position.x) / distance,
       (target.position.y - shooter.position.y) / distance,
       distance,
+      true,
+      windowsHit,
     )
     return reach >= distance - TILE_SIZE / 4 ? null : "No line of fire"
   }

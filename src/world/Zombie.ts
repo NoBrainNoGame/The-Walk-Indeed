@@ -9,8 +9,10 @@ import { sfx } from "../audio/sfx.ts"
 import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
+  CHARACTER_COLLISION_OFFSET_Y,
   CRAWL_SPEED_FACTOR,
   HORDE_RADIUS,
+  TILE_SIZE,
   ZOMBIE_ATTACK_COOLDOWN_MS,
   ZOMBIE_ATTACK_RANGE,
   ZOMBIE_DECISION_INTERVAL_MS,
@@ -27,6 +29,7 @@ import { angleBetween, angleToVector, dist } from "../utils/math.ts"
 import { randomEntry, randomInRange } from "../utils/random.ts"
 import Character, { type Gait } from "./Character.ts"
 import { type Hit, rollZombieGait } from "./combat.ts"
+import { Ground } from "./generation.ts"
 import PathFollower from "./PathFollower.ts"
 import type Survivor from "./Survivor.ts"
 
@@ -136,6 +139,8 @@ export default class Zombie extends Character {
     }
 
     if (this._attackCooldown > 0) this._attackCooldown -= ticker.deltaMS
+    this._path.climb = this.canClimb
+    this._path.smash = this.hasTarget && this.canClimb
 
     const prey = this._survivorInReach()
 
@@ -256,12 +261,41 @@ export default class Zombie extends Character {
   private _hitStructure(): void {
     if (this._attackCooldown > 0) return
     const site = this._world.camp.blockingAhead(this.position, this.velocity)
-    if (!site) return
+    if (!site) {
+      this._hitWindow()
+      return
+    }
     this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
     this.lookAt(site.position)
     this.perform("fight")
     sfx.thud(this.position)
     this._world.camp.damage(site, ZOMBIE_STRUCTURE_DAMAGE)
+  }
+
+  /**
+   * Blocked by a window on its way: pounds on it until the glass gives.
+   */
+  private _hitWindow(): void {
+    const tx = Math.floor(
+      (this.position.x + this.velocity.x * TILE_SIZE * 0.6) / TILE_SIZE,
+    )
+    const ty = Math.floor(
+      (this.position.y +
+        CHARACTER_COLLISION_OFFSET_Y +
+        this.velocity.y * TILE_SIZE * 0.6) /
+        TILE_SIZE,
+    )
+    const terrain = this._world.terrain
+    if (terrain.groundTile(tx, ty) !== Ground.Window) return
+    this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
+    this.perform("fight")
+    const place = { x: (tx + 0.5) * TILE_SIZE, y: (ty + 0.5) * TILE_SIZE }
+    if (terrain.hitWindow(tx, ty)) {
+      sfx.glass(place)
+      this._world.effects.splinters(place.x, place.y)
+      this._world.makeNoise(place, 3)
+      this._path.clear()
+    } else sfx.thud(place)
   }
 
   private _setTarget(position: PointData): void {

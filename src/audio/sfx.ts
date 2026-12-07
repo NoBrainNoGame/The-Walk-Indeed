@@ -257,6 +257,17 @@ export const sfx = {
     tone(v.context, v.out, "sine", 90, 40, v.time + 0.9, 0.3, 0.5)
   },
 
+  glass(place: SoundPlace): void {
+    const v = voice(place, 0.8, 0.9, "sfx", HEARING_RANGE * 1.3)
+    if (!v) return
+    const { context, out, time } = v
+    noise(context, out, "highpass", 4000, 2500, 0.8, time, 0.35, 0.7)
+    for (let i = 0; i < 7; i++) {
+      const at = time + 0.02 + Math.random() * 0.45
+      tone(context, out, "triangle", vary(3600, 0.35), 3000, at, 0.08, 0.12)
+    }
+  },
+
   thud(place: SoundPlace): void {
     const v = voice(place, 0.6, 0.4)
     if (!v) return

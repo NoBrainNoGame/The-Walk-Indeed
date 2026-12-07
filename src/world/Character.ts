@@ -19,6 +19,7 @@ import {
   SOUND_RADIUS_PER_VOLUME,
   TILE_SIZE,
   WALK_ANIMATION_SPEED,
+  WINDOW_CLIMB_SPEED,
 } from "../utils/constants.ts"
 import { Direction } from "../utils/enums.ts"
 import { angleToDirection, vectorAngle } from "../utils/math.ts"
@@ -183,7 +184,9 @@ export default abstract class Character extends Entity {
    * Returns true when an obstacle blocked part of the move.
    */
   protected move(ticker: Ticker): boolean {
-    const step = this.speed * ticker.deltaTime
+    const climbing = this._onBrokenWindow()
+    const step =
+      this.speed * ticker.deltaTime * (climbing ? WINDOW_CLIMB_SPEED : 1)
     const moving = this.velocity.x !== 0 || this.velocity.y !== 0
 
     const blocked =
@@ -192,7 +195,7 @@ export default abstract class Character extends Entity {
         this.position,
         this.velocity.x * step,
         this.velocity.y * step,
-        this._world.terrain.isSolidAt,
+        this._solidTest(climbing),
       )
 
     if (moving) this._takeStairs()
@@ -210,6 +213,31 @@ export default abstract class Character extends Entity {
     this._syncContainer()
 
     return blocked
+  }
+
+  /**
+   * Can climb through a broken window: only on both legs.
+   */
+  public get canClimb(): boolean {
+    return this._gait === "walk" || this._gait === "walk-noarm"
+  }
+
+  private _onBrokenWindow(): boolean {
+    return (
+      this._world.terrain.groundTile(
+        Math.floor(this.position.x / TILE_SIZE),
+        Math.floor(
+          (this.position.y + CHARACTER_COLLISION_OFFSET_Y) / TILE_SIZE,
+        ),
+      ) === Ground.BrokenWindow
+    )
+  }
+
+  private _solidTest(climbing: boolean) {
+    const terrain = this._world.terrain
+    return climbing || this.canClimb
+      ? terrain.isSolidAt
+      : terrain.isSolidAtGrounded
   }
 
   /**
@@ -242,7 +270,12 @@ export default abstract class Character extends Entity {
    * characters from overlapping.
    */
   public nudge(dx: number, dy: number): void {
-    moveWithCollisions(this.position, dx, dy, this._world.terrain.isSolidAt)
+    moveWithCollisions(
+      this.position,
+      dx,
+      dy,
+      this._solidTest(this._onBrokenWindow()),
+    )
     this._syncContainer()
   }
 

@@ -56,6 +56,7 @@ import {
   SURVIVOR_PATH_MAX_NODES,
   SURVIVOR_SPEED,
   TILE_SIZE,
+  WINDOW_CLIMB_MIN_HEALTH,
   ZOMBIE_BITE_DAMAGE,
 } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
@@ -902,8 +903,20 @@ export default class Survivor extends Character {
     this.on("actionChange", this._onActionChange, this)
   }
 
+  /**
+   * Too hurt (or fainted, or without a leg) to climb through a window.
+   */
+  public override get canClimb(): boolean {
+    return (
+      super.canClimb &&
+      this.condition === "alive" &&
+      this.health >= this.maxHealth * WINDOW_CLIMB_MIN_HEALTH
+    )
+  }
+
   public override onUpdate(ticker: Ticker): void {
     super.onUpdate(ticker)
+    this.path.climb = this.canClimb
 
     if (this._attackCooldownMs > 0) this._attackCooldownMs -= ticker.deltaMS
 

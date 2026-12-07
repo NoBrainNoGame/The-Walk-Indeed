@@ -68,6 +68,10 @@ export type GameSave = {
    * Tiles taken apart ("tx,ty"): walls, windows, furniture, trees.
    */
   removed: string[]
+  /**
+   * Windows smashed, as "tx,ty".
+   */
+  broken: string[]
 }
 
 /**
@@ -118,6 +122,7 @@ export function parseSave(json: string | null): GameSave | null {
       metStrangers: save.metStrangers ?? [],
       vehicles: save.vehicles ?? [],
       removed: save.removed ?? [],
+      broken: save.broken ?? [],
     }
   } catch {
     return null

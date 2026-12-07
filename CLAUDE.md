@@ -44,6 +44,13 @@ src/
 │   ├── Scene.ts             # Base scene: owns a root Container, emits "switchScene"
 │   ├── input.ts             # `input` singleton (AZERTY + gamepad, pressed/just pressed, `input.movement`)
 │   └── debug.ts             # `debug` singleton, toggled with F3
+├── audio/
+│   ├── audio.ts             # WebAudio engine: buses (music, sfx, ambience, voice), spatialisation
+│   ├── theme.ts             # Theme notes generated from tools/music/main.flp (do not edit)
+│   ├── Music.ts             # Procedural, looping, adaptive soundtrack played from the theme
+│   ├── Ambience.ts          # Wind, crickets, crows, distant moans
+│   ├── sfx.ts               # Synthesized sound effects + EngineSound
+│   └── voice.ts             # Voiced dialogue lines (mp3) with a retro murmur fallback
 ├── scenes/
 │   ├── index.ts             # Scene registry (name -> class), a fresh instance per switch
 │   ├── TitleScreen.ts       # Main menu: continue, new game, seed input, music toggle
@@ -106,6 +113,7 @@ src/
 │   ├── sprites.ts           # Spritesheet names (survivors, zombified survivors, civilians)
 │   ├── weapons.ts           # Weapons catalog (melee, firearm, throwable)
 │   ├── vehicles.ts          # Vehicle catalog (seats, speed, tank, noise, body, knowledge)
+│   ├── voices.ts            # Dialogue lines per voice (ElevenLabs takes)
 │   ├── strangers.ts         # Parody strangers + seeded stranger generator
 │   ├── structures.ts        # Camp structures catalog (cost, health, build time, solid/opaque, knowledge)
 │   └── settings.ts          # localStorage-backed settings + settingEmitter
@@ -116,7 +124,9 @@ src/
     └── random.ts            # randomInRange/IntInRange/Entry + seeded mulberry32, hash2d, randomSeed
 ```
 
-Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `main.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `voices/<voice>-<line>.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+
+Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py` regenerates `src/audio/theme.ts` from the FLP, `python3 tools/voices/split.py <voice> <take.mp3>` splits an ElevenLabs take into line files. Play sounds through `sfx`/`music`/`ambience`/`voices`, never `HTMLAudioElement`.
 
 **Art direction: retro arcade pixel art.** Textures use nearest scaling and the renderer has no antialiasing: keep integer scales (the world is then tilted by the 2.5D `PerspectiveFilter`, nearest-sampled), use `pixelText()` (font sizes in multiples of `PIXEL_FONT_SIZE`) instead of `Text`.
 
@@ -150,6 +160,7 @@ Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `
 - **Camp**: structures live on the tile grid in `Camp`; built solid/opaque ones are reported to `Terrain.structures` (pathfinding, collisions, fog). Zombies path with `withStructures = false` so they hit the camp instead of walking around it.
 - **Humans**: `Survival.survivors` is the troop, `strangers` the people met, `humans` both (zombie prey, separation). A `Survivor` has a `faction`; `isValidTargetFor(attacker, target)` decides who may hit whom; hits carry `by` so kills give loot and the `shaken` state.
 - **Right-click menu** pins an `ActionPrompts` bubble and freezes the world (`Survival.menuOpen`), like the planner.
+- **Windows**: bullets break windows they cross (`terrain.raycast(..., windows)`), hunting zombies smash them (`Terrain.hitWindow`); `Ground.BrokenWindow` is walkable but slow and blocked for those who cannot climb (`Character.canClimb`, `PathFollower.climb`).
 - **Saves**: `Survival.save()` writes `src/world/save.ts`'s `GameSave`; the title screen passes `setStartOptions()` (scenes take no constructor args). Anything new that must survive a reload goes in the save.
 - **Debug visualizers** (sound and detection radiuses) go to `Survival.debugStage`, shown with F3.
 - **Floors**: upper floors live in the same tile grid shifted by `LEVEL_OFFSET_TILES` (`src/world/levels.ts`); stairs tiles teleport characters (`Character._takeStairs`), `PathFollower` routes through stairs across levels. Compare distances between possibly different floors with `groundDist`, and spawn things at `groundX`.
