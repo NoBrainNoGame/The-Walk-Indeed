@@ -25,6 +25,11 @@ export type VehicleDefinition = {
    */
   turnRate: number
   /**
+   * Share of the sideways slide the tires kill per frame: low grip
+   * drifts, high grip goes where it points.
+   */
+  grip: number
+  /**
    * Fuel tank in liters (0: no fuel needed).
    */
   tank: number
@@ -64,6 +69,7 @@ export const vehicleCatalog = {
     maxSpeed: 7,
     acceleration: 0.09,
     turnRate: 3.2,
+    grip: 0.11,
     tank: 40,
     consumption: 0.12,
     health: 100,
@@ -81,6 +87,7 @@ export const vehicleCatalog = {
     maxSpeed: 7.5,
     acceleration: 0.14,
     turnRate: 4.5,
+    grip: 0.17,
     tank: 12,
     consumption: 0.05,
     health: 60,
@@ -98,6 +105,7 @@ export const vehicleCatalog = {
     maxSpeed: 4,
     acceleration: 0.08,
     turnRate: 5,
+    grip: 0.3,
     tank: 0,
     consumption: 0,
     health: 30,
@@ -115,6 +123,7 @@ export const vehicleCatalog = {
     maxSpeed: 5.5,
     acceleration: 0.12,
     turnRate: 5,
+    grip: 0.35,
     tank: 0,
     consumption: 0,
     health: 80,

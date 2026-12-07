@@ -5,6 +5,7 @@ import {
   Sprite,
   type Ticker,
 } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import {
   type StructureName,
@@ -311,6 +312,7 @@ export default class Camp extends Entity {
     site.flashMs = DAMAGE_FLASH_MS
     this._world.effects.splinters(site.position.x, site.position.y)
     if (site.health > 0) return
+    sfx.collapse(site.position)
     this._world.notify(`${site.definition.displayName} destroyed!`)
     this.remove(site)
   }

@@ -1,4 +1,5 @@
 import { Assets, Point, Sprite, type Spritesheet, type Ticker } from "pixi.js"
+import { EngineSound, sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { type VehicleKind, vehicles } from "../data/vehicles.ts"
@@ -11,16 +12,19 @@ import {
   RUN_OVER_DAMAGE_PER_SPEED,
   RUN_OVER_MIN_SPEED,
   TILE_SIZE,
+  VEHICLE_BOUNCE,
   VEHICLE_BRAKE,
   VEHICLE_FRICTION,
+  VEHICLE_HANDBRAKE_GRIP,
   VEHICLE_REPAIR_MS,
+  VEHICLE_REVERSE_SHARE,
+  VEHICLE_SKID_SLIDE,
 } from "../utils/constants.ts"
-import { angleToDirection, vectorAngle } from "../utils/math.ts"
+import { GameAction } from "../utils/enums.ts"
+import { angleToDirection } from "../utils/math.ts"
 import {
-  angleDifference,
   bodyPoints,
   crashDamage,
-  turnToward,
   type VehicleCondition,
   type VehicleSpawn,
   vehicleCondition,
@@ -48,6 +52,10 @@ export default class Vehicle extends Entity {
   public readonly position: Point
   public heading: number
   public speed = 0
+  /**
+   * Where the body is going (px per frame), not always where it points.
+   */
+  public readonly velocity = new Point()
   public fuel: number
   public front: number
   public health: number
@@ -73,6 +81,10 @@ export default class Vehicle extends Entity {
   private _stepMs = 0
   private _frame = 0
   private _warnMs = 0
+  private _throttle = 0
+  private _slide = 0
+  private _skidMs = 0
+  private readonly _engine: EngineSound | null
   private readonly _hits = new Map<Zombie, number>()
 
   public constructor(
@@ -90,6 +102,14 @@ export default class Vehicle extends Entity {
     this.wreck = spawn.wreck
     this.tint = spawn.tint
     this._direction = angleToDirection(this.heading)
+    const definition = vehicles[kind]
+    this._engine =
+      definition.tank > 0
+        ? new EngineSound(
+            kind === "car" ? 38 : 55,
+            kind === "car" ? 0.22 : 0.18,
+          )
+        : null
   }
 
   public get definition() {
@@ -160,9 +180,11 @@ export default class Vehicle extends Entity {
 
   public override onUpdate(ticker: Ticker): void {
     if (this.driver?.selected && this.driver.canAct) this._drive(ticker)
-    else this.speed = Math.max(0, this.speed - VEHICLE_BRAKE * ticker.deltaTime)
+    else this._coast(ticker)
 
+    this.speed = Math.hypot(this.velocity.x, this.velocity.y)
     if (this.speed > 0) this._move(ticker)
+    this._updateEngine()
     this._updateRepair(ticker)
     this._refreshSprite()
     if (this._sprite) {
@@ -175,7 +197,22 @@ export default class Vehicle extends Entity {
   }
 
   public override onDestroy(): void {
+    this._engine?.stop()
     this._sprite?.destroy()
+  }
+
+  private _updateEngine(): void {
+    const engine = this._engine
+    if (!engine) return
+    if (!this.driver || this.condition !== "working") {
+      engine.stop()
+      return
+    }
+    engine.update(
+      this.position,
+      Math.min(1, this.speed / this.definition.maxSpeed),
+      this._throttle,
+    )
   }
 
   /**
@@ -212,35 +249,30 @@ export default class Vehicle extends Entity {
     }
   }
 
+  /**
+   * Arcade driving: up accelerates, down brakes then reverses, left and
+   * right steer the vehicle itself (more at speed, inverted in reverse).
+   * The body keeps its momentum: the tires only kill part of the sideways
+   * slide each frame, and the handbrake lets it drift.
+   */
   private _drive(ticker: Ticker): void {
     const definition = this.definition
     const movement = input.movement
-    const steering = movement.x !== 0 || movement.y !== 0
     const condition = this.condition
     const canRun = condition === "working"
     const dt = ticker.deltaTime
+    const handbrake =
+      input.isActionPressed(GameAction.Handbrake) ||
+      input.isActionPressed(GameAction.Action)
+    const radians = (this.heading * Math.PI) / 180
+    const hx = Math.cos(radians)
+    const hy = Math.sin(radians)
+    let forward = this.velocity.x * hx + this.velocity.y * hy
+    let side = -this.velocity.x * hy + this.velocity.y * hx
+    const throttle = -movement.y
+    this._throttle = 0
 
-    if (!steering) {
-      this.speed = Math.max(0, this.speed - VEHICLE_FRICTION * dt)
-      return
-    }
-
-    const target = vectorAngle(movement)
-    const difference = Math.abs(angleDifference(this.heading, target))
-    if (difference > 120 && this.speed > 0.5) {
-      this.speed = Math.max(0, this.speed - VEHICLE_BRAKE * dt)
-      return
-    }
-
-    const grip = Math.min(1, 0.4 + this.speed / definition.maxSpeed)
-    this.heading = turnToward(
-      this.heading,
-      target,
-      definition.turnRate * grip * dt,
-    )
-
-    if (!canRun) {
-      this.speed = Math.max(0, this.speed - VEHICLE_FRICTION * dt)
+    if (throttle !== 0 && !canRun) {
       if (this._warnMs <= 0) {
         this._warnMs = 1500
         this.driver?.notify(
@@ -251,22 +283,70 @@ export default class Vehicle extends Entity {
               : "It won't start",
         )
       }
-      return
+    } else if (throttle > 0) {
+      this._throttle = throttle
+      if (forward < definition.maxSpeed) {
+        forward += definition.acceleration * throttle * dt
+      }
+    } else if (throttle < 0) {
+      if (forward > 0.2) {
+        forward = Math.max(0, forward - VEHICLE_BRAKE * -throttle * dt)
+      } else {
+        this._throttle = -throttle * 0.6
+        forward = Math.max(
+          -definition.maxSpeed * VEHICLE_REVERSE_SHARE,
+          forward - definition.acceleration * 0.7 * -throttle * dt,
+        )
+      }
     }
-    if (difference < 90) {
-      this.speed = Math.min(
-        definition.maxSpeed,
-        this.speed + definition.acceleration * dt,
+    if (throttle === 0 || this._throttle === 0) {
+      const friction = VEHICLE_FRICTION * dt
+      forward =
+        Math.abs(forward) <= friction
+          ? 0
+          : forward - Math.sign(forward) * friction
+    }
+    if (handbrake) forward *= 0.975 ** dt
+
+    const ratio = Math.abs(forward) / definition.maxSpeed
+    const steering = Math.min(1, Math.abs(forward) / 1.2)
+    const turn =
+      movement.x *
+      definition.turnRate *
+      steering *
+      (1 - 0.3 * ratio) *
+      (handbrake ? 1.5 : 1) *
+      Math.sign(forward || 1) *
+      dt
+    this.heading = (((this.heading + turn) % 360) + 360) % 360
+
+    const grip = handbrake ? VEHICLE_HANDBRAKE_GRIP : definition.grip
+    side *= (1 - grip) ** dt
+    const turned = (this.heading * Math.PI) / 180
+    const nx = Math.cos(turned)
+    const ny = Math.sin(turned)
+    this.velocity.set(forward * nx - side * ny, forward * ny + side * nx)
+    this._slide = Math.abs(side)
+  }
+
+  private _coast(ticker: Ticker): void {
+    const speed = Math.hypot(this.velocity.x, this.velocity.y)
+    const slowed = Math.max(0, speed - VEHICLE_BRAKE * ticker.deltaTime)
+    if (slowed === 0) this.velocity.set(0, 0)
+    else
+      this.velocity.set(
+        (this.velocity.x / speed) * slowed,
+        (this.velocity.y / speed) * slowed,
       )
-    }
+    this._throttle = 0
+    this._slide = 0
   }
 
   private _move(ticker: Ticker): void {
     const definition = this.definition
-    const radians = (this.heading * Math.PI) / 180
-    const step = this.speed * ticker.deltaTime
-    const dx = Math.cos(radians) * step
-    const dy = Math.sin(radians) * step
+    const dx = this.velocity.x * ticker.deltaTime
+    const dy = this.velocity.y * ticker.deltaTime
+    const step = Math.hypot(dx, dy)
 
     const direction = angleToDirection(this.heading)
     if (direction !== this._direction) {
@@ -277,13 +357,19 @@ export default class Vehicle extends Entity {
       }
     }
 
-    let blocked = false
+    let impact = 0
     if (this._isFree(this.position.x + dx, this.position.y)) {
       this.position.x += dx
-    } else blocked = true
+    } else {
+      impact = Math.max(impact, Math.abs(this.velocity.x))
+      this.velocity.x *= -VEHICLE_BOUNCE
+    }
     if (this._isFree(this.position.x, this.position.y + dy)) {
       this.position.y += dy
-    } else blocked = true
+    } else {
+      impact = Math.max(impact, Math.abs(this.velocity.y))
+      this.velocity.y *= -VEHICLE_BOUNCE
+    }
 
     if (definition.tank > 0) {
       this.fuel = Math.max(
@@ -292,9 +378,24 @@ export default class Vehicle extends Entity {
       )
     }
     this.touched = true
+    this.speed = Math.hypot(this.velocity.x, this.velocity.y)
 
-    if (blocked) this._crash()
+    if (impact > 0.6) this._crash(impact)
     else this._runOver()
+
+    if (this._slide > VEHICLE_SKID_SLIDE && !definition.animal) {
+      this._skidMs -= ticker.deltaMS
+      if (this._skidMs <= 0) {
+        this._skidMs = 40
+        const half = this.definition.halfLength * 0.7
+        const radians = (this.heading * Math.PI) / 180
+        this._world.effects.skidMark(
+          this.position.x - Math.cos(radians) * half,
+          this.position.y - Math.sin(radians) * half,
+        )
+        sfx.skid(this.position, Math.min(1, this._slide / 4))
+      }
+    }
 
     this._noiseMs -= ticker.deltaMS
     if (this._noiseMs <= 0 && definition.noise >= 1) {
@@ -306,6 +407,7 @@ export default class Vehicle extends Entity {
       if (this._stepMs <= 0) {
         this._stepMs = 160
         this._frame = 1 - this._frame
+        sfx.step(this.position, true)
       }
     }
   }
@@ -320,9 +422,8 @@ export default class Vehicle extends Entity {
     return true
   }
 
-  private _crash(): void {
-    const speed = this.speed
-    this.speed = 0
+  private _crash(speed: number): void {
+    sfx.crash(this.position, speed / this.definition.maxSpeed)
     const damage = crashDamage(this.kind, speed)
     if (damage <= 0) return
     const radians = (this.heading * Math.PI) / 180
@@ -371,7 +472,10 @@ export default class Vehicle extends Entity {
         from: this.position,
         gore: false,
       })
-      this.speed *= this.definition.halfLength > TILE_SIZE / 2 ? 0.85 : 0.6
+      const kept = this.definition.halfLength > TILE_SIZE / 2 ? 0.85 : 0.6
+      this.velocity.x *= kept
+      this.velocity.y *= kept
+      this.speed *= kept
       if (!this.definition.animal) this.health = Math.max(1, this.health - 1)
     }
     if (this._hits.size > 32) {

@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Texture, type Ticker } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
@@ -117,6 +118,7 @@ export default class Minimap extends Entity {
 
   public toggle(): void {
     this._open = !this._open
+    ;(this._open ? sfx.open : sfx.close)()
     this._largeLayer.visible = this._open
     this._redrawMs = 0
     if (this._open) this._world.container.addChild(this.container)

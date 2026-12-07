@@ -8,6 +8,7 @@ import {
   type Ticker,
 } from "pixi.js"
 import { OutlineFilter } from "pixi-filters"
+import { sfx } from "../audio/sfx.ts"
 import { input } from "../core/input.ts"
 import { type ActionName, actions } from "../data/actions.ts"
 import { backgrounds } from "../data/backgrounds.ts"
@@ -581,6 +582,7 @@ export default class Survivor extends Character {
       }
       if (weapon.ammo && this.inventory.remove(weapon.ammo) === 0) {
         this.notify("Out of ammo")
+        sfx.dryFire(this.position)
         this._attackCooldownMs = weapon.cooldownMs
         return
       }
@@ -594,6 +596,7 @@ export default class Survivor extends Character {
         Math.random(),
       )
       this._world.effects.muzzleFlash(this.position.x, this.position.y, angle)
+      sfx.shot(this.position)
       const hits = this._world.shoot(this, weapon.range, angle)
       if (hits.length === 0) {
         this._world.effects.floatingText(
@@ -638,6 +641,7 @@ export default class Survivor extends Character {
     this._cancelSearch()
     this._attackCooldownMs = weapon.cooldownMs
     this.perform(weapon.action)
+    sfx.swing(this.position, weapon.twoHanded === true)
 
     if (!victim) return
     if (Math.random() >= meleeHitChance(skill)) {
@@ -669,6 +673,7 @@ export default class Survivor extends Character {
 
     if (Math.random() >= chance) return
 
+    sfx.bite(this.position)
     this.flash()
     this._cancelSearch()
     this._world.effects.blood(
@@ -710,6 +715,7 @@ export default class Survivor extends Character {
       this.flash()
       this.health = 0
       this.headless = true
+      sfx.headBurst(this.position)
       this._world.effects.headExplosion(this.position.x, this.position.y)
       this._world.effects.blood(
         this.position.x,
@@ -724,6 +730,7 @@ export default class Survivor extends Character {
     if (!this.isAlive) return
 
     this.flash()
+    sfx.hit(this.position)
     this._cancelSearch()
     this.stopWork()
     this._world.effects.blood(
@@ -744,6 +751,7 @@ export default class Survivor extends Character {
     }
     if (hit.gore) {
       this.headless = true
+      sfx.headBurst(this.position)
       this._world.effects.headExplosion(this.position.x, this.position.y)
       this._die("head")
     } else this._die("wounds")
@@ -870,6 +878,7 @@ export default class Survivor extends Character {
    */
   public override perform(action: ActionName, durationMs?: number): void {
     super.perform(action, durationMs)
+    this._actionSound(action)
     this._noiseCooldownMs = NOISE_REPEAT_MS
     this._world.makeNoise(this.position, actions[action].soundVolume)
   }
@@ -1192,6 +1201,19 @@ export default class Survivor extends Character {
       this.position,
       actions[this.currentAction].soundVolume,
     )
+    this._actionSound(this.currentAction)
+  }
+
+  private _actionSound(action: ActionName): void {
+    const place = this.position
+    if (action === "search") sfx.search(place)
+    else if (action === "eat") sfx.eat(place)
+    else if (action === "heal") sfx.bandage(place)
+    else if (action === "build") {
+      if (this._salvage) sfx.crack(place)
+      else sfx.hammer(place)
+    } else if (action === "scream")
+      sfx.scream(place, this.preset.characteristics.strength < 50)
   }
 
   private _updateSalvage(ticker: Ticker): void {
@@ -1241,6 +1263,7 @@ export default class Survivor extends Character {
     }
 
     if (taken.length === 0 && !leftBehind) this.notify("Nothing left here")
+    if (taken.length > 0 && this._selected) sfx.pickup()
     for (const line of taken) this.notify(`+${line}`)
     if (leftBehind) this.notify("Too heavy: some items left behind")
   }
@@ -1468,6 +1491,7 @@ export default class Survivor extends Character {
     this.setPose(this.headless ? "dead-headless" : "dead")
     this.refreshTint()
     this._soundVisualizer.clear()
+    sfx.death(this.position)
     this.emit("death", cause)
   }
 

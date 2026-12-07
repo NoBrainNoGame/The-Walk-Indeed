@@ -49,4 +49,5 @@ export enum GameAction {
   AutoMode,
   Build,
   Map,
+  Handbrake,
 }

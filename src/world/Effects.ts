@@ -38,14 +38,19 @@ type Particle = {
 type Floating = { text: BitmapText; remainingMs: number }
 type Wave = {
   graphics: Graphics
+  x: number
+  y: number
   radius: number
   color: number
   elapsedMs: number
   durationMs: number
 }
 
-const WAVE_RINGS = 3
-const WAVE_RING_DELAY = 0.16
+const SKID_MAX = 300
+const SKID_LIFETIME_MS = 8000
+
+const NOISE_MERGE_DISTANCE = 40
+const NOISE_OPEN_MS = 350
 
 /**
  * Gore and feedback in the world: corpses and blood decals on the floor,
@@ -68,6 +73,9 @@ export default class Effects extends Entity {
   private readonly _floating: Floating[] = []
   private readonly _animations: AnimatedSprite[] = []
   private readonly _waves: Wave[] = []
+  private readonly _skids: Decal[] = []
+  private _alerts = 0
+  private _alertsAt = 0
 
   /**
    * Above the fog: noise waves (the player must see what draws the horde).
@@ -92,6 +100,13 @@ export default class Effects extends Entity {
       if (age < CORPSE_LIFETIME_MS) continue
       decal.sprite.alpha = 1 - (age - CORPSE_LIFETIME_MS) / CORPSE_FADE_MS
       if (decal.sprite.alpha <= 0) this._removeDecal(i)
+    }
+
+    while (this._skids.length > 0) {
+      const skid = this._skids[0]
+      if (!skid || now - skid.bornAt < SKID_LIFETIME_MS) break
+      skid.sprite.destroy()
+      this._skids.shift()
     }
 
     for (let i = this._particles.length - 1; i >= 0; i--) {
@@ -138,15 +153,35 @@ export default class Effects extends Entity {
   }
 
   /**
-   * A ring spreading from `x, y` to `radius`, fading out.
+   * How far a noise at `x, y` carries: one thin dotted ring that opens to
+   * `radius` and fades. Repeated noises from the same spot (footsteps,
+   * work, an engine) refresh the same ring instead of stacking new ones.
    */
   public noiseWave(x: number, y: number, radius: number, color: number): void {
+    for (const wave of this._waves) {
+      if (Math.hypot(wave.x - x, wave.y - y) > NOISE_MERGE_DISTANCE) continue
+      wave.x = x
+      wave.y = y
+      wave.graphics.position.set(Math.round(x), Math.round(y))
+      if (radius >= wave.radius || wave.elapsedMs > wave.durationMs / 2) {
+        wave.radius = Math.max(radius, wave.radius * 0.9)
+        wave.color = color
+      }
+      wave.elapsedMs = Math.min(wave.elapsedMs, NOISE_OPEN_MS)
+      return
+    }
     const graphics = new Graphics()
     graphics.position.set(Math.round(x), Math.round(y))
     this.noiseStage.addChild(graphics)
-    const durationMs =
-      NOISE_WAVE_MS * Math.min(3, Math.max(1, Math.sqrt(radius / 360)))
-    this._waves.push({ graphics, radius, color, elapsedMs: 0, durationMs })
+    this._waves.push({
+      graphics,
+      x,
+      y,
+      radius,
+      color,
+      elapsedMs: 0,
+      durationMs: NOISE_WAVE_MS,
+    })
   }
 
   private _updateWaves(deltaMs: number): void {
@@ -154,30 +189,40 @@ export default class Effects extends Entity {
       const wave = this._waves[i]
       if (!wave) continue
       wave.elapsedMs += deltaMs
-      const t = wave.elapsedMs / wave.durationMs
-      const last = 1 + WAVE_RING_DELAY * (WAVE_RINGS - 1)
-      if (t >= last) {
+      if (wave.elapsedMs >= wave.durationMs) {
         wave.graphics.destroy()
         this._waves.splice(i, 1)
         continue
       }
+      const open = Math.min(1, wave.elapsedMs / NOISE_OPEN_MS)
+      const radius = Math.max(2, wave.radius * (1 - (1 - open) ** 3))
+      const fade = 1 - wave.elapsedMs / wave.durationMs
+      const alpha = 0.55 * fade
+      const dashes = Math.max(12, Math.min(72, Math.round(radius / 10)))
       const graphics = wave.graphics.clear()
-      for (let ring = 0; ring < WAVE_RINGS; ring++) {
-        const local = t - ring * WAVE_RING_DELAY
-        if (local <= 0 || local >= 1) continue
-        const eased = 1 - (1 - local) ** 2
-        const radius = Math.max(2, Math.round(wave.radius * eased))
-        const alpha = (1 - local) * (ring === 0 ? 0.85 : 0.5)
+      const spin = wave.elapsedMs / 4000
+      for (let dash = 0; dash < dashes; dash++) {
+        const from = ((dash + spin) / dashes) * Math.PI * 2
+        const to = from + (Math.PI / dashes) * 0.9
         graphics
-          .circle(0, 0, radius)
-          .stroke({ color: wave.color, width: ring === 0 ? 4 : 2, alpha })
-        if (ring === 0) {
-          graphics
-            .circle(0, 0, radius)
-            .fill({ color: wave.color, alpha: alpha * 0.1 })
-        }
+          .moveTo(Math.cos(from) * radius, Math.sin(from) * radius)
+          .arc(0, 0, radius, from, to)
       }
+      graphics.stroke({ color: wave.color, width: 2, alpha })
     }
+  }
+
+  /**
+   * A short "!" over a zombie that just noticed the troop.
+   */
+  public alert(x: number, y: number): void {
+    const now = this._world.time
+    if (now - this._alertsAt > 600) {
+      this._alertsAt = now
+      this._alerts = 0
+    }
+    if (++this._alerts > 4) return
+    this.floatingText("!", x, y + HEAD_OFFSET * 2, 0xff3b4e)
   }
 
   /**
@@ -308,6 +353,21 @@ export default class Effects extends Entity {
     this._animations.push(sprite)
     sprite.play()
     return sprite
+  }
+
+  /**
+   * A dark tire mark on the floor, fading after a while.
+   */
+  public skidMark(x: number, y: number): void {
+    const sprite = new Sprite({ texture: Texture.WHITE, anchor: 0.5 })
+    sprite.tint = 0x15101c
+    sprite.alpha = 0.55
+    sprite.width = 4
+    sprite.height = 4
+    sprite.position.set(Math.round(x), Math.round(y))
+    this.groundStage.addChildAt(sprite, 0)
+    this._skids.push({ sprite, bornAt: this._world.time })
+    if (this._skids.length > SKID_MAX) this._skids.shift()?.sprite.destroy()
   }
 
   private _addDecal(sprite: Sprite): void {

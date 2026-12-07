@@ -45,12 +45,16 @@ export function questions(record: TroopRecord): Question[] {
       text: "How many walkers have you killed?",
       answers: [
         {
-          text: `${walkers}.`,
+          text: `${walkers}. I keep count.`,
           honest: true,
           trust: 5 + Math.min(15, Math.floor(walkers / 2)),
         },
-        { text: "Not many.", honest: walkers <= 10, trust: 5 },
-        { text: "Hundreds.", honest: walkers >= 100, trust: 15 },
+        {
+          text: "Not many. I stay out of their way.",
+          honest: walkers <= 10,
+          trust: 5,
+        },
+        { text: "Enough to lose count.", honest: walkers >= 100, trust: 15 },
       ],
     },
     {
@@ -62,17 +66,17 @@ export function questions(record: TroopRecord): Question[] {
           honest: true,
           trust: people === 0 ? 15 : -5,
         },
-        { text: "None.", honest: people === 0, trust: 15 },
-        { text: "That's my business.", honest: true, trust: -10 },
+        { text: "None. Never.", honest: people === 0, trust: 15 },
+        { text: "That's between me and them.", honest: true, trust: -10 },
       ],
     },
     {
       id: "why",
       text: "Why?",
       answers: [
-        { text: "They attacked us.", honest: true, trust: 5 },
+        { text: "They shot first.", honest: true, trust: 5 },
         { text: "We needed what they had.", honest: true, trust: -20 },
-        { text: "They were bitten. Mercy.", honest: true, trust: 0 },
+        { text: "They were bitten. It was mercy.", honest: true, trust: 0 },
       ],
     },
   ]

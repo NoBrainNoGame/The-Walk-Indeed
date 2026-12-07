@@ -5,6 +5,7 @@ import {
   type PointData,
   type Ticker,
 } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
 import { civilianZombieSprites, type ZombieSprite } from "../data/sprites.ts"
 import type Survival from "../scenes/Survival.ts"
 import {
@@ -85,9 +86,11 @@ export default class Zombie extends Character {
     this.flash()
     this.health -= hit.damage
     effects.blood(this.position.x, this.position.y, hit.from.x, hit.from.y)
+    if (this.health > 0 || !hit.gore) sfx.hit(this.position, this.health <= 0)
 
     if (this.health <= 0) {
       if (hit.gore) {
+        sfx.headBurst(this.position)
         effects.headExplosion(this.position.x, this.position.y)
         this.setPose("dead-headless")
       } else {
@@ -127,6 +130,9 @@ export default class Zombie extends Character {
     if (this._decisionCooldown <= 0) {
       this._decisionCooldown += ZOMBIE_DECISION_INTERVAL_MS
       this._listen()
+      if (this.seen && this.isStanding && Math.random() < 0.04) {
+        sfx.groan(this.position)
+      }
     }
 
     if (this._attackCooldown > 0) this._attackCooldown -= ticker.deltaMS
@@ -139,6 +145,7 @@ export default class Zombie extends Character {
 
       if (this._attackCooldown <= 0) {
         this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
+        if (this.seen) sfx.groan(this.position, true)
         prey.receiveZombieAttack()
       }
     } else if (this.hasTarget) {
@@ -253,10 +260,19 @@ export default class Zombie extends Character {
     this._attackCooldown = ZOMBIE_ATTACK_COOLDOWN_MS
     this.lookAt(site.position)
     this.perform("fight")
+    sfx.thud(this.position)
     this._world.camp.damage(site, ZOMBIE_STRUCTURE_DAMAGE)
   }
 
   private _setTarget(position: PointData): void {
+    if (
+      !this.hasTarget &&
+      this.seen &&
+      this._world.fog.isVisible(this.position)
+    ) {
+      this._world.effects.alert(this.position.x, this.position.y)
+      if (Math.random() < 0.5) sfx.groan(this.position, true)
+    }
     this.target.copyFrom(position)
     this.hasTarget = true
     this.heading = angleBetween(this.position, this.target)

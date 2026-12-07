@@ -10,6 +10,7 @@ import {
   type Spritesheet,
   type Ticker,
 } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import { pixi } from "../core/pixi.ts"
 import { type ItemName, items } from "../data/items.ts"
@@ -806,10 +807,14 @@ class PromptPanel {
       if (option.run) {
         row.eventMode = "static"
         row.cursor = "pointer"
-        row.on("pointerover", () => this._hover(index))
+        row.on("pointerover", () => {
+          sfx.hover()
+          this._hover(index)
+        })
         row.on("pointerout", () => this._hover(-1))
         row.on("pointertap", (event: FederatedPointerEvent) => {
           event.stopPropagation()
+          sfx.click()
           this._runs[index]?.()
         })
       }

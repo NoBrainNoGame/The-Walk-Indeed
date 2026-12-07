@@ -1,4 +1,3 @@
-import { sound } from "@pixi/sound"
 import {
   AnimatedSprite,
   Assets,
@@ -8,6 +7,9 @@ import {
   type Spritesheet,
   type Ticker,
 } from "pixi.js"
+import { ambience } from "../audio/Ambience.ts"
+import { music } from "../audio/Music.ts"
+import { sfx } from "../audio/sfx.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import Scene from "../core/Scene.ts"
@@ -37,8 +39,6 @@ import {
   loadSave,
   setStartOptions,
 } from "../world/save.ts"
-
-const MUSIC = "main"
 
 const SKY = [0x0b0716, 0x120a22, 0x1c0d2a, 0x2a1030, 0x3b1230, 0x52162c]
 const MOON = 0xf0dcb0
@@ -112,9 +112,10 @@ export default class TitleScreen extends Scene {
 
     this.container.label = "title-screen"
 
-    if (!sound.exists(MUSIC)) sound.add(MUSIC, "/assets/main.mp3")
-    if (getSetting("music")) sound.play(MUSIC, { loop: true })
+    music.play("title")
+    ambience.stop()
     settingEmitter.on("music", this._onMusicChange, this)
+    settingEmitter.on("sound", this._onMusicChange, this)
     window.addEventListener("keydown", this._onKeyDown)
 
     const names: ZombieSprite[] = [
@@ -169,6 +170,7 @@ export default class TitleScreen extends Scene {
       input.isActionJustPressed(GameAction.Select) ||
       input.isActionJustPressed(GameAction.Action)
     ) {
+      sfx.click()
       this._menu[this._selected]?.activate()
     }
   }
@@ -177,8 +179,8 @@ export default class TitleScreen extends Scene {
     pixi.renderer.off("resize", this._layout, this)
     this._windowGraphics.destroy()
     settingEmitter.off("music", this._onMusicChange, this)
+    settingEmitter.off("sound", this._onMusicChange, this)
     window.removeEventListener("keydown", this._onKeyDown)
-    sound.stop(MUSIC)
     super.onDestroy()
   }
 
@@ -456,6 +458,11 @@ export default class TitleScreen extends Scene {
         label: () => `MUSIC: ${getSetting("music") ? "ON" : "OFF"}`,
         activate: () => setSetting("music", !getSetting("music")),
       },
+      {
+        id: "sound",
+        label: () => `SOUND: ${getSetting("sound") ? "ON" : "OFF"}`,
+        activate: () => setSetting("sound", !getSetting("sound")),
+      },
     )
     this._menu = items.map((item, index) => {
       const text = pixelText({
@@ -472,6 +479,7 @@ export default class TitleScreen extends Scene {
       text.on("pointerover", () => this._select(index))
       text.on("pointertap", () => {
         this._select(index)
+        sfx.click()
         item.activate()
       })
       this._world.addChild(text)
@@ -513,6 +521,7 @@ export default class TitleScreen extends Scene {
   }
 
   private _select(index: number): void {
+    if (index !== this._selected) sfx.hover()
     this._selected = index
     this._refreshLabels()
     this._menu.forEach((item, i) => {
@@ -529,10 +538,7 @@ export default class TitleScreen extends Scene {
     this._clock = 0
   }
 
-  private _onMusicChange(enabled: boolean): void {
-    if (enabled) sound.play(MUSIC, { loop: true })
-    else sound.stop(MUSIC)
-
+  private _onMusicChange(): void {
     this._refreshLabels()
   }
 

@@ -5,11 +5,20 @@ import {
   Graphics,
   type Ticker,
 } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
+import { voices } from "../audio/voice.ts"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import { backgrounds } from "../data/backgrounds.ts"
 import { type ItemStacks, items } from "../data/items.ts"
+import {
+  type LineKey,
+  lineKeys,
+  type VoiceName,
+  voiceLines,
+  voiceOf,
+} from "../data/voices.ts"
 import type Survival from "../scenes/Survival.ts"
 import { MAX_TROOP_SIZE } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
@@ -18,6 +27,7 @@ import {
   answerTrust,
   baseTrust,
   type Question,
+  type QuestionId,
   questions,
   recruitChance,
   type TradeOffer,
@@ -31,7 +41,13 @@ const SCALE = 2
 const LINE = PIXEL_FONT_SIZE * SCALE + 6
 const WIDTH = 620
 const PADDING = 18
-const MAX_OPTIONS = 5
+const MAX_OPTIONS = 6
+
+const QUESTION_LINES: Record<QuestionId, LineKey> = {
+  walkers: "askWalkers",
+  people: "askPeople",
+  why: "askWhy",
+}
 
 type Option = { text: string; enabled: boolean; choose: () => void }
 
@@ -60,6 +76,8 @@ export default class Dialogue extends Entity {
   private _step = 0
   private _claimedKills = false
   private _traded = false
+  private _tips = 0
+  private _voice: VoiceName = "drifter"
 
   public constructor(private readonly _scene: Survival) {
     super()
@@ -109,13 +127,17 @@ export default class Dialogue extends Entity {
     this._stranger = stranger
     this._traded = false
     this._cursor = 0
+    this._tips = 0
+    this._voice = voiceOf(stranger.preset.sprite, stranger.hostile)
+    voices.preload(this._voice, lineKeys)
     speaker.lookAt(stranger.position)
     stranger.lookAt(speaker.position)
     speaker.velocity.set(0, 0)
     stranger.velocity.set(0, 0)
     this._container.visible = true
+    sfx.open()
     if (stranger.talked) {
-      this._outcome(stranger.trust < 0 ? "What now?" : "Good to see you again.")
+      this._outcome([stranger.trust < 0 ? "againCold" : "again", "whatNow"])
       return
     }
     stranger.trust = baseTrust(
@@ -128,10 +150,11 @@ export default class Dialogue extends Entity {
     })
     this._step = 0
     this._claimedKills = false
-    this._ask("Hold it right there.")
+    this._ask("greet")
   }
 
   public close(): void {
+    if (this._container.visible) sfx.close()
     this._container.visible = false
     this._speaker = null
     this._stranger = null
@@ -145,11 +168,13 @@ export default class Dialogue extends Entity {
       return
     }
     const count = this._options.length
-    if (input.isActionJustPressed(GameAction.Cancel)) this.close()
+    if (input.isActionJustPressed(GameAction.Cancel)) this._leave()
     else if (input.isActionJustPressed(GameAction.MoveUp)) {
       this._cursor = (this._cursor - 1 + count) % count
+      sfx.hover()
     } else if (input.isActionJustPressed(GameAction.MoveDown)) {
       this._cursor = (this._cursor + 1) % count
+      sfx.hover()
     } else if (
       input.isActionJustPressed(GameAction.Select) ||
       input.isActionJustPressed(GameAction.Action)
@@ -161,19 +186,35 @@ export default class Dialogue extends Entity {
   }
 
   public override onDestroy(): void {
+    voices.stop()
     this._container.destroy({ children: true })
   }
 
-  private _ask(reaction: string): void {
+  /**
+   * The stranger says `keys` (voiced) and the dialogue shows them.
+   */
+  private _say(keys: LineKey[], options: Option[]): void {
+    const lines = keys.map((key) => ({
+      key,
+      text: voiceLines[this._voice][key],
+    }))
+    void voices.say(this._voice, lines)
+    this._show(`"${lines.map((line) => line.text).join(" ")}"`, options)
+  }
+
+  private _ask(reaction: LineKey): void {
     const question = this._questions[this._step]
     if (!question) return
-    this._show(`"${reaction} ${question.text}"`, [
-      ...question.answers.map((answer) => ({
-        text: answer.text,
-        enabled: true,
-        choose: () => this._answer(question, answer),
-      })),
-    ])
+    this._say(
+      [reaction, QUESTION_LINES[question.id]],
+      [
+        ...question.answers.map((answer) => ({
+          text: answer.text,
+          enabled: true,
+          choose: () => this._answer(question, answer),
+        })),
+      ],
+    )
   }
 
   private _answer(question: Question, answer: Answer): void {
@@ -191,13 +232,13 @@ export default class Dialogue extends Entity {
       this._claimedKills =
         (answer.honest && this._scene.humanKills > 0) || caught
     }
-    const reaction = caught
-      ? "You're lying."
+    const reaction: LineKey = caught
+      ? "lie"
       : trust >= 10
-        ? "Good."
+        ? "good"
         : trust < 0
-          ? "Hm."
-          : "Okay."
+          ? "doubt"
+          : "okay"
     this._step++
     if (this._questions[this._step]?.id === "why" && !this._claimedKills) {
       this._step++
@@ -208,23 +249,26 @@ export default class Dialogue extends Entity {
     }
     stranger.talked = true
     if (stranger.trust < -30) {
-      this._show(`"${reaction} Get out of here. Now."`, [
-        {
-          text: "Leave",
-          enabled: true,
-          choose: () => {
-            this._scene.makeHostile(stranger)
-            stranger.innocent = false
-            this.close()
+      this._say(
+        [reaction, "dismiss"],
+        [
+          {
+            text: "Back off",
+            enabled: true,
+            choose: () => {
+              this._scene.makeHostile(stranger)
+              stranger.innocent = false
+              this.close()
+            },
           },
-        },
-      ])
+        ],
+      )
       return
     }
-    this._outcome(`${reaction} So what do you want?`)
+    this._outcome([reaction, "whatNow"])
   }
 
-  private _outcome(line: string): void {
+  private _outcome(lines: LineKey[]): void {
     const speaker = this._speaker
     const stranger = this._stranger
     if (!speaker || !stranger) return
@@ -260,28 +304,62 @@ export default class Dialogue extends Entity {
       choose: () => offer && this._trade(offer),
     })
     options.push({
+      text: "Who are you?",
+      enabled: true,
+      choose: () => this._outcome(["who"]),
+    })
+    options.push({
+      text: "Any advice?",
+      enabled: stranger.trust >= 0,
+      choose: () => this._outcome([this._tips++ % 2 === 0 ? "tipA" : "tipB"]),
+    })
+    options.push({
       text: "Attack",
       enabled: true,
       choose: () => {
+        void voices.say(this._voice, [
+          { key: "attacked", text: voiceLines[this._voice].attacked },
+        ])
         this._scene.makeHostile(stranger)
         this.close()
       },
     })
-    options.push({ text: "Leave", enabled: true, choose: () => this.close() })
-    this._show(`"${line}"`, options)
+    options.push({ text: "Leave", enabled: true, choose: () => this._leave() })
+    this._say(lines, options)
+  }
+
+  private _leave(): void {
+    if (this._stranger && (this._stranger.trust ?? 0) >= 0) {
+      void voices.say(this._voice, [
+        { key: "bye", text: voiceLines[this._voice].bye },
+      ])
+    }
+    this.close()
   }
 
   private _recruit(chance: number): void {
     const stranger = this._stranger
     if (!stranger) return
     if (Math.random() < chance) {
-      this._scene.recruit(stranger)
-      this.close()
+      this._say(
+        ["joinYes"],
+        [
+          {
+            text: "Welcome to the troop",
+            enabled: true,
+            choose: () => {
+              this._scene.recruit(stranger)
+              sfx.good()
+              this.close()
+            },
+          },
+        ],
+      )
       return
     }
     stranger.recruitRefused = true
     stranger.trust -= 10
-    this._outcome("I'm better off on my own.")
+    this._outcome(["joinNo"])
   }
 
   private _trade(offer: TradeOffer): void {
@@ -297,7 +375,8 @@ export default class Dialogue extends Entity {
     if (added < removed) stranger.inventory.add(give, removed - added)
     stranger.trust += 5
     this._traded = true
-    this._outcome("Deal. Anything else?")
+    sfx.pickup()
+    this._outcome(["deal"])
   }
 
   private _show(speech: string, options: Option[]): void {
@@ -311,7 +390,9 @@ export default class Dialogue extends Entity {
 
   private _choose(): void {
     const option = this._options[this._cursor]
-    if (option?.enabled) option.choose()
+    if (!option?.enabled) return
+    sfx.click()
+    option.choose()
   }
 
   private _refresh(): void {

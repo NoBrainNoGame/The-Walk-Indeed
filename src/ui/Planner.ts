@@ -5,6 +5,7 @@ import {
   Graphics,
   type Ticker,
 } from "pixi.js"
+import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
@@ -87,9 +88,13 @@ class Chip {
     this.container.addChild(this._frame, this._text)
     this.container.on("pointertap", (event: FederatedPointerEvent) => {
       event.stopPropagation()
-      if (this._style.enabled) this.onTap?.()
+      if (this._style.enabled) {
+        sfx.click()
+        this.onTap?.()
+      }
     })
     this.container.on("pointerover", () => {
+      if (this._style.enabled) sfx.hover()
       this._hover = true
       this._draw()
     })

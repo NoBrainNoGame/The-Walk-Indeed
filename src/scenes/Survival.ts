@@ -7,6 +7,10 @@ import {
   Sprite,
   type Ticker,
 } from "pixi.js"
+import { ambience } from "../audio/Ambience.ts"
+import { audio } from "../audio/audio.ts"
+import { music } from "../audio/Music.ts"
+import { sfx } from "../audio/sfx.ts"
 import { debug } from "../core/debug.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
@@ -41,6 +45,7 @@ import {
   AUTOSAVE_MS,
   BOARD_RANGE,
   BULLET_MAX_PIERCE,
+  CAMERA_LOOKAHEAD_FRAMES,
   CHARACTER_FEET_RADIUS,
   CHUNK_SIZE,
   CLICK_TARGET_RADIUS,
@@ -207,6 +212,8 @@ export default class Survival extends Scene {
   private readonly _loaded =
     this._start?.kind === "continue" ? this._start.save : null
   private _autosaveMs = 0
+  private _heat = 0
+  private readonly _lookAhead = new Point()
 
   /**
    * Seeded world: the saved one, the seed typed on the title screen, or
@@ -391,12 +398,57 @@ export default class Survival extends Scene {
       this._dialogue,
       this._minimap,
     )
+    music.play("game")
+    ambience.start()
   }
 
   public override update(ticker: Ticker): void {
     if (!this.isSetup) return
     this._step(ticker)
-    if (this.isSetup) this.upright.project(ticker.deltaMS)
+    if (!this.isSetup) return
+    this.upright.project(ticker.deltaMS)
+    this._updateAudio(ticker.deltaMS)
+  }
+
+  /**
+   * Places the listener at the camera and sets the music's danger level
+   * from the dead closing in, recent noise (fights, shots) and wounds.
+   */
+  private _updateAudio(deltaMs: number): void {
+    audio.listener.x = this.camera.position.x
+    audio.listener.y = this.camera.position.y
+    if (this.isGameOver) {
+      music.setIntensity(0)
+      return
+    }
+    const frozen = this.paused || this._dialogue.isOpen
+    this._heat = Math.max(0, this._heat - deltaMs / 7000)
+    const focus = this.camera.position
+    let near = 0
+    let chasing = 0
+    for (const zombie of this.zombieGrid.query(
+      focus,
+      TILE_SIZE * 14,
+      candidates,
+    )) {
+      if (zombie.isDestroyed || !zombie.isStanding) continue
+      const distance = dist(zombie.position, focus)
+      if (distance > TILE_SIZE * 14) continue
+      near++
+      if (zombie.hasTarget && distance < TILE_SIZE * 9) chasing++
+    }
+    const wounded = this.survivors.some(
+      (survivor) =>
+        survivor.isAlive && survivor.health < survivor.maxHealth * 0.35,
+    )
+    music.setIntensity(
+      0.12 +
+        Math.min(0.45, chasing * 0.08) +
+        Math.min(0.15, near * 0.015) +
+        Math.min(0.4, this._heat) +
+        (wounded ? 0.1 : 0),
+    )
+    if (!frozen) ambience.update(deltaMs, near)
   }
 
   private _step(ticker: Ticker): void {
@@ -446,7 +498,16 @@ export default class Survival extends Scene {
     if (!this.isSetup) return
 
     const focus = this.leader
-    if (focus) this.camera.follow(focus.position, ticker.deltaMS)
+    if (focus) {
+      const vehicle = focus.vehicle
+      if (vehicle) {
+        this._lookAhead.set(
+          vehicle.position.x + vehicle.velocity.x * CAMERA_LOOKAHEAD_FRAMES,
+          vehicle.position.y + vehicle.velocity.y * CAMERA_LOOKAHEAD_FRAMES,
+        )
+        this.camera.follow(this._lookAhead, ticker.deltaMS)
+      } else this.camera.follow(focus.position, ticker.deltaMS)
+    }
     this.camera.update()
     this.terrain.update(this.camera.view, ticker.deltaMS)
     this.fog.update(this.camera.view, ticker.deltaMS)
@@ -474,6 +535,7 @@ export default class Survival extends Scene {
 
     if (!this.survivors.some((survivor) => survivor.isAlive)) {
       this.isGameOver = true
+      sfx.death(null)
       clearSave()
       this._hud.showGameOver()
       return
@@ -578,6 +640,7 @@ export default class Survival extends Scene {
     this.terrain.destroy()
     this._planMarkers.destroy()
     this.fog.destroy()
+    ambience.stop()
     super.onDestroy()
   }
 
@@ -806,6 +869,8 @@ export default class Survival extends Scene {
     const y = (ty + 0.5) * TILE_SIZE
     this.effects.splinters(x, y)
     survivor.notify(`${target.label} taken apart`, true)
+    sfx.crack(survivor.position)
+    sfx.pickup()
     let leftBehind = false
     for (const [name, count] of Object.entries(target.items)) {
       const item = name as ItemName
@@ -821,6 +886,7 @@ export default class Survival extends Scene {
    * every zombie inside walks to the source.
    */
   public makeNoise(position: PointData, volume: number): void {
+    this._heat = Math.min(0.6, this._heat + volume / 40)
     if (volume < NOISE_WAVE_MIN_VOLUME) return
     const radius = volume * SOUND_RADIUS_PER_VOLUME
     this.effects.noiseWave(
@@ -1044,6 +1110,9 @@ export default class Survival extends Scene {
    * `survivor` takes the wheel (or the saddle); followers close by hop in.
    */
   public enterVehicle(survivor: Survivor, vehicle: Vehicle): void {
+    if (vehicle.definition.animal) sfx.neigh(vehicle.position)
+    else if (vehicle.kind === "bike") sfx.bell(vehicle.position)
+    else sfx.door(vehicle.position)
     this._unpark(vehicle)
     vehicle.driver = survivor
     vehicle.touched = true
@@ -1082,7 +1151,11 @@ export default class Survival extends Scene {
     if (vehicle.driver === survivor) {
       vehicle.driver = null
       vehicle.speed = 0
+      vehicle.velocity.set(0, 0)
       this._park(vehicle)
+      if (!vehicle.definition.animal && vehicle.kind !== "bike") {
+        sfx.door(vehicle.position)
+      }
     } else {
       vehicle.passengers.splice(vehicle.passengers.indexOf(survivor), 1)
     }
@@ -1278,6 +1351,7 @@ export default class Survival extends Scene {
   public setPaused(paused: boolean): void {
     this.closeMenu()
     if (paused) this.save()
+    if (paused !== this.paused) (paused ? sfx.open : sfx.close)()
     this.paused = paused
     if (paused) {
       this._planner.open()

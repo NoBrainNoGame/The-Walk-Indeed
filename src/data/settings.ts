@@ -50,6 +50,18 @@ export const settings = {
     valueType: "number",
     initialValue: 0.5,
   }),
+  sound: createSetting({
+    displayName: "Sound on/off",
+    description: "Sound effects, ambience and voices",
+    valueType: "boolean",
+    initialValue: true,
+  }),
+  soundVolume: createSetting({
+    displayName: "Sound volume",
+    description: "Adjust the volume of sound effects, ambience and voices",
+    valueType: "number",
+    initialValue: 0.8,
+  }),
 } satisfies Record<string, Setting<SettingValueType>>
 
 export function getSetting<Name extends SettingName>(

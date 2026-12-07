@@ -21,6 +21,7 @@ const keyboardMap = new Map<string, GameAction>([
   ["v", GameAction.AutoMode],
   ["b", GameAction.Build],
   ["m", GameAction.Map],
+  [" ", GameAction.Handbrake],
 ])
 
 const gamepadMap = new Map<GamepadButton, GameAction>([

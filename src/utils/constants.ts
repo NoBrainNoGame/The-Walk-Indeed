@@ -232,7 +232,7 @@ export const SEPARATION_MAX_PUSH = 3
  * draw every zombie within the wave's radius to its source.
  */
 export const NOISE_WAVE_MIN_VOLUME = 1
-export const NOISE_WAVE_MS = 1100
+export const NOISE_WAVE_MS = 1400
 export const NOISE_REPEAT_MS = 1200
 
 /**
@@ -314,6 +314,19 @@ export const RUN_OVER_DAMAGE_PER_SPEED = 14
 export const VEHICLE_FRICTION = 0.06
 export const VEHICLE_BRAKE = 0.25
 export const VEHICLE_REPAIR_MS = 8000
+/**
+ * Grip left with the handbrake pulled (drift), share of the top speed
+ * reachable in reverse, speed kept when bouncing off a wall, sideways
+ * slide (px per frame) that leaves skid marks.
+ */
+export const VEHICLE_HANDBRAKE_GRIP = 0.02
+export const VEHICLE_REVERSE_SHARE = 0.4
+export const VEHICLE_BOUNCE = 0.35
+export const VEHICLE_SKID_SLIDE = 1.4
+/**
+ * Frames of velocity the camera looks ahead while driving.
+ */
+export const CAMERA_LOOKAHEAD_FRAMES = 22
 /**
  * Liters poured by one jerrycan.
  */
