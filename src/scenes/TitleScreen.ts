@@ -23,6 +23,7 @@ import {
 import { pixelText } from "../ui/pixelFont.ts"
 import {
   TITLE_BLINK_MS,
+  TITLE_MENU_LINE,
   TITLE_PIXEL_HEIGHT,
   TITLE_WINDOW_FLICKER_MS,
   TITLE_ZOMBIE_COUNT,
@@ -411,9 +412,6 @@ export default class TitleScreen extends Scene {
 
     this._world.addChild(shadow, heading, subtitle)
 
-    const menuScale = this._height >= 160 ? 2 : 1
-    this._menuScale = menuScale
-    const menuY = Math.round(this._height * 0.52)
     const save = this._save
     const items: Omit<MenuItem, "text">[] = []
     if (save) {
@@ -464,6 +462,16 @@ export default class TitleScreen extends Scene {
         activate: () => setSetting("sound", !getSetting("sound")),
       },
     )
+    const top = titleY + 6 * titleScale + 16
+    const bottom = this._height - 14 - (this._width < 256 ? 18 : 0)
+    const fits = (scale: number) =>
+      5 * TITLE_MENU_LINE * scale <= (bottom - top) * 0.6
+    const menuScale = fits(2) ? 2 : 1
+    this._menuScale = menuScale
+    const lineHeight = TITLE_MENU_LINE * menuScale
+    const menuY = Math.round(
+      (top + bottom - (items.length - 1) * lineHeight) / 2,
+    )
     this._menu = items.map((item, index) => {
       const text = pixelText({
         text: item.label(),
@@ -471,7 +479,7 @@ export default class TitleScreen extends Scene {
         scale: menuScale,
         position: {
           x: center - 5 * 6 * menuScale,
-          y: menuY + index * 12 * menuScale,
+          y: menuY + index * lineHeight,
         },
       })
       text.eventMode = "static"
@@ -494,14 +502,27 @@ export default class TitleScreen extends Scene {
     })
     this._world.addChild(this._cursor)
 
-    this._world.addChild(
-      pixelText({
-        text: "Z/S CHOOSE  ·  ENTER/E SELECT  ·  0-9 SEED",
-        anchor: { x: 0.5, y: 1 },
-        tint: MUTED,
-        position: { x: center, y: this._height - 2 },
-      }),
-    )
+    const hintLines: string[] = []
+    for (const part of ["Z/S CHOOSE", "ENTER/E SELECT", "0-9 SEED"]) {
+      const last = hintLines.length - 1
+      const joined = `${hintLines[last]}  ·  ${part}`
+      if (last >= 0 && joined.length * 6 <= this._width - 4) {
+        hintLines[last] = joined
+      } else hintLines.push(part)
+    }
+    hintLines.forEach((line, index) => {
+      this._world.addChild(
+        pixelText({
+          text: line,
+          anchor: { x: 0.5, y: 1 },
+          tint: MUTED,
+          position: {
+            x: center,
+            y: this._height - 2 - (hintLines.length - 1 - index) * 9,
+          },
+        }),
+      )
+    })
 
     this._select(this._selected)
   }
