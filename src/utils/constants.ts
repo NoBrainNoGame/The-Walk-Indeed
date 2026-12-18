@@ -196,6 +196,14 @@ export const SELF_DEFENSE_RADIUS = TILE_SIZE * 1.3
  */
 export const PROTOCOL_CROWD = 3
 export const PROTOCOL_CROWD_RADIUS = TILE_SIZE * 4
+/**
+ * Survival protocol: followers only fight a hunting zombie this close to a
+ * member (`DEFENSIVE_RADIUS` for a member who is down, bleeding or under
+ * `PROTOCOL_WEAK_HEALTH`), if the member is within `PROTOCOL_RESCUE_RADIUS`.
+ */
+export const PROTOCOL_DANGER_RADIUS = TILE_SIZE * 1.5
+export const PROTOCOL_WEAK_HEALTH = 0.35
+export const PROTOCOL_RESCUE_RADIUS = TILE_SIZE * 8
 export const FIREARM_MIN_DISTANCE = TILE_SIZE * 1.6
 export const FOLLOW_DISTANCE = TILE_SIZE * 2.5
 export const ANCHOR_LEASH = TILE_SIZE * 3

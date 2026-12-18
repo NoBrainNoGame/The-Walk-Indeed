@@ -24,6 +24,9 @@ import {
   PLAN_MOVE_ARRIVE,
   PROTOCOL_CROWD,
   PROTOCOL_CROWD_RADIUS,
+  PROTOCOL_DANGER_RADIUS,
+  PROTOCOL_RESCUE_RADIUS,
+  PROTOCOL_WEAK_HEALTH,
   SEARCH_AREA_RADIUS,
   SELF_DEFENSE_RADIUS,
   TALK_RANGE,
@@ -147,10 +150,7 @@ export default class SurvivorBrain {
 
       if (preferences.attitude === "protocol" && !planned) {
         if (this._followProtocol(threat, distance, anchored)) return
-        this._threat = null
-        if (this._takeCareOfSelf()) return
-        if (this._carryOutPlan()) return
-        this._carryOutOrder()
+        this._calmRoutine()
         return
       }
 
@@ -177,6 +177,16 @@ export default class SurvivorBrain {
       }
     }
 
+    if (
+      preferences.attitude === "protocol" &&
+      this._followProtocol(null, 0, this._isAnchored())
+    ) {
+      return
+    }
+    this._calmRoutine()
+  }
+
+  private _calmRoutine(): void {
     this._threat = null
     if (this._takeCareOfSelf()) return
     if (this._carryOutPlan()) return
@@ -184,22 +194,22 @@ export default class SurvivorBrain {
   }
 
   /**
-   * The survival protocol: stay quiet, leave lone walkers that have not
-   * noticed anyone, put down the ones coming at the troop with a silent
-   * weapon, run from groups, and only shoot when cornered by a group or
-   * threatened by armed people. Returns false when nothing must be done.
+   * The survival protocol: stay quiet and keep moving. Walkers are left
+   * alone, even those coming, unless one is about to get a member of the
+   * troop (a member in grave danger): then the closest one is put down with
+   * a silent weapon. Groups are fled, firearms only fire when cornered by a
+   * group or against armed people. Returns false when nothing must be done.
    */
   private _followProtocol(
-    threat: AttackTarget,
+    threat: AttackTarget | null,
     distance: number,
     anchored: boolean,
   ): boolean {
     const survivor = this._survivor
-    const human = !this._isZombie(threat)
     const crowd = this._crowd(PROTOCOL_CROWD_RADIUS)
     const cornered = this._crowd(SELF_DEFENSE_RADIUS * 1.5) > 0
 
-    if (crowd >= PROTOCOL_CROWD) {
+    if (threat && crowd >= PROTOCOL_CROWD) {
       if (cornered && survivor.loadedFirearm) {
         this._threat = threat
         this._engage(threat, distance, anchored, true)
@@ -210,22 +220,57 @@ export default class SurvivorBrain {
       return true
     }
 
-    const coming = human || (threat as Zombie).hasTarget
-    if (!coming && distance > SELF_DEFENSE_RADIUS) return false
-    if (!human && distance > (anchored ? DEFENSIVE_RADIUS : AWARENESS_RADIUS)) {
-      return false
-    }
-
-    const unarmed = this._bestMelee() === "fists"
-    if (!human && unarmed && !cornered) {
-      this._threat = null
-      this._flee(threat)
+    if (threat && !this._isZombie(threat)) {
+      this._threat = threat
+      this._engage(threat, distance, anchored, true)
       return true
     }
 
-    this._threat = threat
-    this._engage(threat, distance, anchored, human || (unarmed && cornered))
+    const danger = this._memberInDanger()
+    if (!danger) return false
+    const reach = dist(survivor.position, danger.position)
+    const unarmed = this._bestMelee() === "fists"
+    if (unarmed && !cornered) return false
+    this._threat = danger
+    this._engage(danger, reach, anchored, unarmed && cornered)
     return true
+  }
+
+  /**
+   * The closest zombie about to get a member of the troop (this survivor
+   * included): one hunting right next to them, or close to a member who is
+   * down, bleeding or badly hurt.
+   */
+  private _memberInDanger(): Zombie | null {
+    const survivor = this._survivor
+    let best: Zombie | null = null
+    let bestDistance = PROTOCOL_RESCUE_RADIUS
+    for (const member of this._world.survivors) {
+      if (!member.isAlive || member.vehicle) continue
+      if (dist(member.position, survivor.position) > PROTOCOL_RESCUE_RADIUS) {
+        continue
+      }
+      const weak =
+        !member.canAct ||
+        member.hemorrhage !== null ||
+        member.health < member.maxHealth * PROTOCOL_WEAK_HEALTH
+      const radius = weak ? DEFENSIVE_RADIUS : PROTOCOL_DANGER_RADIUS
+      for (const zombie of this._world.zombieGrid.query(
+        member.position,
+        radius,
+        nearby,
+      )) {
+        if (zombie.isDestroyed || !zombie.isStanding || !zombie.hasTarget) {
+          continue
+        }
+        if (dist(zombie.position, member.position) > radius) continue
+        const distance = dist(zombie.position, survivor.position)
+        if (distance > bestDistance) continue
+        best = zombie
+        bestDistance = distance
+      }
+    }
+    return best
   }
 
   private _isZombie(target: AttackTarget): target is Zombie {

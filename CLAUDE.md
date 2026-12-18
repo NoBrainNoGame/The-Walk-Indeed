@@ -161,7 +161,7 @@ Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py`
 - **Orders from the UI** go through `Survival.assignTask(actor, task)` (immediate when the incarnated survivor is in reach, else first in the task list).
 - **Failed actions** of the incarnated survivor call `Survival.requestHelp(actor, { key, title, reason, needs, task? })`: it opens the pausing `Delegation` prompt when another member meets the `needs`, otherwise a quest in `QuestLog`. Any new refusal should go through it.
 - **Shared bag**: anything a survivor consumes or checks (costs, food, ammo, medical, blades, fuel, parts) goes through `survivor.bag` (pooled with members within `SHARED_BAG_RADIUS`, cached per frame by `Survival.bagOf`), never `survivor.inventory` directly; loot still goes into `inventory`.
-- **Follower AI** defaults to the `protocol` attitude (stealth, flee groups, melee, shoot only when cornered).
+- **Follower AI** defaults to the `protocol` attitude (stealth, no fight unless a member is in grave danger, flee groups, melee, shoot only when cornered).
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).
 - **Noise**: anything audible goes through `Survival.makeNoise(position, volume)` (visible wave + zombies in range `hear()` it). Zombies only follow other zombies that have a target.
 - **Camp**: structures live on the tile grid in `Camp`; built solid/opaque ones are reported to `Terrain.structures` (pathfinding, collisions, fog). Zombies path with `withStructures = false` so they hit the camp instead of walking around it.
