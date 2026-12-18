@@ -71,7 +71,8 @@ src/
 │   ├── StrangerBrain.ts     # Strangers: wander, defend, raiders hunt the troop and break the camp
 │   ├── diplomacy.ts         # Dialogue questions, lie detection, trust, recruit chance, trade offers (+ tests)
 │   ├── PathFollower.ts      # Steering toward a goal: straight line or A* path around obstacles
-│   ├── plan.ts              # Task list per survivor (attack, move, search, care, repeat, prioritize) (+ tests)
+│   ├── plan.ts              # Task list per survivor (attack, move, search, care, build, talk, salvage, vehicle) (+ tests)
+│   ├── quests.ts            # Quests from failed actions: requirements, sources, progress per bag (+ tests)
 │   ├── PlanMarkers.ts       # Draws every survivor's plan in the world, per-member colors
 │   ├── pathfinding.ts       # A* on the tile grid, 8 directions, no corner cutting (+ tests)
 │   ├── combat.ts            # Weapon skill, melee hit/damage, shot spread, Hit/gore, zombie gaits (+ tests)
@@ -96,6 +97,8 @@ src/
 ├── ui/
 │   ├── ActionPrompts.ts     # Overhead HP/status icons, care and hover action bubbles (one option per member)
 │   ├── Dialogue.ts          # Stranger dialogue (pauses): questions, recruit, trade, attack
+│   ├── Delegation.ts        # Pausing prompt: give a failed action to a member who can do it
+│   ├── QuestLog.ts          # Quests on the left edge (star to keep, sources, READY)
 │   ├── Button.ts            # Clickable pixel-font text
 │   ├── Minimap.ts           # Explored-terrain minimap and large map (M or click)
 │   ├── Planner.ts           # Planning side panel (Tab/Start, pauses, world visible): orders, plans, auto preferences
@@ -155,6 +158,8 @@ Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py`
 - **Character looks**: never rotate or swap sprite textures by hand; use `Character.setGait` (`walk`, `walk-noarm`, `walk-noleg`, `crawl`) and `setPose` (`lying`, `agony`, `dead`, `dead-headless`, `null` to stand). Sheet animations are `<gait>-<direction>` and the pose names.
 - **Hits** go through `receiveHit({ damage, from, gore })`; gore kills blow the head up through `Survival.effects`.
 - **Orders from the UI** go through `Survival.assignTask(actor, task)` (immediate when the incarnated survivor is in reach, else first in the task list).
+- **Failed actions** of the incarnated survivor call `Survival.requestHelp(actor, { key, title, reason, needs, task? })`: it opens the pausing `Delegation` prompt when another member meets the `needs`, otherwise a quest in `QuestLog`. Any new refusal should go through it.
+- **Follower AI** defaults to the `protocol` attitude (stealth, flee groups, melee, shoot only when cornered).
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).
 - **Noise**: anything audible goes through `Survival.makeNoise(position, volume)` (visible wave + zombies in range `hear()` it). Zombies only follow other zombies that have a target.
 - **Camp**: structures live on the tile grid in `Camp`; built solid/opaque ones are reported to `Terrain.structures` (pathfinding, collisions, fog). Zombies path with `withStructures = false` so they hit the camp instead of walking around it.

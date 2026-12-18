@@ -42,6 +42,10 @@ type Option = {
   actor: string
   text: string
   run: (() => void) | null
+  /**
+   * A refused option: clicking it tracks what is missing as a quest.
+   */
+  quest?: () => void
 }
 
 type Prompt = {
@@ -305,8 +309,15 @@ export default class ActionPrompts extends Entity {
       options: [
         ...prompt.options.map((option) => {
           const run = option.run
+          const quest = option.quest
           return {
             ...option,
+            quest: quest
+              ? () => {
+                  this._world.closeMenu()
+                  quest()
+                }
+              : undefined,
             run: run
               ? () => {
                   this._world.closeMenu()
@@ -416,7 +427,13 @@ export default class ActionPrompts extends Entity {
       const self = survivor === patient ? " (SELF)" : ""
       if (amputation !== null) {
         if (!survivor.hasBlade) {
-          return { color, actor, text: "NEEDS A BLADE", run: null }
+          return {
+            color,
+            actor,
+            text: "NEEDS A BLADE",
+            run: null,
+            quest: () => survivor.trackCareQuest(patient),
+          }
         }
         const chance = pct(amputationChance(survivor.medicalTraining))
         return {
@@ -428,7 +445,13 @@ export default class ActionPrompts extends Entity {
       }
       const training = survivor.medicalTraining
       if (training === "none") {
-        return { color, actor, text: "NO MEDICAL SKILL", run: null }
+        return {
+          color,
+          actor,
+          text: "NO MEDICAL SKILL",
+          run: null,
+          quest: () => survivor.trackCareQuest(patient),
+        }
       }
       if (training === "firstAid" && hemorrhage?.firstAidTried) {
         return { color, actor, text: "FIRST AID FAILED", run: null }
@@ -574,6 +597,7 @@ export default class ActionPrompts extends Entity {
               actor: shortName(survivor),
               text: !near ? "TOO FAR" : scrap ? "CRAFT NOW" : "NEEDS SCRAP",
               run: near && scrap ? () => survivor.craft(site) : null,
+              quest: scrap ? undefined : () => this._world.trackCraftQuest(),
             }
           }),
           ...this._menuSalvage(site),
@@ -592,6 +616,10 @@ export default class ActionPrompts extends Entity {
         actor: shortName(survivor),
         text: refusal ?? `${verb} ${seconds}S`,
         run: refusal ? null : this._assign(survivor, { kind: "build", site }),
+        quest:
+          refusal && refusal !== "WORKING"
+            ? () => this._world.trackQuest(survivor.workHelp(site, refusal))
+            : undefined,
       }
     })
     return {
@@ -739,13 +767,17 @@ class PromptPanel {
   public show(prompt: Prompt, anchor: PointData): void {
     const signature = [
       prompt.title,
-      ...prompt.options.map((o) => `${o.actor}${o.text}${o.run !== null}`),
+      ...prompt.options.map(
+        (o) => `${o.actor}${o.text}${o.run !== null}${o.quest !== undefined}`,
+      ),
     ].join("|")
     if (signature !== this._signature) {
       this._signature = signature
       this._build(prompt)
     }
-    this._runs = prompt.options.map((option) => option.run)
+    this._runs = prompt.options.map(
+      (option) => option.run ?? option.quest ?? null,
+    )
 
     const screen = pixi.screen
     const x = clamp(
@@ -804,7 +836,7 @@ class PromptPanel {
       text.position.set(PADDING + 28 + 96, 0)
       row.addChild(swatch, actor, text)
       width = Math.max(width, text.x + text.width - PADDING)
-      if (option.run) {
+      if (option.run || option.quest) {
         row.eventMode = "static"
         row.cursor = "pointer"
         row.on("pointerover", () => {

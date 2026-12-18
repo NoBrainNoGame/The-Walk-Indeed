@@ -47,6 +47,7 @@ const save: GameSave = {
   ],
   removed: ["4,5"],
   broken: ["3,4"],
+  quests: [],
   survivors: [
     {
       preset: "rick",

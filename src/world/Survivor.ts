@@ -17,7 +17,7 @@ import {
   type CharacterPreset,
   characters,
 } from "../data/characters.ts"
-import { type ItemName, items } from "../data/items.ts"
+import { type ItemName, itemNames, items } from "../data/items.ts"
 import { type KnowledgeName, knowledges } from "../data/knowledges.ts"
 import {
   type AutoPreferences,
@@ -28,7 +28,7 @@ import {
 import type { Temperament } from "../data/strangers.ts"
 import { type WeaponName, weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
-import type { AttackTarget } from "../scenes/Survival.ts"
+import type { AttackTarget, HelpRequest } from "../scenes/Survival.ts"
 import { pixelText } from "../ui/pixelFont.ts"
 import {
   AGONY_BEFORE_RISE_MS,
@@ -99,6 +99,7 @@ import {
   prunePlan,
   togglePlannedAction,
 } from "./plan.ts"
+import type { Requirement } from "./quests.ts"
 import StrangerBrain from "./StrangerBrain.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { SurvivorSave } from "./save.ts"
@@ -583,6 +584,13 @@ export default class Survivor extends Character {
       }
       if (weapon.ammo && this.inventory.remove(weapon.ammo) === 0) {
         this.notify("Out of ammo")
+        this._world.requestHelp(this, {
+          key: `ammo:${weapon.ammo}`,
+          title: `Ammo for the ${weapon.displayName.toLowerCase()}`,
+          reason: "Out of ammo",
+          needs: [{ kind: "items", items: [weapon.ammo], count: 6 }],
+          personal: true,
+        })
         sfx.dryFire(this.position)
         this._attackCooldownMs = weapon.cooldownMs
         return
@@ -803,6 +811,13 @@ export default class Survivor extends Character {
 
     if (foods.length === 0) {
       this.notify("No food")
+      this._world.requestHelp(this, {
+        key: "food",
+        title: "Find food",
+        reason: "No food",
+        needs: [{ kind: "items", items: itemsWith("nutrition"), count: 2 }],
+        personal: true,
+      })
       return
     }
     if (missing < 5) {
@@ -1113,6 +1128,9 @@ export default class Survivor extends Character {
     const refusal = this.workRefusal(site)
     if (refusal) {
       this.notify(capitalize(refusal))
+      if (refusal !== "CANNOT ACT" && refusal !== "NOTHING TO DO") {
+        this._world.requestHelp(this, this.workHelp(site, refusal))
+      }
       return false
     }
     if (dist(this.position, site.position) > INTERACT_RANGE * 1.1) {
@@ -1136,6 +1154,44 @@ export default class Survivor extends Character {
     this.lookAt(site.position)
     this.perform("build", Number.POSITIVE_INFINITY)
     return true
+  }
+
+  /**
+   * Tracks as a quest what this survivor lacks to treat `patient`.
+   */
+  public trackCareQuest(patient: Survivor): void {
+    if (patient.amputationTimeLeft !== null) {
+      this._world.trackQuest(bladeHelp(patient))
+    } else if (patient.hemorrhage) {
+      this._world.trackQuest(stabilizeHelp(patient))
+    }
+  }
+
+  public workHelp(site: Site, refusal: string): HelpRequest {
+    const verb = site.built ? "Repair" : "Build"
+    const needs: Requirement[] = []
+    if (!site.built) {
+      const requires: readonly KnowledgeName[] = site.definition.requires
+      if (requires.length > 0) needs.push({ kind: "knowledge", any: requires })
+      if (!site.paid) {
+        for (const [name, count] of Object.entries(site.definition.cost)) {
+          needs.push({
+            kind: "items",
+            items: [name as ItemName],
+            count: count ?? 0,
+          })
+        }
+      }
+    } else if (!site.paid) {
+      needs.push({ kind: "items", items: ["planks"], count: REPAIR_COST })
+    }
+    return {
+      key: `${verb}:${site.kind}`,
+      title: `${verb} the ${site.definition.displayName.toLowerCase()}`,
+      reason: capitalize(refusal),
+      needs,
+      task: { kind: "build", site },
+    }
   }
 
   public stopWork(): void {
@@ -1165,6 +1221,7 @@ export default class Survivor extends Character {
     }
     if (this.inventory.remove("scrap", CRAFT_SCRAP_COST) === 0) {
       this.notify("Scrap metal needed")
+      this._world.trackCraftQuest()
       return false
     }
     this._craftMs = CRAFT_MS
@@ -1305,6 +1362,7 @@ export default class Survivor extends Character {
   private _amputate(patient: Survivor): void {
     if (!this.hasBlade) {
       this.notify("A blade is needed to amputate")
+      this._world.requestHelp(this, bladeHelp(patient))
       return
     }
 
@@ -1353,10 +1411,18 @@ export default class Survivor extends Character {
     const training = this.medicalTraining
     if (training === "none") {
       this.notify("Only first aid or medicine can stop the bleeding")
+      this._world.requestHelp(this, stabilizeHelp(patient))
       return
     }
     if (training === "firstAid" && hemorrhage.firstAidTried) {
       this.notify("First aid failed: a doctor is needed")
+      this._world.requestHelp(this, {
+        key: "doctor",
+        title: "Stop the bleeding",
+        reason: "First aid failed: a doctor is needed",
+        needs: [{ kind: "knowledge", any: ["medicine"] }],
+        task: { kind: "care", patient },
+      })
       return
     }
 
@@ -1387,6 +1453,13 @@ export default class Survivor extends Character {
 
     if (medicine.length === 0) {
       this.notify("No medical supplies")
+      this._world.requestHelp(this, {
+        key: "heal",
+        title: "Treat wounds",
+        reason: "No medical supplies",
+        needs: [{ kind: "items", items: itemsWith("healing"), count: 1 }],
+        task: { kind: "care", patient },
+      })
       return
     }
 
@@ -1538,6 +1611,30 @@ export default class Survivor extends Character {
     this._actionBubbleText.text = actions[action].displayName
     this._actionBubble.visible = significant
   }
+}
+
+function bladeHelp(patient: Survivor): HelpRequest {
+  return {
+    key: "blade",
+    title: "Amputate",
+    reason: "A blade is needed",
+    needs: [{ kind: "items", items: itemNames.filter(isSharp), count: 1 }],
+    task: { kind: "care", patient },
+  }
+}
+
+function stabilizeHelp(patient: Survivor): HelpRequest {
+  return {
+    key: "stabilize",
+    title: "Stop the bleeding",
+    reason: "Needs first aid or medicine",
+    needs: [{ kind: "knowledge", any: ["firstAid", "medicine"] }],
+    task: { kind: "care", patient },
+  }
+}
+
+function itemsWith(property: "nutrition" | "healing"): ItemName[] {
+  return itemNames.filter((name) => (items[name][property] ?? 0) > 0)
 }
 
 function isSharp(name: ItemName): boolean {

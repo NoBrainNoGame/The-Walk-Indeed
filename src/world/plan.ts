@@ -27,6 +27,7 @@ export type PlannedAction<
   | { kind: "build"; site: Site }
   | { kind: "talk"; stranger: P }
   | { kind: "salvage"; tx: number; ty: number }
+  | { kind: "vehicle"; vehicle: Targetable }
 
 /**
  * Adds `action` to the plan, or removes it when the same step is already
@@ -76,7 +77,8 @@ export function advancePlan<T extends Targetable, P extends Targetable>(
     done.kind !== "care" &&
     done.kind !== "build" &&
     done.kind !== "salvage" &&
-    done.kind !== "talk"
+    done.kind !== "talk" &&
+    done.kind !== "vehicle"
   ) {
     plan.push(done)
   }
@@ -100,6 +102,7 @@ export function prunePlan<T extends Targetable, P extends Targetable>(
       (step?.kind === "care" && !needsCare(step.patient)) ||
       (step?.kind === "talk" && !canTalk(step.stranger)) ||
       (step?.kind === "salvage" && !canSalvage(step.tx, step.ty)) ||
+      (step?.kind === "vehicle" && step.vehicle.isDestroyed) ||
       (step?.kind === "build" &&
         (step.site.isDestroyed || !step.site.needsWork))
     ) {
@@ -116,6 +119,9 @@ function sameAction<T extends Targetable, P extends Targetable>(
   if (a.kind === "care" && b.kind === "care") return a.patient === b.patient
   if (a.kind === "build" && b.kind === "build") return a.site === b.site
   if (a.kind === "talk" && b.kind === "talk") return a.stranger === b.stranger
+  if (a.kind === "vehicle" && b.kind === "vehicle") {
+    return a.vehicle === b.vehicle
+  }
   if (a.kind === "salvage" && b.kind === "salvage") {
     return a.tx === b.tx && a.ty === b.ty
   }

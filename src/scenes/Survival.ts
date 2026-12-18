@@ -21,6 +21,7 @@ import {
   characters,
 } from "../data/characters.ts"
 import { type ItemName, items } from "../data/items.ts"
+import { knowledges } from "../data/knowledges.ts"
 import type { ZombieSprite } from "../data/sprites.ts"
 import {
   generateStranger,
@@ -36,10 +37,12 @@ import {
 import { vehicleCatalog } from "../data/vehicles.ts"
 import { weapons } from "../data/weapons.ts"
 import ActionPrompts from "../ui/ActionPrompts.ts"
+import Delegation, { type DelegationOption } from "../ui/Delegation.ts"
 import Dialogue from "../ui/Dialogue.ts"
 import Minimap from "../ui/Minimap.ts"
 import Planner from "../ui/Planner.ts"
 import { palette } from "../ui/palette.ts"
+import QuestLog from "../ui/QuestLog.ts"
 import SurvivalHud from "../ui/SurvivalHud.ts"
 import {
   AUTOSAVE_MS,
@@ -49,6 +52,8 @@ import {
   CHARACTER_FEET_RADIUS,
   CHUNK_SIZE,
   CLICK_TARGET_RADIUS,
+  CRAFT_SCRAP_COST,
+  DELEGATION_COOLDOWN_MS,
   INTERACT_RANGE,
   MELEE_ARC_DEGREES,
   NOISE_WAVE_MIN_VOLUME,
@@ -97,9 +102,10 @@ import {
 } from "../world/generation.ts"
 import { groundDist, groundX, levelOf } from "../world/levels.ts"
 import PerspectiveFilter from "../world/PerspectiveFilter.ts"
-import PlanMarkers from "../world/PlanMarkers.ts"
+import PlanMarkers, { memberColor } from "../world/PlanMarkers.ts"
 import { flatFromTilted, tiltedFromFlat } from "../world/perspective.ts"
 import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
+import { type Requirement, requirementMet } from "../world/quests.ts"
 import Rooftops from "../world/Rooftops.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
@@ -125,6 +131,23 @@ import Vehicle, { type VehicleSave } from "../world/Vehicle.ts"
 import Zombie from "../world/Zombie.ts"
 
 export type AttackTarget = Zombie | Survivor
+
+/**
+ * An action the incarnated survivor failed: what it needs, and the order
+ * to give someone else who can (`capable` adds checks beyond `needs`).
+ */
+export type HelpRequest = {
+  key: string
+  title: string
+  reason: string
+  needs: Requirement[]
+  task?: SurvivorTask
+  capable?: (member: Survivor) => boolean
+  /**
+   * Only the actor's own bag counts (items are not shared).
+   */
+  personal?: boolean
+}
 
 const candidates: Zombie[] = []
 const windowsHit: { tx: number; ty: number }[] = []
@@ -247,6 +270,9 @@ export default class Survival extends Scene {
   private readonly _planMarkers = new PlanMarkers()
   private readonly _prompts = new ActionPrompts(this)
   private readonly _dialogue = new Dialogue(this)
+  private readonly _delegation = new Delegation(this)
+  private readonly _questLog = new QuestLog(this)
+  private readonly _helpAsked = new Map<string, number>()
 
   /**
    * Under the world: receives clicks that hit no interactive sprite, without
@@ -397,6 +423,8 @@ export default class Survival extends Scene {
       this._hud,
       this._planner,
       this._dialogue,
+      this._questLog,
+      this._delegation,
       this._minimap,
     )
     music.play("game")
@@ -422,7 +450,8 @@ export default class Survival extends Scene {
       music.setIntensity(0)
       return
     }
-    const frozen = this.paused || this._dialogue.isOpen
+    const frozen =
+      this.paused || this._dialogue.isOpen || this._delegation.isOpen
     this._heat = Math.max(0, this._heat - deltaMs / 7000)
     const focus = this.camera.position
     let near = 0
@@ -453,6 +482,16 @@ export default class Survival extends Scene {
   }
 
   private _step(ticker: Ticker): void {
+    if (this._delegation.isOpen) {
+      if (this.isGameOver) this._delegation.close()
+      this._hud.update(ticker)
+      this._minimap.update(ticker)
+      this._questLog.update(ticker)
+      this._delegation.update(ticker)
+      this._drawPlans()
+      return
+    }
+
     if (
       !this.isGameOver &&
       !this._dialogue.isOpen &&
@@ -466,6 +505,7 @@ export default class Survival extends Scene {
       this._minimap.update(ticker)
       this._prompts.update(ticker)
       this._planner.update(ticker)
+      this._questLog.update(ticker)
       this._drawPlans()
       return
     }
@@ -476,6 +516,7 @@ export default class Survival extends Scene {
       this._minimap.update(ticker)
       this._prompts.update(ticker)
       this._dialogue.update(ticker)
+      this._questLog.update(ticker)
       this._drawPlans()
       return
     }
@@ -491,6 +532,7 @@ export default class Survival extends Scene {
       this._hud.update(ticker)
       this._minimap.update(ticker)
       this._prompts.update(ticker)
+      this._questLog.update(ticker)
       this._drawPlans()
       return
     }
@@ -575,6 +617,7 @@ export default class Survival extends Scene {
     this.terrain.restoreBroken(save.broken)
     this.terrain.restoreRemoved(save.removed)
     this.camp.restore(save.camp)
+    this._questLog.restore(save.quests)
     let selected: Survivor | null = null
     this.humanKills = save.humanKills
     this._nextRaidAt = save.nextRaidAt
@@ -622,6 +665,7 @@ export default class Survival extends Scene {
       opened: this.terrain.openedContainers,
       removed: this.terrain.removedTiles,
       broken: this.terrain.brokenTiles,
+      quests: this._questLog.quests.filter((quest) => quest.starred),
       camp: this.camp.save(),
       humanKills: this.humanKills,
       nextRaidAt: this._nextRaidAt,
@@ -789,6 +833,11 @@ export default class Survival extends Scene {
         return false
       }
       return actor.startWork(task.site)
+    }
+    if (task.kind === "vehicle") {
+      if (this.vehicleNear(actor) !== task.vehicle) return false
+      this.useVehicle(actor)
+      return true
     }
     if (task.kind === "attack") {
       const weapon = weapons[actor.weapon]
@@ -1081,10 +1130,25 @@ export default class Survival extends Scene {
       case "broken": {
         const knowledge = definition.repairKnowledge
         const part = knowledge ? "spareParts" : "scrap"
+        const needs: Requirement[] = [
+          { kind: "items", items: [part], count: 1 },
+        ]
+        if (knowledge) needs.unshift({ kind: "knowledge", any: [knowledge] })
+        const help = (reason: string) =>
+          this.requestHelp(survivor, {
+            key: `repair:${vehicle.kind}`,
+            title: `Repair the ${vehicle.displayName.toLowerCase()}`,
+            reason,
+            needs,
+            task: { kind: "vehicle", vehicle },
+          })
         if (knowledge && !survivor.knowledges.has(knowledge)) {
           survivor.notify("Needs a mechanic")
+          help("Needs a mechanic")
         } else if (survivor.inventory.count(part) === 0) {
-          survivor.notify(knowledge ? "Needs spare parts" : "Needs scrap")
+          const reason = knowledge ? "Needs spare parts" : "Needs scrap"
+          survivor.notify(reason)
+          help(reason)
         } else {
           vehicle.startRepair(survivor)
           survivor.lookAt(vehicle.position)
@@ -1096,6 +1160,17 @@ export default class Survival extends Scene {
           survivor.notify(`Refueled: ${Math.round(vehicle.fuel)} L`)
           return true
         }
+        if (survivor.inventory.count("fuel") === 0) {
+          survivor.notify("Needs a jerrycan")
+          this.requestHelp(survivor, {
+            key: "fuel",
+            title: `Refuel the ${vehicle.displayName.toLowerCase()}`,
+            reason: "The tank is empty",
+            needs: [{ kind: "items", items: ["fuel"], count: 1 }],
+            task: { kind: "vehicle", vehicle },
+          })
+          if (survivor.selected) return true
+        }
         break
     }
     if (
@@ -1103,7 +1178,19 @@ export default class Survival extends Scene {
       !survivor.knowledges.has(definition.knowledge)
     ) {
       survivor.notify(`Can't drive (needs ${definition.knowledge})`)
+      this.requestHelp(survivor, {
+        key: `drive:${vehicle.kind}`,
+        title: `Drive the ${vehicle.displayName.toLowerCase()}`,
+        reason: `Needs ${knowledges[definition.knowledge].displayName.toLowerCase()}`,
+        needs: [{ kind: "knowledge", any: [definition.knowledge] }],
+        task: { kind: "vehicle", vehicle },
+      })
       return true
+    }
+    if (!survivor.selected && survivor.faction === "troop") {
+      const previous = this.survivors.find((member) => member.selected)
+      this.select(survivor)
+      if (previous) this.notify(`You control ${survivor.preset.displayName}`)
     }
     this.enterVehicle(survivor, vehicle)
     return true
@@ -1389,6 +1476,83 @@ export default class Survival extends Scene {
     this.select()
     this.troopAuto = true
     this.notify("Whole troop in auto mode")
+  }
+
+  /**
+   * The incarnated survivor could not do something. If other members can,
+   * the world waits while the player picks who gets the order; otherwise
+   * (or on request) what is missing becomes a quest on the screen edge.
+   */
+  public requestHelp(actor: Survivor, request: HelpRequest): void {
+    if (!actor.selected || actor.faction !== "troop" || this.isGameOver) return
+    if (this._delegation.isOpen || this._dialogue.isOpen) return
+    const { task } = request
+    const capable = task
+      ? this.survivors.filter(
+          (member) =>
+            member !== actor &&
+            member.canAct &&
+            !member.vehicle &&
+            request.needs.every((need) => requirementMet(need, member)) &&
+            (request.capable?.(member) ?? true),
+        )
+      : []
+    const asked = this._helpAsked.get(request.key)
+    if (
+      !task ||
+      capable.length === 0 ||
+      (asked !== undefined && this.time - asked < DELEGATION_COOLDOWN_MS)
+    ) {
+      this._addQuest(actor, request)
+      return
+    }
+    const options: DelegationOption[] = capable
+      .sort(
+        (a, b) =>
+          dist(a.position, actor.position) - dist(b.position, actor.position),
+      )
+      .map((member) => ({
+        text: `${member.preset.displayName}: do it (${Math.round(
+          dist(member.position, actor.position) / TILE_SIZE,
+        )} m)`,
+        color: memberColor(this.survivors.indexOf(member)),
+        choose: () => this.assignTask(member, task),
+      }))
+    options.push(
+      {
+        text: "Track as a quest",
+        color: palette.idle,
+        choose: () => this._addQuest(actor, request),
+      },
+      { text: "Cancel", color: palette.muted, choose: () => {} },
+    )
+    actor.velocity.set(0, 0)
+    this._delegation.open(
+      `${actor.preset.displayName} can't: ${request.title}`,
+      request.reason,
+      options,
+      () => this._helpAsked.set(request.key, this.time),
+    )
+  }
+
+  public trackQuest(request: HelpRequest, actor?: Survivor): void {
+    this._addQuest(actor, request)
+  }
+
+  private _addQuest(actor: Survivor | undefined, request: HelpRequest): void {
+    const owner = request.personal ? actor?.preset.displayName : undefined
+    this._questLog.add(
+      owner ? `${request.key}:${owner}` : request.key,
+      owner ? `${request.title} (${owner})` : request.title,
+      request.needs,
+      owner,
+    )
+  }
+
+  public trackCraftQuest(): void {
+    this._questLog.add("craft:nails", "Craft nails", [
+      { kind: "items", items: ["scrap"], count: CRAFT_SCRAP_COST },
+    ])
   }
 
   /**

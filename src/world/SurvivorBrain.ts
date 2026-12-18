@@ -22,6 +22,8 @@ import {
   PANIC_DURATION_MS,
   PANIC_RADIUS,
   PLAN_MOVE_ARRIVE,
+  PROTOCOL_CROWD,
+  PROTOCOL_CROWD_RADIUS,
   SEARCH_AREA_RADIUS,
   SELF_DEFENSE_RADIUS,
   TALK_RANGE,
@@ -143,6 +145,15 @@ export default class SurvivorBrain {
         return
       }
 
+      if (preferences.attitude === "protocol" && !planned) {
+        if (this._followProtocol(threat, distance, anchored)) return
+        this._threat = null
+        if (this._takeCareOfSelf()) return
+        if (this._carryOutPlan()) return
+        this._carryOutOrder()
+        return
+      }
+
       const engage =
         locked ||
         preferences.attitude === "aggressive" ||
@@ -170,6 +181,69 @@ export default class SurvivorBrain {
     if (this._takeCareOfSelf()) return
     if (this._carryOutPlan()) return
     this._carryOutOrder()
+  }
+
+  /**
+   * The survival protocol: stay quiet, leave lone walkers that have not
+   * noticed anyone, put down the ones coming at the troop with a silent
+   * weapon, run from groups, and only shoot when cornered by a group or
+   * threatened by armed people. Returns false when nothing must be done.
+   */
+  private _followProtocol(
+    threat: AttackTarget,
+    distance: number,
+    anchored: boolean,
+  ): boolean {
+    const survivor = this._survivor
+    const human = !this._isZombie(threat)
+    const crowd = this._crowd(PROTOCOL_CROWD_RADIUS)
+    const cornered = this._crowd(SELF_DEFENSE_RADIUS * 1.5) > 0
+
+    if (crowd >= PROTOCOL_CROWD) {
+      if (cornered && survivor.loadedFirearm) {
+        this._threat = threat
+        this._engage(threat, distance, anchored, true)
+        return true
+      }
+      this._threat = null
+      this._flee(threat)
+      return true
+    }
+
+    const coming = human || (threat as Zombie).hasTarget
+    if (!coming && distance > SELF_DEFENSE_RADIUS) return false
+    if (!human && distance > (anchored ? DEFENSIVE_RADIUS : AWARENESS_RADIUS)) {
+      return false
+    }
+
+    const unarmed = this._bestMelee() === "fists"
+    if (!human && unarmed && !cornered) {
+      this._threat = null
+      this._flee(threat)
+      return true
+    }
+
+    this._threat = threat
+    this._engage(threat, distance, anchored, human || (unarmed && cornered))
+    return true
+  }
+
+  private _isZombie(target: AttackTarget): target is Zombie {
+    return !("faction" in target)
+  }
+
+  private _crowd(radius: number): number {
+    const survivor = this._survivor
+    let count = 0
+    for (const zombie of this._world.zombieGrid.query(
+      survivor.position,
+      radius,
+      nearby,
+    )) {
+      if (zombie.isDestroyed || !zombie.isStanding) continue
+      if (dist(survivor.position, zombie.position) <= radius) count++
+    }
+    return count
   }
 
   private _plannedTarget(): AttackTarget | null {
@@ -254,6 +328,18 @@ export default class SurvivorBrain {
         }
       } else {
         this._goal = { point: center, arrive: INTERACT_RANGE * 0.8 }
+      }
+      return true
+    }
+
+    if (step.kind === "vehicle") {
+      const { vehicle } = step
+      if (this._world.vehicleNear(survivor) === vehicle) {
+        this._goal = null
+        survivor.completePlanStep()
+        this._world.useVehicle(survivor)
+      } else {
+        this._goal = { point: vehicle.position, arrive: TILE_SIZE * 0.75 }
       }
       return true
     }
@@ -389,9 +475,10 @@ export default class SurvivorBrain {
     threat: AttackTarget,
     distance: number,
     anchored: boolean,
+    allowFirearm = false,
   ): void {
     const survivor = this._survivor
-    const firearm = this._usableFirearm()
+    const firearm = this._usableFirearm(allowFirearm)
 
     if (firearm && distance > FIREARM_MIN_DISTANCE) {
       survivor.equip(firearm)
@@ -441,10 +528,12 @@ export default class SurvivorBrain {
     }
   }
 
-  private _usableFirearm() {
+  private _usableFirearm(allowed = false) {
     const survivor = this._survivor
     if (!survivor.preferences.firearms) return null
-    if (survivor.preferences.attitude === "stealthy") return null
+    const attitude = survivor.preferences.attitude
+    if (attitude === "stealthy") return null
+    if (attitude === "protocol" && !allowed) return null
     return survivor.loadedFirearm
   }
 

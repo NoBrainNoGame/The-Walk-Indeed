@@ -131,6 +131,10 @@ function stepPoint(
       point.x = (step.tx + 0.5) * TILE_SIZE
       point.y = (step.ty + 0.5) * TILE_SIZE
       return true
+    case "vehicle":
+      point.x = step.vehicle.position.x
+      point.y = step.vehicle.position.y
+      return true
   }
 }
 

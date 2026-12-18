@@ -816,6 +816,8 @@ function describeStep(step: SurvivorTask): string {
       return `Talk to ${step.stranger.preset.displayName}`
     case "salvage":
       return "Take apart"
+    case "vehicle":
+      return "Use the vehicle"
   }
 }
 

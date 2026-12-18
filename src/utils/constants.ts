@@ -190,6 +190,12 @@ export const WATCH_CONE_HALF_ANGLE = 40
 export const WATCH_ALL_AROUND_RADIUS = TILE_SIZE * 7
 export const DEFENSIVE_RADIUS = TILE_SIZE * 3
 export const SELF_DEFENSE_RADIUS = TILE_SIZE * 1.3
+/**
+ * Survival protocol: this many standing zombies within the radius make a
+ * group to run from rather than fight.
+ */
+export const PROTOCOL_CROWD = 3
+export const PROTOCOL_CROWD_RADIUS = TILE_SIZE * 4
 export const FIREARM_MIN_DISTANCE = TILE_SIZE * 1.6
 export const FOLLOW_DISTANCE = TILE_SIZE * 2.5
 export const ANCHOR_LEASH = TILE_SIZE * 3
@@ -368,3 +374,17 @@ export const WALL_HEIGHT = TILE_SIZE / 2
  * Share of a built camp structure's cost given back when taken down.
  */
 export const SALVAGE_REFUND = 0.5
+
+/**
+ * Quests opened by failed actions: how long an unstarred one stays, how
+ * many unstarred are kept, how many are shown, and the refresh rate.
+ */
+export const QUEST_TTL_MS = 90_000
+export const QUEST_MAX_UNSTARRED = 3
+export const QUEST_MAX_SHOWN = 4
+export const QUEST_REFRESH_MS = 250
+/**
+ * After a delegation prompt is closed, the same request does not open it
+ * again for this long (held keys, repeated tries).
+ */
+export const DELEGATION_COOLDOWN_MS = 4000

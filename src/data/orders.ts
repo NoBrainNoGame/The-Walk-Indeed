@@ -22,6 +22,7 @@ export const behaviours = {
 export type Behaviour = keyof typeof behaviours
 
 export const attitudes = {
+  protocol: "Survival protocol",
   aggressive: "Aggressive",
   defensive: "Defensive",
   stealthy: "Stealthy",
@@ -73,7 +74,7 @@ export type ControlPolicy = keyof typeof controlPolicies
 
 export const defaultPreferences: AutoPreferences = {
   behaviour: "follow",
-  attitude: "defensive",
+  attitude: "protocol",
   firearms: true,
   fleeBelow: 0.25,
   repeatTasks: false,

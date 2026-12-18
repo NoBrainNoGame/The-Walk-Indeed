@@ -4,6 +4,7 @@ import type { KnowledgeName } from "../data/knowledges.ts"
 import type { AutoPreferences, OrderKind } from "../data/orders.ts"
 import type { SiteSave } from "./Camp.ts"
 import type { Infection } from "./infection.ts"
+import type { Quest } from "./quests.ts"
 import type {
   DeathCause,
   Hemorrhage,
@@ -72,6 +73,10 @@ export type GameSave = {
    * Windows smashed, as "tx,ty".
    */
   broken: string[]
+  /**
+   * Starred quests.
+   */
+  quests: Quest[]
 }
 
 /**
@@ -123,6 +128,7 @@ export function parseSave(json: string | null): GameSave | null {
       vehicles: save.vehicles ?? [],
       removed: save.removed ?? [],
       broken: save.broken ?? [],
+      quests: save.quests ?? [],
     }
   } catch {
     return null
