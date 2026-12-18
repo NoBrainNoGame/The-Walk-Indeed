@@ -5,8 +5,18 @@ import {
   Graphics,
   type Ticker,
 } from "pixi.js"
+import { jev } from "../ai/jev.ts"
 import { strangerPrompt } from "../ai/lines.ts"
 import { llm } from "../ai/llm.ts"
+import {
+  blendWithRules,
+  parseJudgement,
+  type RecruitContext,
+  type RecruitJudgement,
+  recruitPrompt,
+  rulesJudgement,
+  type TranscriptLine,
+} from "../ai/recruit.ts"
 import { sfx } from "../audio/sfx.ts"
 import { voices } from "../audio/voice.ts"
 import Entity from "../core/Entity.ts"
@@ -22,7 +32,7 @@ import {
   voiceOf,
 } from "../data/voices.ts"
 import type Survival from "../scenes/Survival.ts"
-import { MAX_TROOP_SIZE } from "../utils/constants.ts"
+import { HUNGRY_THRESHOLD, MAX_TROOP_SIZE } from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
 import {
   type Answer,
@@ -80,6 +90,10 @@ export default class Dialogue extends Entity {
   private _traded = false
   private _tips = 0
   private _voice: VoiceName = "drifter"
+  private _transcript: TranscriptLine[] = []
+  private _judgement: RecruitJudgement | null = null
+  private _judging = 0
+  private _joinOption: Option | null = null
 
   public constructor(private readonly _scene: Survival) {
     super()
@@ -131,6 +145,9 @@ export default class Dialogue extends Entity {
     this._cursor = 0
     this._tips = 0
     this._voice = voiceOf(stranger.preset.sprite, stranger.hostile)
+    this._transcript = []
+    this._judgement = null
+    this._judging++
     voices.preload(this._voice, lineKeys)
     speaker.lookAt(stranger.position)
     stranger.lookAt(speaker.position)
@@ -201,7 +218,9 @@ export default class Dialogue extends Entity {
       text: voiceLines[this._voice][key],
     }))
     void voices.say(this._voice, lines)
-    this._show(`"${lines.map((line) => line.text).join(" ")}"`, options)
+    const said = lines.map((line) => line.text).join(" ")
+    this._transcript.push({ by: "stranger", text: said })
+    this._show(`"${said}"`, options)
   }
 
   /**
@@ -234,6 +253,7 @@ export default class Dialogue extends Entity {
           return
         }
         voices.murmur(this._voice, line)
+        this._transcript.push({ by: "stranger", text: line })
         this._show(`"${line}"`, options)
       })
   }
@@ -264,6 +284,16 @@ export default class Dialogue extends Entity {
       Math.random(),
     )
     stranger.trust += trust
+    this._transcript.push({
+      by: "troop",
+      text: answer.text,
+      note: caught
+        ? "a lie, and the stranger saw through it"
+        : answer.honest
+          ? "true"
+          : "a lie, believed",
+    })
+    this._judge()
     if (question.id === "people") {
       this._claimedKills =
         (answer.honest && this._scene.humanKills > 0) || caught
@@ -310,21 +340,16 @@ export default class Dialogue extends Entity {
     if (!speaker || !stranger) return
     const options: Option[] = []
     const troopSize = this._scene.survivors.length
-    const chance = recruitChance(
-      stranger.trust,
-      speaker.preset.characteristics,
-      troopSize,
-    )
     const full = troopSize >= MAX_TROOP_SIZE
-    options.push({
-      text: stranger.recruitRefused
-        ? "Join us (refused)"
-        : full
-          ? "Join us (troop full)"
-          : `Join us (${Math.round(chance * 100)}%)`,
+    const join: Option = {
+      text: "",
       enabled: !stranger.recruitRefused && !full && stranger.trust >= 0,
-      choose: () => this._recruit(chance),
-    })
+      choose: () => this._recruit(this._chance()),
+    }
+    this._joinOption = join
+    this._labelJoin()
+    options.push(join)
+    if (!this._judgement) this._judge()
     const offer =
       stranger.trust >= 0 && !this._traded
         ? tradeOffer(
@@ -384,6 +409,121 @@ export default class Dialogue extends Entity {
     this.close()
   }
 
+  /**
+   * The chance the stranger joins: the latest judgement (Jev, the local
+   * model or the rules), the rules while none came back.
+   */
+  private _chance(): number {
+    return this._judgement?.chance ?? this._context()?.rulesChance ?? 0
+  }
+
+  private _labelJoin(): void {
+    const join = this._joinOption
+    const stranger = this._stranger
+    if (!join || !stranger) return
+    const full = this._scene.survivors.length >= MAX_TROOP_SIZE
+    const judge = this._judgement
+    const by =
+      judge?.by === "jev"
+        ? " JEV"
+        : judge?.by === "llm"
+          ? " AI"
+          : judge
+            ? ""
+            : "..."
+    join.text = stranger.recruitRefused
+      ? "Join us (refused)"
+      : full
+        ? "Join us (troop full)"
+        : `Join us (${Math.round(this._chance() * 100)}%${by})`
+  }
+
+  /**
+   * Asks for a fresh chance after every exchange: Jev first, else the
+   * local model (kept close to the rules), else the rules alone.
+   */
+  private _judge(): void {
+    const context = this._context()
+    if (!context) return
+    const token = ++this._judging
+    const stranger = this._stranger
+    void (async () => {
+      let judgement: RecruitJudgement = rulesJudgement(context)
+      const decided = await jev.recruitChance(context)
+      if (decided) judgement = { ...decided, by: "jev" }
+      else if (llm.isReady) {
+        const answer = await llm.say(recruitPrompt(context), 24)
+        const parsed = answer ? parseJudgement(answer) : null
+        if (parsed) {
+          judgement = {
+            chance: blendWithRules(context.rulesChance, parsed.chance),
+            reason: parsed.reason,
+            by: "llm",
+          }
+        }
+      }
+      if (token !== this._judging || this._stranger !== stranger) return
+      this._judgement = judgement
+      this._labelJoin()
+      if (this.isOpen) this._refresh()
+    })()
+  }
+
+  private _context(): RecruitContext | null {
+    const speaker = this._speaker
+    const stranger = this._stranger
+    if (!speaker || !stranger) return null
+    const scene = this._scene
+    const troop = scene.survivors.filter((member) => member.isAlive)
+    const bag = speaker.bag
+    const count = (property: "nutrition" | "healing") =>
+      bag
+        .entries()
+        .filter(([name]) => (items[name][property] ?? 0) > 0)
+        .reduce((sum, [, amount]) => sum + amount, 0)
+    const job = (survivor: Survivor) =>
+      backgrounds[survivor.preset.background].displayName.toLowerCase()
+    const characteristics = speaker.preset.characteristics
+    return {
+      stranger: {
+        name: stranger.preset.displayName,
+        job: job(stranger),
+        temperament: stranger.temperament,
+        description: stranger.preset.description,
+        trust: stranger.trust,
+      },
+      speaker: {
+        name: speaker.preset.displayName,
+        job: job(speaker),
+        diplomacy: characteristics.diplomacy,
+        leadership: characteristics.leadership,
+        charisma: characteristics.charisma,
+      },
+      troop: {
+        size: scene.survivors.length,
+        max: MAX_TROOP_SIZE,
+        wounded: troop.filter(
+          (member) => member.health < member.maxHealth * 0.6,
+        ).length,
+        hungry: troop.filter((member) => member.satiety < HUNGRY_THRESHOLD)
+          .length,
+        food: count("nutrition"),
+        ammo: bag.count("pistolAmmo"),
+        medical: count("healing"),
+        camp: scene.camp.center !== null,
+        walkersKilled: scene.kills,
+        peopleKilled: scene.humanKills,
+        minutesSurvived: Math.round(scene.time / 60_000),
+      },
+      transcript: this._transcript,
+      rulesChance: recruitChance(
+        stranger.trust,
+        characteristics,
+        scene.survivors.length,
+      ),
+    }
+  }
+
   private _recruit(chance: number): void {
     const stranger = this._stranger
     if (!stranger) return
@@ -404,6 +544,7 @@ export default class Dialogue extends Entity {
       )
       return
     }
+    this._transcript.push({ by: "troop", text: "Join us." })
     stranger.recruitRefused = true
     stranger.trust -= 10
     this._outcome(["joinNo"])

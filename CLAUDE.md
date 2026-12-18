@@ -47,7 +47,9 @@ src/
 ├── ai/
 │   ├── llm.ts               # Local language model client (Web Worker, WebGPU/WASM), only for minor lines
 │   ├── llm.worker.ts        # transformers.js text generation in a worker
-│   └── lines.ts             # Prompts, fallback lines and answer cleaning (+ tests)
+│   ├── lines.ts             # Prompts, fallback lines and answer cleaning (+ tests)
+│   ├── recruit.ts           # Recruitment judges: situation summary, prompt, parsing, blending (+ tests)
+│   └── jev.ts               # Client for Jev, the player's decision AI, through the api/jev.ts server route
 ├── audio/
 │   ├── audio.ts             # WebAudio engine: buses (music, sfx, ambience, voice), spatialisation
 │   ├── theme.ts             # Theme notes generated from tools/music/main.flp (do not edit)
@@ -169,6 +171,7 @@ Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py`
 - **Failed actions** of the incarnated survivor call `Survival.requestHelp(actor, { key, title, reason, needs, task? })`: it opens the pausing `Delegation` prompt when another member meets the `needs`, otherwise a quest in `QuestLog`. Any new refusal should go through it.
 - **Roads** are shapes (`RoadNetwork.shapesIn`), drawn smooth by `RoadPainter`; gameplay reads the tile raster (`roadAt`/`isRoad`). Tiles are `TILE_SIZE` = 48 px.
 - **Shared bag**: anything a survivor consumes or checks (costs, food, ammo, medical, blades, fuel, parts) goes through `survivor.bag` (pooled with members within `SHARED_BAG_RADIUS`, cached per frame by `Survival.bagOf`), never `survivor.inventory` directly; loot still goes into `inventory`.
+- **Recruitment** chances come from `Dialogue._judge()`: Jev (`/api/jev`, key in Vercel env `JEV_API_URL`/`JEV_API_KEY`), else the local LLM within `LLM_SWAY` of the rules, else the rules.
 - **Local LLM** (`llm` in `src/ai/llm.ts`): only for lines that do not matter (chatter, small talk); always have a written fallback, never block gameplay on it, never use it for choices or outcomes.
 - **Follower AI** defaults to the `protocol` attitude (stealth, no fight unless a member is in grave danger, flee groups, melee, shoot only when cornered).
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).

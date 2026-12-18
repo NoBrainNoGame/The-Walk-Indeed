@@ -438,3 +438,10 @@ export const LLM_TIMEOUT_MS = 20_000
 export const CHATTER_MIN_MS = 35_000
 export const CHATTER_MAX_MS = 80_000
 export const CHATTER_QUIET_RADIUS = TILE_SIZE * 9
+
+/**
+ * Jev (the decision AI) is asked through this server route, and given
+ * this long to answer.
+ */
+export const JEV_ENDPOINT = "/api/jev"
+export const JEV_TIMEOUT_MS = 6000
