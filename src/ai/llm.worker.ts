@@ -1,4 +1,6 @@
 import { env, pipeline } from "@huggingface/transformers"
+import ortFactory from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url"
+import ortBinary from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url"
 
 type Message =
   | { type: "load"; model: string }
@@ -17,6 +19,8 @@ type Generate = (
 ) => Promise<{ generated_text: ChatMessage[] | string }[]>
 
 env.allowLocalModels = false
+const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown } }
+if (onnx.wasm) onnx.wasm.wasmPaths = { mjs: ortFactory, wasm: ortBinary }
 
 let generate: Generate | null = null
 
@@ -26,13 +30,16 @@ async function load(model: string): Promise<string> {
       postMessage({ type: "progress", progress: event.progress })
     }
   }
-  const devices: ("webgpu" | "wasm")[] =
-    "gpu" in navigator ? ["webgpu", "wasm"] : ["wasm"]
+  const gpu = (
+    navigator as { gpu?: { requestAdapter: () => Promise<unknown> } }
+  ).gpu
+  const adapter = gpu ? await gpu.requestAdapter().catch(() => null) : null
+  const devices: ("webgpu" | "wasm")[] = adapter ? ["webgpu", "wasm"] : ["wasm"]
   let failure: unknown = null
   for (const device of devices) {
     try {
       generate = (await pipeline("text-generation", model, {
-        dtype: "q4",
+        dtype: device === "webgpu" ? "q4f16" : "q4",
         device,
         progress_callback: progress,
       })) as unknown as Generate

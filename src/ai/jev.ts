@@ -1,5 +1,10 @@
 import { JEV_ENDPOINT, JEV_TIMEOUT_MS } from "../utils/constants.ts"
-import { describeSituation, type RecruitContext } from "./recruit.ts"
+import {
+  describeSituation,
+  parseJudgement,
+  type RecruitContext,
+  recruitPrompt,
+} from "./recruit.ts"
 
 /**
  * Jev, the player's decision AI (a paid service), asked through the
@@ -18,6 +23,7 @@ class Jev {
     context: RecruitContext,
   ): Promise<{ chance: number; reason: string } | null> {
     if (this._unavailable || typeof fetch === "undefined") return null
+    const prompt = recruitPrompt(context)
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS)
     try {
@@ -26,6 +32,10 @@ class Jev {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           task: "recruit_acceptance_probability",
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
           situation: describeSituation(context),
           context,
         }),
@@ -39,13 +49,20 @@ class Jev {
       const data = (await response.json()) as {
         probability?: unknown
         reason?: unknown
+        text?: unknown
       }
       const probability = Number(data.probability)
-      if (!Number.isFinite(probability)) return null
-      return {
-        chance: Math.min(0.95, Math.max(0, probability)),
-        reason: typeof data.reason === "string" ? data.reason : "",
+      if (Number.isFinite(probability)) {
+        return {
+          chance: Math.min(0.95, Math.max(0, probability)),
+          reason: typeof data.reason === "string" ? data.reason : "",
+        }
       }
+      const parsed =
+        typeof data.text === "string" ? parseJudgement(data.text) : null
+      return parsed
+        ? { chance: Math.min(0.95, parsed.chance), reason: parsed.reason }
+        : null
     } catch {
       return null
     } finally {

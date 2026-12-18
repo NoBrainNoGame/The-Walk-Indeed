@@ -430,7 +430,7 @@ export const VEHICLE_ANGLES = 16
  */
 export const LLM_MODEL = "HuggingFaceTB/SmolLM2-360M-Instruct"
 export const LLM_MAX_TOKENS = 40
-export const LLM_TIMEOUT_MS = 20_000
+export const LLM_TIMEOUT_MS = 45_000
 /**
  * Troop chatter: a member says something every CHATTER_MIN_MS to
  * CHATTER_MAX_MS while no walker hunts within CHATTER_QUIET_RADIUS.

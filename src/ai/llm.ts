@@ -25,6 +25,7 @@ class LocalLlm extends EventEmitter {
   public status: LlmStatus = "off"
   public progress = 0
   public device = ""
+  public error = ""
   private _worker: Worker | null = null
   private _nextId = 0
   private _pending = new Map<number, (text: string | null) => void>()
@@ -76,7 +77,18 @@ class LocalLlm extends EventEmitter {
    * One clean line for `prompt`, or null when the model is not ready, is
    * already talking, takes too long or says nothing usable.
    */
-  public say(
+  public async say(
+    prompt: ChatPrompt,
+    maxTokens = LLM_MAX_TOKENS,
+  ): Promise<string | null> {
+    const text = await this.ask(prompt, maxTokens)
+    return text === null ? null : cleanLine(text)
+  }
+
+  /**
+   * The model's raw answer to `prompt` (for answers the game parses).
+   */
+  public ask(
     prompt: ChatPrompt,
     maxTokens = LLM_MAX_TOKENS,
   ): Promise<string | null> {
@@ -90,7 +102,7 @@ class LocalLlm extends EventEmitter {
       }, LLM_TIMEOUT_MS)
       this._pending.set(id, (text) => {
         clearTimeout(timeout)
-        resolve(text === null ? null : cleanLine(text))
+        resolve(text)
       })
       worker.postMessage({ type: "generate", id, maxTokens, ...prompt })
     })
@@ -108,6 +120,7 @@ class LocalLlm extends EventEmitter {
       return
     }
     if (reply.type === "failed") {
+      this.error = reply.error
       this._fail()
       return
     }
@@ -125,3 +138,5 @@ class LocalLlm extends EventEmitter {
 }
 
 export const llm = new LocalLlm()
+
+Object.assign(globalThis, { __LLM__: llm })

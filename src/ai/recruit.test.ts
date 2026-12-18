@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import {
-  blendWithRules,
   describeSituation,
   parseJudgement,
   type RecruitContext,
@@ -51,12 +50,6 @@ describe("recruitment judges", () => {
     expect(parseJudgement("Chance: 15% - too many mouths")?.chance).toBe(0.15)
     expect(parseJudgement("no idea")).toBeNull()
     expect(parseJudgement("250")).toBeNull()
-  })
-
-  test("the local model only sways the rules", () => {
-    expect(blendWithRules(0.4, 0.9)).toBeCloseTo(0.65)
-    expect(blendWithRules(0.4, 0.05)).toBeCloseTo(0.15)
-    expect(blendWithRules(0.9, 1)).toBe(0.95)
   })
 
   test("see the game state, the stranger's story and the talk", () => {

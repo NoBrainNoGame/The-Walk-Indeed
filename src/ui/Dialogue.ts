@@ -9,11 +9,8 @@ import { jev } from "../ai/jev.ts"
 import { strangerPrompt } from "../ai/lines.ts"
 import { llm } from "../ai/llm.ts"
 import {
-  blendWithRules,
-  parseJudgement,
   type RecruitContext,
   type RecruitJudgement,
-  recruitPrompt,
   rulesJudgement,
   type TranscriptLine,
 } from "../ai/recruit.ts"
@@ -410,8 +407,8 @@ export default class Dialogue extends Entity {
   }
 
   /**
-   * The chance the stranger joins: the latest judgement (Jev, the local
-   * model or the rules), the rules while none came back.
+   * The chance the stranger joins: Jev's latest judgement, the rules while
+   * none came back.
    */
   private _chance(): number {
     return this._judgement?.chance ?? this._context()?.rulesChance ?? 0
@@ -423,14 +420,7 @@ export default class Dialogue extends Entity {
     if (!join || !stranger) return
     const full = this._scene.survivors.length >= MAX_TROOP_SIZE
     const judge = this._judgement
-    const by =
-      judge?.by === "jev"
-        ? " JEV"
-        : judge?.by === "llm"
-          ? " AI"
-          : judge
-            ? ""
-            : "..."
+    const by = judge?.by === "jev" ? " JEV" : judge ? "" : "..."
     join.text = stranger.recruitRefused
       ? "Join us (refused)"
       : full
@@ -439,8 +429,8 @@ export default class Dialogue extends Entity {
   }
 
   /**
-   * Asks for a fresh chance after every exchange: Jev first, else the
-   * local model (kept close to the rules), else the rules alone.
+   * Asks Jev for a fresh chance after every exchange (the rules stand in
+   * while it thinks, or when it is not reachable).
    */
   private _judge(): void {
     const context = this._context()
@@ -451,17 +441,6 @@ export default class Dialogue extends Entity {
       let judgement: RecruitJudgement = rulesJudgement(context)
       const decided = await jev.recruitChance(context)
       if (decided) judgement = { ...decided, by: "jev" }
-      else if (llm.isReady) {
-        const answer = await llm.say(recruitPrompt(context), 24)
-        const parsed = answer ? parseJudgement(answer) : null
-        if (parsed) {
-          judgement = {
-            chance: blendWithRules(context.rulesChance, parsed.chance),
-            reason: parsed.reason,
-            by: "llm",
-          }
-        }
-      }
       if (token !== this._judging || this._stranger !== stranger) return
       this._judgement = judgement
       this._labelJoin()

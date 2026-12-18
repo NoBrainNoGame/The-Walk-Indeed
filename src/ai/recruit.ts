@@ -48,19 +48,13 @@ export type RecruitContext = {
   rulesChance: number
 }
 
-export type RecruitJudge = "jev" | "llm" | "rules"
+export type RecruitJudge = "jev" | "rules"
 
 export type RecruitJudgement = {
   chance: number
   reason: string
   by: RecruitJudge
 }
-
-/**
- * How far a small local model may move the rules' chance: it reads the
- * mood of the talk, the rules keep the numbers sane.
- */
-export const LLM_SWAY = 0.25
 
 export function rulesJudgement(context: RecruitContext): RecruitJudgement {
   return {
@@ -92,13 +86,17 @@ export function describeSituation(context: RecruitContext): string {
   ].join("\n")
 }
 
+/**
+ * The request for Jev (a language model): the situation, and the answer
+ * format the game reads back with `parseJudgement`.
+ */
 export function recruitPrompt(context: RecruitContext): ChatPrompt {
   return {
     system:
       "You judge a zombie survival game. Given a stranger, the group asking " +
       "them to join and their conversation, estimate the percent chance the " +
-      "stranger accepts. Reply exactly as: <number from 0 to 100> | <reason " +
-      "in under 12 words>.",
+      "stranger accepts. Reply with a number from 0 to 100, a | and a " +
+      "short reason. Example: 35 | he lied about killing people",
     user: describeSituation(context),
   }
 }
@@ -118,12 +116,4 @@ export function parseJudgement(
     .replace(/^[\s|:\-–—]+/, "")
     .trim()
   return { chance: value / 100, reason }
-}
-
-/**
- * The local model's estimate kept within LLM_SWAY of the rules' chance.
- */
-export function blendWithRules(rules: number, model: number): number {
-  const swayed = Math.max(rules - LLM_SWAY, Math.min(rules + LLM_SWAY, model))
-  return Math.min(0.95, Math.max(0, swayed))
 }

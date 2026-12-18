@@ -24,6 +24,10 @@ export default async function handler(request: Request): Promise<Response> {
   const probability = Number(
     data.probability ?? data.chance ?? data.score ?? data.confidence,
   )
+  if (!Number.isFinite(probability)) {
+    const text = data.text ?? data.output ?? data.content ?? data.answer
+    return Response.json({ text: typeof text === "string" ? text : "" })
+  }
   return Response.json({
     probability: probability > 1 ? probability / 100 : probability,
     reason: data.reason ?? data.explanation ?? "",
