@@ -1,17 +1,13 @@
 import {
-  BUILDING_CHANCE,
-  BUILDING_LOTS_PER_SIDE,
   CHUNK_TILES,
   CONTAINER_CHANCE,
   DIRT_LEVEL,
   FOREST_LEVEL,
   LEVEL_OFFSET_TILES,
-  ROAD_CHANCE,
   ROAD_HALF_WIDTH,
   ROAD_SPACING,
   ROCK_CHANCE,
   SHORE_LEVEL,
-  TOWN_THRESHOLD,
   TREE_CHANCE,
   TREE_CHANCE_IN_FOREST,
   UPPER_FLOOR_CHANCE,
@@ -24,6 +20,13 @@ import { hash2d } from "../utils/random.ts"
 import { tileLevel } from "./levels.ts"
 import type { ContainerKind } from "./loot.ts"
 import { fractalNoise } from "./noise.ts"
+import {
+  type Poi,
+  type PoiKind,
+  poiKinds,
+  RoadNetwork,
+  RoadTile,
+} from "./roads.ts"
 
 export const Ground = {
   Grass: 0,
@@ -116,13 +119,28 @@ export type Building = {
    * containers are in upper floor coordinates.
    */
   containers: { x: number; y: number; prop: ContainerProp }[]
+  /**
+   * Kind of place it belongs to (shapes what its furniture holds).
+   */
+  place: PoiKind
 }
 
 type Room = { x0: number; y0: number; x1: number; y1: number }
 
+/**
+ * Share of fridges and cabinets (the rest are crates) in each kind of place.
+ */
+const FURNITURE: Record<PoiKind, readonly [number, number]> = {
+  town: [0.3, 0.4],
+  farm: [0.2, 0.2],
+  gasStation: [0.5, 0.1],
+  hospital: [0.05, 0.85],
+  policeStation: [0.1, 0.6],
+  school: [0.4, 0.5],
+  militaryBase: [0.1, 0.3],
+}
+
 const Salt = {
-  RoadH: 1,
-  RoadV: 2,
   Elevation: 3,
   Moisture: 4,
   Town: 5,
@@ -142,6 +160,15 @@ export function isSolidGround(ground: number): boolean {
   )
 }
 
+function overlaps(a: Building, b: Building, gap: number): boolean {
+  return (
+    a.x < b.x + b.width + gap &&
+    b.x < a.x + a.width + gap &&
+    a.y < b.y + b.height + gap &&
+    b.y < a.y + a.height + gap
+  )
+}
+
 export function tileIndex(localX: number, localY: number): number {
   return localY * CHUNK_TILES + localX
 }
@@ -151,8 +178,15 @@ export function tileIndex(localX: number, localY: number): number {
  */
 export class WorldGenerator {
   private readonly _buildings = new Map<string, Building[]>()
+  private readonly _places = new Map<Poi, Building[]>()
+  public readonly roads: RoadNetwork
 
-  public constructor(public readonly seed: number) {}
+  public constructor(public readonly seed: number) {
+    this.roads = new RoadNetwork(
+      seed,
+      (x, y) => this._elevation(x, y) < SHORE_LEVEL,
+    )
+  }
 
   public generateChunk(cx: number, cy: number): ChunkData {
     const size = CHUNK_TILES * CHUNK_TILES
@@ -210,7 +244,7 @@ export class WorldGenerator {
   }
 
   public isRoad(tx: number, ty: number): boolean {
-    return this._roadRow(ty) !== null || this._roadColumn(tx) !== null
+    return this.roads.isRoad(tx, ty)
   }
 
   /**
@@ -221,42 +255,44 @@ export class WorldGenerator {
     const bx = Math.floor(tx / ROAD_SPACING)
     const by = Math.floor(ty / ROAD_SPACING)
 
-    for (const building of this.buildingsInBlock(bx, by)) {
-      if (
-        tx >= building.x &&
-        tx < building.x + building.width &&
-        ty >= building.y &&
-        ty < building.y + building.height
-      ) {
-        return building
+    for (let dy = -1; dy <= 0; dy++) {
+      for (let dx = -1; dx <= 0; dx++) {
+        for (const building of this.buildingsInBlock(bx + dx, by + dy)) {
+          if (
+            tx >= building.x &&
+            tx < building.x + building.width &&
+            ty >= building.y &&
+            ty < building.y + building.height
+          ) {
+            return building
+          }
+        }
       }
     }
 
     return null
   }
 
+  /**
+   * Buildings whose top-left corner is in block (bx, by).
+   */
   public buildingsInBlock(bx: number, by: number): Building[] {
     const key = `${bx},${by}`
     const cached = this._buildings.get(key)
     if (cached) return cached
 
     const buildings: Building[] = []
-    const town = fractalNoise(this.seed, bx, by, {
-      scale: 4,
-      octaves: 2,
-      salt: Salt.Town,
-    })
-
-    if (town > TOWN_THRESHOLD) {
-      const margin = ROAD_HALF_WIDTH + 2
-      const lotSize = Math.floor(
-        (ROAD_SPACING - margin * 2) / BUILDING_LOTS_PER_SIDE,
-      )
-
-      for (let ly = 0; ly < BUILDING_LOTS_PER_SIDE; ly++) {
-        for (let lx = 0; lx < BUILDING_LOTS_PER_SIDE; lx++) {
-          const building = this._lotBuilding(bx, by, lx, ly, margin, lotSize)
-          if (building) buildings.push(building)
+    for (const poi of this.roads.poisNear(
+      (bx + 0.5) * ROAD_SPACING,
+      (by + 0.5) * ROAD_SPACING,
+      ROAD_SPACING * 2,
+    )) {
+      for (const building of this.buildingsOf(poi)) {
+        if (
+          Math.floor(building.x / ROAD_SPACING) === bx &&
+          Math.floor(building.y / ROAD_SPACING) === by
+        ) {
+          buildings.push(building)
         }
       }
     }
@@ -265,33 +301,90 @@ export class WorldGenerator {
     return buildings
   }
 
-  private _lotBuilding(
-    bx: number,
-    by: number,
-    lx: number,
-    ly: number,
-    margin: number,
-    lotSize: number,
-  ): Building | null {
-    const lotX = bx * ROAD_SPACING + margin + lx * lotSize
-    const lotY = by * ROAD_SPACING + margin + ly * lotSize
-    const lotSeed = bx * 7919 + lx * 31 + ly
-
+  /**
+   * Buildings of a place, lined up along its streets on both sides with
+   * their door on the street, never on a road, over water or against
+   * another building.
+   */
+  public buildingsOf(poi: Poi): Building[] {
+    const cached = this._places.get(poi)
+    if (cached) return cached
+    const buildings: Building[] = []
+    this._places.set(poi, buildings)
+    const kind = poiKinds[poi.kind]
+    let index = 0
     const roll = (salt: number) =>
-      hash2d(this.seed, lotSeed, by * 7919 + ly, Salt.Lot * 16 + salt)
+      hash2d(
+        this.seed,
+        poi.cx * 7919 + index,
+        poi.cy * 7919,
+        Salt.Lot * 16 + salt,
+      )
 
-    if (roll(0) > BUILDING_CHANCE) return null
+    for (const street of this.roads.streetsOf(poi)) {
+      const [a, b] = street
+      if (!a || !b) continue
+      const horizontal = a.y === b.y
+      const start = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
+      const end = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
+      const line = horizontal ? a.y : a.x
+      for (const near of [true, false]) {
+        let cursor = Math.round(start) + 2
+        while (cursor < end - 6 && buildings.length < kind.buildings) {
+          index++
+          const along = kind.minSize + Math.floor(roll(1) * kind.sizeRange)
+          const depth = kind.minSize - 1 + Math.floor(roll(2) * kind.sizeRange)
+          const gap = 1 + Math.floor(roll(3) * 3)
+          const skip = roll(0) > kind.density
+          const offset = ROAD_HALF_WIDTH + 2
+          const across = near
+            ? Math.round(line) + offset
+            : Math.round(line) - offset - depth + 1
+          const x = horizontal ? cursor : across
+          const y = horizontal ? across : cursor
+          const width = horizontal ? along : depth
+          const height = horizontal ? depth : along
+          cursor += along + gap
+          if (skip) continue
+          const side = horizontal ? (near ? 0 : 1) : near ? 2 : 3
+          const building = this._building(
+            x,
+            y,
+            width,
+            height,
+            side,
+            roll,
+            poi.kind,
+          )
+          if (
+            !building ||
+            buildings.some((other) => overlaps(other, building, 2))
+          ) {
+            continue
+          }
+          buildings.push(building)
+        }
+      }
+    }
+    return buildings
+  }
 
-    const width = 8 + Math.floor(roll(1) * Math.min(7, lotSize - 10))
-    const height = 7 + Math.floor(roll(2) * Math.min(7, lotSize - 9))
-    const x = lotX + Math.floor(roll(3) * (lotSize - width))
-    const y = lotY + Math.floor(roll(4) * (lotSize - height))
-
-    if (this._elevation(x + width / 2, y + height / 2) < SHORE_LEVEL) {
-      return null
+  private _building(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    side: number,
+    roll: (salt: number) => number,
+    place: PoiKind,
+  ): Building | null {
+    for (let ty = y - 1; ty <= y + height; ty++) {
+      for (let tx = x - 1; tx <= x + width; tx++) {
+        if (this.isRoad(tx, ty)) return null
+        if (this._elevation(tx, ty) < SHORE_LEVEL) return null
+      }
     }
 
-    const side = Math.floor(roll(5) * 4)
     const doorHorizontal = side < 2
     const along = doorHorizontal ? width : height
     const doorOffset = 1 + Math.floor(roll(6) * (along - 3))
@@ -336,11 +429,16 @@ export class WorldGenerator {
         const index = furniture++
         if (roll(40 + index) > CONTAINER_CHANCE) continue
         const kind = roll(80 + index)
+        const [fridge, cabinet] = FURNITURE[place]
         containers.push({
           x: x + spot.x + level * LEVEL_OFFSET_TILES,
           y: y + spot.y,
           prop:
-            kind < 0.3 ? Prop.Fridge : kind < 0.7 ? Prop.Cabinet : Prop.Crate,
+            kind < fridge
+              ? Prop.Fridge
+              : kind < fridge + cabinet
+                ? Prop.Cabinet
+                : Prop.Crate,
         })
       }
     })
@@ -356,27 +454,8 @@ export class WorldGenerator {
       levels: levels.map((layout) => layout.tiles),
       stairs: stairs ? { x: x + stairs.x, y: y + stairs.y } : null,
       containers,
+      place,
     }
-  }
-
-  private _roadRow(ty: number): number | null {
-    return this._roadLine(ty, Salt.RoadH)
-  }
-
-  private _roadColumn(tx: number): number | null {
-    return this._roadLine(tx, Salt.RoadV)
-  }
-
-  /**
-   * Index of the road line covering `coordinate`, if that line exists.
-   */
-  private _roadLine(coordinate: number, salt: number): number | null {
-    const line = Math.round(coordinate / ROAD_SPACING)
-    if (Math.abs(coordinate - line * ROAD_SPACING) > ROAD_HALF_WIDTH) {
-      return null
-    }
-    if (line === 0) return line
-    return hash2d(this.seed, line, 0, salt) < ROAD_CHANCE ? line : null
   }
 
   private _elevation(tx: number, ty: number): number {
@@ -399,15 +478,9 @@ export class WorldGenerator {
 
   private _variant(tx: number, ty: number, ground: Ground): number {
     if (ground === Ground.Road) {
-      const row = this._roadRow(ty)
-      const column = this._roadColumn(tx)
-      if (row !== null && column !== null) return RoadMarking.None
-      if (row !== null && ty === row * ROAD_SPACING && tx % 2 === 0) {
-        return RoadMarking.Horizontal
-      }
-      if (column !== null && tx === column * ROAD_SPACING && ty % 2 === 0) {
-        return RoadMarking.Vertical
-      }
+      const road = this.roads.roadAt(tx, ty)
+      if (road === RoadTile.LineHorizontal) return RoadMarking.Horizontal
+      if (road === RoadTile.LineVertical) return RoadMarking.Vertical
       return RoadMarking.None
     }
 

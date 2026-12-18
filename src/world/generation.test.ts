@@ -72,8 +72,8 @@ describe("WorldGenerator", () => {
 
   test("buildings are closed by walls except for their door", () => {
     const generator = new WorldGenerator(5)
-    const buildings = [-3, -2, -1, 0, 1, 2].flatMap((bx) =>
-      generator.buildingsInBlock(bx, 1),
+    const buildings = [-2, -1, 0, 1].flatMap((bx) =>
+      [-2, -1, 0, 1].flatMap((by) => generator.buildingsInBlock(bx, by)),
     )
     expect(buildings.length).toBeGreaterThan(0)
 

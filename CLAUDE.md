@@ -59,7 +59,8 @@ src/
 │   ├── Camera.ts            # World position shown at screen center + visible world rectangle
 │   ├── SpatialGrid.ts       # Uniform grid for neighbour queries
 │   ├── Terrain.ts           # Seeded infinite terrain: chunk display/unload, solid tiles, raycast
-│   ├── generation.ts        # Pure, deterministic chunk generator (biomes, roads, buildings) (+ tests)
+│   ├── generation.ts        # Pure, deterministic chunk generator (biomes, buildings along streets) (+ tests)
+│   ├── roads.ts             # Points of interest (ghost towns, farms...) linked by a relative neighbourhood graph of winding roads (+ tests)
 │   ├── noise.ts             # Seeded value noise + fractal noise
 │   ├── collision.ts         # Feet-box collisions with sliding, feet-circle separation (+ tests)
 │   ├── vision.ts            # Line of sight raycasting on the tile grid (+ tests)
@@ -128,7 +129,7 @@ src/
     └── random.ts            # randomInRange/IntInRange/Entry + seeded mulberry32, hash2d, randomSeed
 ```
 
-Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `voices/<voice>-<line>.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
+Assets live in `public/assets/` (`sprites/*.json|png`, `tiles/tiles.json|png`, `fx/gore.json|png`, `ui/icons.json|png`, `fonts/pixel.fnt|png`, `vehicles/vehicles.json|png`, `action-bubble.png`, `voices/<voice>-<line>.mp3`); favicons in `public/`. Character sheets, favicons and the pixel font are **generated**, never hand-edited: change `tools/sprites/generate.py`, `tools/sprites/tiles.py`, `tools/sprites/fx.py`, `tools/sprites/vehicles.py` (voxel models rendered in 16 headings by sprite stacking) or `tools/sprites/font.py` and rerun them with `python3` (Pillow). Spritesheet frame names are prefixed with the sheet name (`zombie-office-walk-up-1`) to avoid `Assets` cache collisions; animations keep generic names (`walk-up`).
 
 Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py` regenerates `src/audio/theme.ts` from the FLP, `python3 tools/voices/split.py <voice> <take.mp3> [words.json]` splits an ElevenLabs take (lines separated by `[long pause]`) into line files, exactly with the take's transcription word timestamps. Play sounds through `sfx`/`music`/`ambience`/`voices`, never `HTMLAudioElement`.
 

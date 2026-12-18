@@ -521,7 +521,7 @@ export default class SurvivalHud extends Entity {
     this._inventory.addChild(frame)
 
     const title = pixelText({
-      text: bag.size > 1 ? `GROUP BAG x${bag.size}` : "BAG",
+      text: bag.size > 1 ? `BAG x${bag.size}` : "BAG",
       scale: SCALE,
     })
     title.tint = palette.title

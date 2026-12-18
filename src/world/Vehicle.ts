@@ -12,6 +12,7 @@ import {
   RUN_OVER_DAMAGE_PER_SPEED,
   RUN_OVER_MIN_SPEED,
   TILE_SIZE,
+  VEHICLE_ANGLES,
   VEHICLE_BOUNCE,
   VEHICLE_BRAKE,
   VEHICLE_FRICTION,
@@ -517,18 +518,22 @@ export default class Vehicle extends Entity {
     let frame = definition.frame
     if (this.wreck) frame = this.kind === "car" ? "car-wreck" : "moto-wreck"
     else if (this.kind === "car" && this.front <= 0) frame = "car-crushed"
+    const angle =
+      Math.round((this.heading / 360) * VEHICLE_ANGLES) % VEHICLE_ANGLES
     const name = definition.animal
-      ? `vehicles-${frame}-${this._direction}-${this._frame}`
-      : `vehicles-${frame}-${this._direction}`
+      ? `vehicles-${frame}-${angle}-${this._frame}`
+      : `vehicles-${frame}-${angle}`
     const texture = sheet.textures[name]
-    if (texture && sprite.texture !== texture) sprite.texture = texture
+    if (texture && sprite.texture !== texture) {
+      sprite.texture = texture
+      sprite.anchor.copyFrom(texture.defaultAnchor ?? { x: 0.5, y: 0.5 })
+    }
     sprite.tint = this.wreck
       ? 0xffffff
       : this.condition === "broken" && this.kind !== "car"
         ? 0x777777
         : this.tint
-    const bottom = this.position.y + this.halfSize.y
-    sprite.position.set(this.position.x, bottom)
-    sprite.zIndex = bottom
+    sprite.position.set(this.position.x, this.position.y)
+    sprite.zIndex = this.position.y + this.halfSize.y
   }
 }

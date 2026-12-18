@@ -108,6 +108,7 @@ import { flatFromTilted, tiltedFromFlat } from "../world/perspective.ts"
 import { prioritizeAction, togglePlannedAction } from "../world/plan.ts"
 import { type Requirement, requirementMet } from "../world/quests.ts"
 import Rooftops from "../world/Rooftops.ts"
+import { poiKinds } from "../world/roads.ts"
 import SpatialGrid from "../world/SpatialGrid.ts"
 import Survivor, { type SurvivorTask } from "../world/Survivor.ts"
 import { watchAngle } from "../world/SurvivorBrain.ts"
@@ -276,6 +277,8 @@ export default class Survival extends Scene {
   private readonly _questLog = new QuestLog(this)
   private readonly _helpAsked = new Map<string, number>()
   private readonly _bags = new Map<Survivor, SharedBag>()
+  private _placeCheckMs = 0
+  private _place: string | null = null
 
   /**
    * Under the world: receives clicks that hit no interactive sprite, without
@@ -545,6 +548,11 @@ export default class Survival extends Scene {
     if (!this.isSetup) return
 
     const focus = this.leader
+    this._placeCheckMs -= ticker.deltaMS
+    if (focus && this._placeCheckMs <= 0) {
+      this._placeCheckMs = 1000
+      this._announcePlace(focus)
+    }
     if (focus) {
       const vehicle = focus.vehicle
       if (vehicle) {
@@ -1480,6 +1488,20 @@ export default class Survival extends Scene {
     this.select()
     this.troopAuto = true
     this.notify("Whole troop in auto mode")
+  }
+
+  /**
+   * Tells the name of the place of interest the troop walks into.
+   */
+  private _announcePlace(focus: Survivor): void {
+    const place = this.terrain.generator.roads.poiAt(
+      groundX(focus.position.x) / TILE_SIZE,
+      focus.position.y / TILE_SIZE,
+    )
+    const key = place ? `${place.cx},${place.cy}` : null
+    if (key === this._place) return
+    this._place = key
+    if (place) this.notify(`${poiKinds[place.kind].label}: ${place.name}`)
   }
 
   /**

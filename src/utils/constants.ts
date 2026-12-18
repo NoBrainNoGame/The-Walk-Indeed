@@ -69,15 +69,20 @@ export const CHUNK_LOADS_PER_FRAME = 2
 export const WATER_FRAME_MS = 600
 
 /**
- * Roads run every ROAD_SPACING tiles (when the seed keeps them) and are
- * 2 * ROAD_HALF_WIDTH + 1 tiles wide.
+ * Buildings are indexed in square blocks of ROAD_SPACING tiles. Roads are 2 * ROAD_HALF_WIDTH + 1 tiles wide.
  */
 export const ROAD_SPACING = 40
 export const ROAD_HALF_WIDTH = 1
-export const ROAD_CHANCE = 0.65
-export const TOWN_THRESHOLD = -0.1
-export const BUILDING_LOTS_PER_SIDE = 2
-export const BUILDING_CHANCE = 0.7
+/**
+ * Points of interest (ghost towns, farms, gas stations...) sit on a
+ * jittered grid of POI_CELL_TILES (one per cell with POI_CHANCE); roads
+ * link neighbours up to ROAD_MAX_LENGTH tiles apart. Roads are rasterized
+ * on demand in squares of ROAD_RASTER_TILES.
+ */
+export const POI_CELL_TILES = 112
+export const POI_CHANCE = 0.82
+export const ROAD_MAX_LENGTH = 230
+export const ROAD_RASTER_TILES = 32
 export const CONTAINER_CHANCE = 0.45
 /**
  * Chance for a big enough building to have an upper floor.
@@ -402,3 +407,8 @@ export const DELEGATION_COOLDOWN_MS = 4000
  * bags: costs, food, ammo and supplies come from the group.
  */
 export const SHARED_BAG_RADIUS = TILE_SIZE * 4
+
+/**
+ * Headings drawn in the vehicle sheet (tools/sprites/vehicles.py ANGLES).
+ */
+export const VEHICLE_ANGLES = 16
