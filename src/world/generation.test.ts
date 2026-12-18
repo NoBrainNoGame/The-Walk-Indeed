@@ -223,21 +223,32 @@ describe("houses", () => {
   })
 
   test("some have an upper floor reached by stairs on both floors", () => {
-    const upper = buildings.filter((building) => building.stairs)
+    const worlds = new Map<Building, WorldGenerator>()
+    const upper = [11, 12, 13, 14, 15, 16].flatMap((seed) => {
+      const world = new WorldGenerator(seed)
+      const town = world.roads.poiInCell(0, 0)
+      const found = town
+        ? world.buildingsOf(town).filter((building) => building.stairs)
+        : []
+      for (const building of found) worlds.set(building, world)
+      return found
+    })
+    const worldOf = (building: Building) => worlds.get(building) ?? generator
     expect(upper.length).toBeGreaterThan(0)
     for (const building of upper) {
       const stairs = building.stairs
       if (!stairs) continue
-      expect(generator.groundAt(stairs.x, stairs.y)).toBe(Ground.Stairs)
-      expect(generator.groundAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y)).toBe(
+      const world = worldOf(building)
+      expect(world.groundAt(stairs.x, stairs.y)).toBe(Ground.Stairs)
+      expect(world.groundAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y)).toBe(
         Ground.Stairs,
       )
       expect(
-        generator.groundAt(building.x - 1 + LEVEL_OFFSET_TILES, building.y),
+        world.groundAt(building.x - 1 + LEVEL_OFFSET_TILES, building.y),
       ).toBe(Ground.Void)
-      expect(
-        generator.buildingAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y),
-      ).toBe(building)
+      expect(world.buildingAt(stairs.x + LEVEL_OFFSET_TILES, stairs.y)).toBe(
+        building,
+      )
     }
     expect(isSolidGround(Ground.Void)).toBe(true)
   })

@@ -6,11 +6,13 @@ import {
   CRASH_DAMAGE,
   CRASH_MIN_SPEED,
   HORSE_CHANCE,
+  PARKING_CAR_CHANCE,
   ROAD_VEHICLE_CHANCE,
   TILE_SIZE,
 } from "../utils/constants.ts"
 import { hash2d } from "../utils/random.ts"
 import { Ground, Prop, type WorldGenerator } from "./generation.ts"
+import { parkingStalls } from "./roads.ts"
 
 /**
  * working: ready to go; empty: runs but its tank is dry; broken: a
@@ -77,6 +79,7 @@ export function rollVehicles(
     spot: { tx: number; ty: number },
     heading: number,
     salt: number,
+    at?: { x: number; y: number },
   ) => {
     const condition = roll(salt)
     const definition = vehicles[kind]
@@ -84,13 +87,13 @@ export function rollVehicles(
     const wreck = motor && condition > 0.78
     const broken = !definition.animal && condition > (motor ? 0.55 : 0.7)
     const empty = motor && condition > 0.3 && condition <= 0.55
-    const horizontal = heading === 0 || heading === 180
+    const horizontal = Math.abs(Math.cos((heading * Math.PI) / 180)) > 0.7
     const long = definition.halfLength > TILE_SIZE / 2
     spawns.push({
       id: `${kind}:${spot.tx},${spot.ty}`,
       kind,
-      x: (spot.tx + (long && horizontal ? 1 : 0.5)) * TILE_SIZE,
-      y: (spot.ty + (long && !horizontal ? 1 : 0.5)) * TILE_SIZE,
+      x: at?.x ?? (spot.tx + (long && horizontal ? 1 : 0.5)) * TILE_SIZE,
+      y: at?.y ?? (spot.ty + (long && !horizontal ? 1 : 0.5)) * TILE_SIZE,
       heading,
       fuel: empty
         ? 0
@@ -113,16 +116,41 @@ export function rollVehicles(
       return horizontal || generator.isRoad(tx, ty + 1)
     })
     if (spot) {
-      const horizontal =
-        !car ||
-        generator.isRoad(spot.tx + 1, spot.ty) ||
-        !generator.isRoad(spot.tx, spot.ty + 1)
-      const flip = roll(2) < 0.5
+      const along = generator.roads.headingAt(spot.tx, spot.ty)
+      const heading =
+        Math.round(((along + (roll(2) < 0.5 ? 180 : 0)) % 360) / 22.5) * 22.5
+      add(car ? "car" : "moto", spot, heading % 360, 10)
+    }
+  }
+
+  const x0 = cx * CHUNK_TILES
+  const y0 = cy * CHUNK_TILES
+  for (const lot of generator.roads.shapesIn(
+    x0,
+    y0,
+    x0 + CHUNK_TILES,
+    y0 + CHUNK_TILES,
+  )) {
+    if (!lot.rect) continue
+    for (const stall of parkingStalls(lot)) {
+      const tx = Math.floor(stall.x)
+      const ty = Math.floor(stall.y)
+      if (
+        tx < x0 ||
+        ty < y0 ||
+        tx >= x0 + CHUNK_TILES ||
+        ty >= y0 + CHUNK_TILES
+      ) {
+        continue
+      }
+      const chance = hash2d(seed, tx, ty, SALT + 50)
+      if (chance > PARKING_CAR_CHANCE) continue
       add(
-        car ? "car" : "moto",
-        spot,
-        horizontal ? (flip ? 180 : 0) : flip ? 270 : 90,
-        10,
+        chance < PARKING_CAR_CHANCE * 0.15 ? "moto" : "car",
+        { tx, ty },
+        stall.heading,
+        60 + (tx % 7) * 3 + (ty % 5),
+        { x: stall.x * TILE_SIZE, y: stall.y * TILE_SIZE },
       )
     }
   }

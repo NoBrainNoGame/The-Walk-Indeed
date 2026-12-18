@@ -33,12 +33,12 @@ import {
   isContainerProp,
   isSolidGround,
   Prop,
-  RoadMarking,
   tileIndex,
   WorldGenerator,
 } from "./generation.ts"
 import { tileLevel } from "./levels.ts"
 import { type ContainerKind, rollLoot } from "./loot.ts"
+import { paintRoads } from "./RoadPainter.ts"
 import { REMEMBERED_TINT } from "./Upright.ts"
 import Volume from "./Volume.ts"
 
@@ -52,6 +52,7 @@ type ChunkView = {
   props: Sprite[]
   walls: Volume[]
   water: Sprite[]
+  roads: Sprite | null
 }
 
 const groundFrames: Record<Ground, readonly string[]> = {
@@ -789,6 +790,7 @@ export default class Terrain {
       props: [],
       walls: [],
       water: [],
+      roads: null,
     }
     const wallRows = new Map<number, Volume>()
     const wallRow = (ly: number): Volume => {
@@ -811,14 +813,12 @@ export default class Terrain {
         const index = tileIndex(lx, ly)
         const isVoid = data.ground[index] === Ground.Void
         const source = isVoid ? below : data
-        const ground = (source?.ground[index] ?? Ground.Grass) as Ground
+        const ground = (source?.natural[index] ?? Ground.Grass) as Ground
         const frames = groundFrames[ground]
         const variant =
           ground === Ground.Water
             ? this._waterFrame
-            : ground === Ground.Road
-              ? (source?.variants[index] ?? RoadMarking.None)
-              : (source?.variants[index] ?? 0) % frames.length
+            : (source?.variants[index] ?? 0) % frames.length
 
         if (
           !isVoid &&
@@ -875,6 +875,19 @@ export default class Terrain {
       }
     }
 
+    if (tileLevel(cx * CHUNK_TILES) === 0) {
+      const roads = paintRoads(
+        this.generator.roads,
+        cx * CHUNK_TILES,
+        cy * CHUNK_TILES,
+        CHUNK_TILES,
+      )
+      if (roads) {
+        floor.addChild(roads)
+        chunkView.roads = roads
+      }
+    }
+
     for (const row of wallRows.values()) {
       this._world.characterStage.addChild(row)
       chunkView.walls.push(row)
@@ -886,7 +899,9 @@ export default class Terrain {
   }
 
   private _hide(key: string, chunkView: ChunkView): void {
+    const roads = chunkView.roads?.texture
     chunkView.floor.destroy({ children: true })
+    roads?.destroy(true)
     chunkView.lights.destroy({ children: true })
     for (const row of chunkView.walls) row.destroy()
     for (const prop of chunkView.props) {

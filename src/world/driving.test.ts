@@ -44,11 +44,17 @@ describe("vehicles in the world", () => {
   })
 
   test("come in every condition, horses always ready", () => {
-    const conditions = new Set(
-      spawns
-        .filter((spawn) => spawn.kind === "car")
-        .map((spawn) => vehicleCondition(spawn)),
-    )
+    const cars = [21, 22, 23, 24, 25].flatMap((seed) => {
+      const world = new WorldGenerator(seed)
+      const found: VehicleSpawn[] = []
+      for (let cy = -12; cy < 12; cy++) {
+        for (let cx = -12; cx < 12; cx++) {
+          found.push(...rollVehicles(world, cx, cy))
+        }
+      }
+      return found.filter((spawn) => spawn.kind === "car")
+    })
+    const conditions = new Set(cars.map((spawn) => vehicleCondition(spawn)))
     expect(conditions).toEqual(new Set(["working", "empty", "broken", "wreck"]))
     for (const spawn of spawns.filter((spawn) => spawn.kind === "horse")) {
       expect(vehicleCondition(spawn)).toBe("working")

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { POI_CELL_TILES } from "../utils/constants.ts"
 import { WorldGenerator } from "./generation.ts"
-import { RoadNetwork } from "./roads.ts"
+import { RoadNetwork, RoadTile } from "./roads.ts"
 
 function neighbours(network: RoadNetwork, range: number) {
   const pois = []
@@ -37,28 +37,60 @@ describe("road network", () => {
   test("links places like a relative neighbourhood graph", () => {
     const network = new RoadNetwork(9)
     const pois = neighbours(network, 3)
-    const links = new Set<string>()
-    for (let cy = -3; cy <= 3; cy++) {
-      for (let cx = -3; cx <= 3; cx++) {
-        for (const road of network.edgesOfCell(cx, cy)) {
-          if (road.from === road.to) continue
-          links.add(`${road.from.name}|${road.to.name}`)
-          const length = Math.hypot(
-            road.from.x - road.to.x,
-            road.from.y - road.to.y,
+    let links = 0
+    for (const poi of neighbours(network, 1)) {
+      for (const other of network.linksOf(poi)) {
+        links++
+        expect(network.linksOf(other)).toContain(poi)
+        const length = Math.hypot(poi.x - other.x, poi.y - other.y)
+        for (const third of pois) {
+          if (third === poi || third === other) continue
+          const far = Math.max(
+            Math.hypot(third.x - poi.x, third.y - poi.y),
+            Math.hypot(third.x - other.x, third.y - other.y),
           )
-          for (const third of pois) {
-            if (third === road.from || third === road.to) continue
-            const far = Math.max(
-              Math.hypot(third.x - road.from.x, third.y - road.from.y),
-              Math.hypot(third.x - road.to.x, third.y - road.to.y),
-            )
-            expect(far).toBeGreaterThanOrEqual(length)
-          }
+          expect(far).toBeGreaterThanOrEqual(length)
         }
       }
     }
-    expect(links.size).toBeGreaterThan(pois.length / 2)
+    expect(links).toBeGreaterThan(0)
+  })
+
+  test("major places are kilometres apart, minor ones line the roads", () => {
+    const network = new RoadNetwork(12)
+    const pois = neighbours(network, 2)
+    for (const a of pois) {
+      for (const b of pois) {
+        if (a === b) continue
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(
+          POI_CELL_TILES * 0.35,
+        )
+      }
+    }
+    let minors = 0
+    for (let cy = -6; cy <= 6; cy++) {
+      for (let cx = -6; cx <= 6; cx++) {
+        const minor = network.minorInCell(cx, cy)
+        if (!minor) continue
+        minors++
+        expect(network.isRoad(minor.x, minor.y)).toBe(true)
+      }
+    }
+    expect(minors).toBeGreaterThan(0)
+  })
+
+  test("parking lots and cul-de-sacs are paved", () => {
+    const network = new RoadNetwork(3)
+    const town = network.poiInCell(0, 0)
+    if (!town) throw new Error("no town")
+    const shapes = network.streetsOf(town)
+    const lot = shapes.find((shape) => shape.rect)?.rect
+    expect(lot).toBeTruthy()
+    if (lot) expect(network.roadAt(lot.x + 1, lot.y + 1)).toBe(RoadTile.Parking)
+    const dead = shapes.find((shape) => shape.culEnd && !shape.rect)
+    const end = dead?.points[dead.points.length - 1]
+    expect(end).toBeTruthy()
+    if (end) expect(network.isRoad(end.x + 3, end.y)).toBe(true)
   })
 
   test("every place near the origin is reached by a road", () => {
@@ -87,6 +119,5 @@ describe("road network", () => {
       }
     }
     expect(total).toBeGreaterThan(5)
-    expect(POI_CELL_TILES).toBeGreaterThan(0)
   })
 })

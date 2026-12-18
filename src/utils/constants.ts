@@ -74,15 +74,22 @@ export const WATER_FRAME_MS = 600
 export const ROAD_SPACING = 40
 export const ROAD_HALF_WIDTH = 1
 /**
- * Points of interest (ghost towns, farms, gas stations...) sit on a
- * jittered grid of POI_CELL_TILES (one per cell with POI_CHANCE); roads
- * link neighbours up to ROAD_MAX_LENGTH tiles apart. Roads are rasterized
- * on demand in squares of ROAD_RASTER_TILES.
+ * Major places (ghost towns, rare dead cities, military outposts) sit on a
+ * jittered grid of POI_CELL_TILES (about 3 km, one per cell with
+ * POI_CHANCE); roads link neighbours up to ROAD_MAX_LENGTH tiles apart.
+ * Minor places (farms, gas stations, motels...) sit on a grid of
+ * MINOR_POI_CELL_TILES, kept with MINOR_POI_CHANCE when a road passes
+ * within MINOR_POI_ROAD_REACH. Roads are rasterized on demand in squares
+ * of ROAD_RASTER_TILES; dead ends turn in circles of CUL_DE_SAC_RADIUS.
  */
-export const POI_CELL_TILES = 112
-export const POI_CHANCE = 0.82
-export const ROAD_MAX_LENGTH = 230
+export const POI_CELL_TILES = 2600
+export const POI_CHANCE = 0.85
+export const ROAD_MAX_LENGTH = 6200
+export const MINOR_POI_CELL_TILES = 420
+export const MINOR_POI_CHANCE = 0.55
+export const MINOR_POI_ROAD_REACH = 160
 export const ROAD_RASTER_TILES = 32
+export const CUL_DE_SAC_RADIUS = 3.5
 export const CONTAINER_CHANCE = 0.45
 /**
  * Chance for a big enough building to have an upper floor.
@@ -319,6 +326,10 @@ export const HEADSHOT_SKILL_CHANCE = 0.4
  * near its houses and of a horse in its fields.
  */
 export const ROAD_VEHICLE_CHANCE = 0.3
+/**
+ * Share of parking stalls with a car (or a motorbike) left in it.
+ */
+export const PARKING_CAR_CHANCE = 0.3
 export const BIKE_CHANCE = 0.12
 export const HORSE_CHANCE = 0.05
 /**

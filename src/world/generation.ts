@@ -20,13 +20,7 @@ import { hash2d } from "../utils/random.ts"
 import { tileLevel } from "./levels.ts"
 import type { ContainerKind } from "./loot.ts"
 import { fractalNoise } from "./noise.ts"
-import {
-  type Poi,
-  type PoiKind,
-  poiKinds,
-  RoadNetwork,
-  RoadTile,
-} from "./roads.ts"
+import { type Poi, type PoiKind, poiKinds, RoadNetwork } from "./roads.ts"
 
 export const Ground = {
   Grass: 0,
@@ -85,17 +79,20 @@ export function isContainerProp(prop: number): prop is ContainerProp {
   return prop === Prop.Cabinet || prop === Prop.Fridge || prop === Prop.Crate
 }
 
-export const RoadMarking = { None: 0, Horizontal: 1, Vertical: 2 } as const
-
 export type ChunkData = {
   cx: number
   cy: number
   ground: Uint8Array
   props: Uint8Array
   /**
-   * Visual variant of the ground tile (grass flavour, road marking, ...).
+   * Visual variant of the ground tile (grass flavour, lit window, ...);
+   * for a road, the variant of the ground under it.
    */
   variants: Uint8Array
+  /**
+   * Ground under the roads (roads are drawn over it, smooth).
+   */
+  natural: Uint8Array
 }
 
 export type Building = {
@@ -138,6 +135,8 @@ const FURNITURE: Record<PoiKind, readonly [number, number]> = {
   policeStation: [0.1, 0.6],
   school: [0.4, 0.5],
   militaryBase: [0.1, 0.3],
+  metropolis: [0.35, 0.4],
+  motel: [0.4, 0.5],
 }
 
 const Salt = {
@@ -196,6 +195,7 @@ export class WorldGenerator {
       ground: new Uint8Array(size),
       props: new Uint8Array(size),
       variants: new Uint8Array(size),
+      natural: new Uint8Array(size),
     }
 
     for (let ly = 0; ly < CHUNK_TILES; ly++) {
@@ -205,8 +205,11 @@ export class WorldGenerator {
         const index = tileIndex(lx, ly)
         const ground = this.groundAt(tx, ty)
 
+        const natural =
+          ground === Ground.Road ? this._naturalGround(tx, ty) : ground
         chunk.ground[index] = ground
-        chunk.variants[index] = this._variant(tx, ty, ground)
+        chunk.natural[index] = natural
+        chunk.variants[index] = this._variant(tx, ty, natural)
         chunk.props[index] = this._propAt(tx, ty, ground)
       }
     }
@@ -226,7 +229,13 @@ export class WorldGenerator {
     if (level > 0) return Ground.Void
 
     if (this.isRoad(tx, ty)) return Ground.Road
+    return this._naturalGround(tx, ty)
+  }
 
+  /**
+   * The ground of a tile outside buildings, as if no road ran there.
+   */
+  private _naturalGround(tx: number, ty: number): Ground {
     const elevation = this._elevation(tx, ty)
     if (elevation < WATER_LEVEL) return Ground.Water
     if (elevation < SHORE_LEVEL) return Ground.Sand
@@ -322,7 +331,9 @@ export class WorldGenerator {
       )
 
     for (const street of this.roads.streetsOf(poi)) {
-      const [a, b] = street
+      if (street.rect) continue
+      const a = street.points[0]
+      const b = street.points[street.points.length - 1]
       if (!a || !b) continue
       const horizontal = a.y === b.y
       const start = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
@@ -473,17 +484,15 @@ export class WorldGenerator {
    * Visual variant of a tile (lit or dark window, grass flavour, ...).
    */
   public variantAt(tx: number, ty: number): number {
-    return this._variant(tx, ty, this.groundAt(tx, ty))
+    const ground = this.groundAt(tx, ty)
+    return this._variant(
+      tx,
+      ty,
+      ground === Ground.Road ? this._naturalGround(tx, ty) : ground,
+    )
   }
 
   private _variant(tx: number, ty: number, ground: Ground): number {
-    if (ground === Ground.Road) {
-      const road = this.roads.roadAt(tx, ty)
-      if (road === RoadTile.LineHorizontal) return RoadMarking.Horizontal
-      if (road === RoadTile.LineVertical) return RoadMarking.Vertical
-      return RoadMarking.None
-    }
-
     const roll = hash2d(this.seed, tx, ty, Salt.Variant)
     if (ground === Ground.Grass) return roll < 0.75 ? 0 : roll < 0.93 ? 1 : 2
     if (ground === Ground.Window) return roll < 0.5 ? 0 : 1
