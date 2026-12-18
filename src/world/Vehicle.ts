@@ -221,7 +221,7 @@ export default class Vehicle extends Entity {
   public refuel(survivor: Survivor): boolean {
     const tank = this.definition.tank
     if (tank === 0 || this.fuel >= tank - 0.5) return false
-    if (!survivor.inventory.remove("fuel", 1)) return false
+    if (!survivor.bag.remove("fuel", 1)) return false
     this.fuel = Math.min(tank, this.fuel + JERRYCAN_LITERS)
     this.touched = true
     return true
@@ -502,7 +502,7 @@ export default class Vehicle extends Entity {
     if (this.repairMs < VEHICLE_REPAIR_MS) return
     this.repairer = null
     const part = this.definition.repairKnowledge ? "spareParts" : "scrap"
-    if (!repairer.inventory.remove(part, 1)) return
+    if (!repairer.bag.remove(part, 1)) return
     this.front = 100
     this.health = Math.max(this.health, this.definition.health * 0.6)
     this.touched = true

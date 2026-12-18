@@ -44,7 +44,7 @@ describe("quests", () => {
     expect(knowledgeSources("mechanics")[0]).toContain("mechanic")
   })
 
-  test("progress counts the best single bag", () => {
+  test("progress counts the best bag", () => {
     const q: Quest = {
       ...quest("wall"),
       starred: false,

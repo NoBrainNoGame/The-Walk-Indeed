@@ -84,6 +84,7 @@ src/
 │   ├── difficulty.ts        # Zombie wave size and spawn rate over time (+ tests)
 │   ├── Camp.ts              # Camp sites/structures: placement rules, work, damage, watchtower, save
 │   ├── salvage.ts           # What taking apart walls, furniture, trees, camp structures gives (+ tests)
+│   ├── sharedBag.ts         # Bags pooled by troop members close to each other (+ tests)
 │   ├── save.ts              # Save format (seed + world diff + troop), localStorage, start options (+ tests)
 │   ├── levels.ts            # Upper floors: level of a position, ground projection, LEVEL_OFFSET
 │   ├── perspective.ts       # 2.5D tilt mapping between flat and tilted screen (+ tests)
@@ -159,6 +160,7 @@ Audio is synthesized at runtime (no music file): `python3 tools/music/flp2ts.py`
 - **Hits** go through `receiveHit({ damage, from, gore })`; gore kills blow the head up through `Survival.effects`.
 - **Orders from the UI** go through `Survival.assignTask(actor, task)` (immediate when the incarnated survivor is in reach, else first in the task list).
 - **Failed actions** of the incarnated survivor call `Survival.requestHelp(actor, { key, title, reason, needs, task? })`: it opens the pausing `Delegation` prompt when another member meets the `needs`, otherwise a quest in `QuestLog`. Any new refusal should go through it.
+- **Shared bag**: anything a survivor consumes or checks (costs, food, ammo, medical, blades, fuel, parts) goes through `survivor.bag` (pooled with members within `SHARED_BAG_RADIUS`, cached per frame by `Survival.bagOf`), never `survivor.inventory` directly; loot still goes into `inventory`.
 - **Follower AI** defaults to the `protocol` attitude (stealth, flee groups, melee, shoot only when cornered).
 - **UI colors** come from `src/ui/palette.ts` (title screen palette).
 - **Noise**: anything audible goes through `Survival.makeNoise(position, volume)` (visible wave + zombies in range `hear()` it). Zombies only follow other zombies that have a target.

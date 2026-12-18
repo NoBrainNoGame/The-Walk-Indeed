@@ -43,7 +43,7 @@ export type QuestLine = { text: string; hint: string; done: boolean }
 export type QuestProgress = {
   lines: QuestLine[]
   /**
-   * The member who has everything (costs come from a single bag).
+   * The member who has everything (in the bags pooled around them).
    */
   ready: string | null
 }
@@ -145,7 +145,7 @@ function itemsLabel(wanted: readonly ItemName[]): string {
 
 /**
  * Lines to show for a quest: each requirement with the best count in a
- * single bag (or who knows the skill), and where to look.
+ * pooled bag (or who knows the skill), and where to look.
  */
 export function questProgress(
   quest: Quest,

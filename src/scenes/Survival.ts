@@ -66,6 +66,7 @@ import {
   SEPARATION_MAX_PUSH,
   SEPARATION_STRENGTH,
   SHAKEN_MS,
+  SHARED_BAG_RADIUS,
   SHOT_HIT_RADIUS,
   SHOT_TRACER_MS,
   SOUND_RADIUS_PER_VOLUME,
@@ -125,6 +126,7 @@ import {
   takeStartOptions,
   writeSave,
 } from "../world/save.ts"
+import { bagGroup, SharedBag } from "../world/sharedBag.ts"
 import Terrain from "../world/Terrain.ts"
 import Upright from "../world/Upright.ts"
 import Vehicle, { type VehicleSave } from "../world/Vehicle.ts"
@@ -273,6 +275,7 @@ export default class Survival extends Scene {
   private readonly _delegation = new Delegation(this)
   private readonly _questLog = new QuestLog(this)
   private readonly _helpAsked = new Map<string, number>()
+  private readonly _bags = new Map<Survivor, SharedBag>()
 
   /**
    * Under the world: receives clicks that hit no interactive sprite, without
@@ -482,6 +485,7 @@ export default class Survival extends Scene {
   }
 
   private _step(ticker: Ticker): void {
+    this._bags.clear()
     if (this._delegation.isOpen) {
       if (this.isGameOver) this._delegation.close()
       this._hud.update(ticker)
@@ -1097,12 +1101,12 @@ export default class Survival extends Scene {
           return `${name}: NEEDS A MECHANIC`
         }
         const part = knowledge ? "spareParts" : "scrap"
-        return survivor.inventory.count(part) > 0
+        return survivor.bag.count(part) > 0
           ? `F REPAIR THE ${name}`
           : `${name}: NEEDS ${knowledge ? "SPARE PARTS" : "SCRAP"}`
       }
       case "empty":
-        if (survivor.inventory.count("fuel") > 0) return `F REFUEL THE ${name}`
+        if (survivor.bag.count("fuel") > 0) return `F REFUEL THE ${name}`
         break
     }
     const verb = definition.animal || vehicle.kind !== "car" ? "RIDE" : "DRIVE"
@@ -1145,7 +1149,7 @@ export default class Survival extends Scene {
         if (knowledge && !survivor.knowledges.has(knowledge)) {
           survivor.notify("Needs a mechanic")
           help("Needs a mechanic")
-        } else if (survivor.inventory.count(part) === 0) {
+        } else if (survivor.bag.count(part) === 0) {
           const reason = knowledge ? "Needs spare parts" : "Needs scrap"
           survivor.notify(reason)
           help(reason)
@@ -1160,7 +1164,7 @@ export default class Survival extends Scene {
           survivor.notify(`Refueled: ${Math.round(vehicle.fuel)} L`)
           return true
         }
-        if (survivor.inventory.count("fuel") === 0) {
+        if (survivor.bag.count("fuel") === 0) {
           survivor.notify("Needs a jerrycan")
           this.requestHelp(survivor, {
             key: "fuel",
@@ -1479,6 +1483,26 @@ export default class Survival extends Scene {
   }
 
   /**
+   * The bags `survivor` can use: its own plus those of the troop members
+   * around (chained within `SHARED_BAG_RADIUS`), cached for the frame.
+   */
+  public bagOf(survivor: Survivor): SharedBag {
+    const cached = this._bags.get(survivor)
+    if (cached) return cached
+    const members =
+      survivor.faction === "troop" && survivor.isAlive
+        ? bagGroup(
+            this.survivors.filter((member) => member.isAlive),
+            survivor,
+            SHARED_BAG_RADIUS,
+          )
+        : [survivor]
+    const bag = new SharedBag(members.map((member) => member.inventory))
+    this._bags.set(survivor, bag)
+    return bag
+  }
+
+  /**
    * The incarnated survivor could not do something. If other members can,
    * the world waits while the player picks who gets the order; otherwise
    * (or on request) what is missing becomes a quest on the screen edge.
@@ -1493,7 +1517,12 @@ export default class Survival extends Scene {
             member !== actor &&
             member.canAct &&
             !member.vehicle &&
-            request.needs.every((need) => requirementMet(need, member)) &&
+            request.needs.every((need) =>
+              requirementMet(need, {
+                inventory: member.bag,
+                knowledges: member.knowledges,
+              }),
+            ) &&
             (request.capable?.(member) ?? true),
         )
       : []

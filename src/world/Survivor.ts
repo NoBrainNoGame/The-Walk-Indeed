@@ -103,6 +103,7 @@ import type { Requirement } from "./quests.ts"
 import StrangerBrain from "./StrangerBrain.ts"
 import SurvivorBrain from "./SurvivorBrain.ts"
 import type { SurvivorSave } from "./save.ts"
+import type { SharedBag } from "./sharedBag.ts"
 import type { ContainerSpot } from "./Terrain.ts"
 import type Vehicle from "./Vehicle.ts"
 
@@ -373,7 +374,7 @@ export default class Survivor extends Character {
         const weapon = weapons[name]
         return (
           weapon.type === "firearm" &&
-          (!weapon.ammo || this.inventory.has(weapon.ammo))
+          (!weapon.ammo || this.bag.has(weapon.ammo))
         )
       }) ?? null
     )
@@ -381,7 +382,7 @@ export default class Survivor extends Character {
 
   public get ammo(): number | null {
     const ammo = weapons[this.weapon].ammo
-    return ammo ? this.inventory.count(ammo) : null
+    return ammo ? this.bag.count(ammo) : null
   }
 
   public get teacher(): Survivor | null {
@@ -401,20 +402,23 @@ export default class Survivor extends Character {
     return this._world.time < this.panicUntil
   }
 
+  /**
+   * Its bag pooled with those of the troop members around.
+   */
+  public get bag(): SharedBag {
+    return this._world.bagOf(this)
+  }
+
   public get hasBlade(): boolean {
-    return this.inventory.entries().some(([name]) => isSharp(name))
+    return this.bag.entries().some(([name]) => isSharp(name))
   }
 
   public get hasFood(): boolean {
-    return this.inventory
-      .entries()
-      .some(([name]) => (items[name].nutrition ?? 0) > 0)
+    return this.bag.entries().some(([name]) => (items[name].nutrition ?? 0) > 0)
   }
 
   public get hasMedicalSupplies(): boolean {
-    return this.inventory
-      .entries()
-      .some(([name]) => (items[name].healing ?? 0) > 0)
+    return this.bag.entries().some(([name]) => (items[name].healing ?? 0) > 0)
   }
 
   public get medicalTraining(): MedicalTraining {
@@ -582,7 +586,7 @@ export default class Survivor extends Character {
         this.notify(refusal)
         return
       }
-      if (weapon.ammo && this.inventory.remove(weapon.ammo) === 0) {
+      if (weapon.ammo && this.bag.remove(weapon.ammo) === 0) {
         this.notify("Out of ammo")
         this._world.requestHelp(this, {
           key: `ammo:${weapon.ammo}`,
@@ -803,7 +807,8 @@ export default class Survivor extends Character {
     if (!this.canAct) return
 
     const missing = 100 - this.satiety
-    const foods = this.inventory
+    const bag = this.bag
+    const foods = bag
       .entries()
       .map(([name]) => name)
       .filter((name) => (items[name].nutrition ?? 0) > 0)
@@ -830,7 +835,7 @@ export default class Survivor extends Character {
       foods[foods.length - 1]
     if (!food) return
 
-    this.inventory.remove(food)
+    bag.remove(food)
     this.satiety = Math.min(100, this.satiety + (items[food].nutrition ?? 0))
     this.perform("eat")
     this.notify(`Ate ${items[food].displayName}`)
@@ -1106,14 +1111,14 @@ export default class Survivor extends Character {
       if (!site.paid) {
         for (const [name, count] of Object.entries(site.definition.cost)) {
           const item = name as ItemName
-          if (this.inventory.count(item) < (count ?? 0)) {
+          if (this.bag.count(item) < (count ?? 0)) {
             return `NEEDS ${count} ${items[item].displayName.toUpperCase()}`
           }
         }
       }
       return null
     }
-    if (!site.paid && this.inventory.count("planks") < REPAIR_COST) {
+    if (!site.paid && this.bag.count("planks") < REPAIR_COST) {
       return `NEEDS ${REPAIR_COST} PLANKS`
     }
     return null
@@ -1139,11 +1144,11 @@ export default class Survivor extends Character {
     }
     if (!site.paid) {
       if (site.built) {
-        this.inventory.remove("planks", REPAIR_COST)
+        this.bag.remove("planks", REPAIR_COST)
         site.repairing = true
       } else {
         for (const [name, count] of Object.entries(site.definition.cost)) {
-          this.inventory.remove(name as ItemName, count ?? 0)
+          this.bag.remove(name as ItemName, count ?? 0)
         }
       }
       site.paid = true
@@ -1219,7 +1224,7 @@ export default class Survivor extends Character {
       this.notify("Too far")
       return false
     }
-    if (this.inventory.remove("scrap", CRAFT_SCRAP_COST) === 0) {
+    if (this.bag.remove("scrap", CRAFT_SCRAP_COST) === 0) {
       this.notify("Scrap metal needed")
       this._world.trackCraftQuest()
       return false
@@ -1445,7 +1450,8 @@ export default class Survivor extends Character {
     }
 
     const training = this.medicalTraining
-    const medicine = this.inventory
+    const bag = this.bag
+    const medicine = bag
       .entries()
       .map(([name]) => name)
       .filter((name) => (items[name].healing ?? 0) > 0)
@@ -1474,7 +1480,7 @@ export default class Survivor extends Character {
       medicine[medicine.length - 1]
     if (!item) return
 
-    this.inventory.remove(item)
+    bag.remove(item)
     patient.health = Math.min(patient.maxHealth, patient.health + amount(item))
     this.perform("heal")
     this._tellCare(patient, `Used ${items[item].displayName}`)

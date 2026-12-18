@@ -388,3 +388,9 @@ export const QUEST_REFRESH_MS = 250
  * again for this long (held keys, repeated tries).
  */
 export const DELEGATION_COOLDOWN_MS = 4000
+
+/**
+ * Troop members closer than this to each other (in a chain) pool their
+ * bags: costs, food, ammo and supplies come from the group.
+ */
+export const SHARED_BAG_RADIUS = TILE_SIZE * 4

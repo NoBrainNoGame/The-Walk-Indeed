@@ -497,8 +497,9 @@ export default class SurvivalHud extends Entity {
     height: number,
   ): void {
     const inventory = survivor.inventory
-    const entries = inventory.entries()
-    const key = `${width}x${height}|${survivor.weapon}|${inventory.weight}|${entries
+    const bag = survivor.bag
+    const entries = bag.entries()
+    const key = `${width}x${height}|${survivor.weapon}|${inventory.weight}|${bag.size}|${entries
       .map(([name, count]) => `${name}${count}`)
       .join(",")}`
     if (key === this._inventoryKey) return
@@ -519,7 +520,10 @@ export default class SurvivalHud extends Entity {
     this._inventory.position.set(x, y)
     this._inventory.addChild(frame)
 
-    const title = pixelText({ text: "BAG", scale: SCALE })
+    const title = pixelText({
+      text: bag.size > 1 ? `GROUP BAG x${bag.size}` : "BAG",
+      scale: SCALE,
+    })
     title.tint = palette.title
     title.position.set(8, 6)
     const weight = pixelText({
@@ -679,7 +683,7 @@ export default class SurvivalHud extends Entity {
 
       const missing = Object.entries(definition.cost).some(
         ([item, count]) =>
-          (builder?.inventory.count(item as ItemName) ?? 0) < (count ?? 0),
+          (builder?.bag.count(item as ItemName) ?? 0) < (count ?? 0),
       )
       const cost = pixelText({
         text: Object.entries(definition.cost)

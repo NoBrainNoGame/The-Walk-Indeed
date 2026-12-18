@@ -591,7 +591,7 @@ export default class ActionPrompts extends Entity {
           ...this._members().map(({ survivor, color }) => {
             const near =
               dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
-            const scrap = survivor.inventory.count("scrap") >= CRAFT_SCRAP_COST
+            const scrap = survivor.bag.count("scrap") >= CRAFT_SCRAP_COST
             return {
               color,
               actor: shortName(survivor),

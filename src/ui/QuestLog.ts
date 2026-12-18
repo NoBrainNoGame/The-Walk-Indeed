@@ -36,7 +36,7 @@ const TOP = 190
 
 /**
  * What the troop must find to do the actions that failed, on the left edge
- * of the screen: each requirement with the best count in one bag and where
+ * of the screen: each requirement with the best count in a pooled bag and where
  * to look. The star keeps a quest; others fade after a while.
  */
 export default class QuestLog extends Entity {
@@ -114,7 +114,7 @@ export default class QuestLog extends Entity {
       .filter((survivor) => survivor.canAct)
       .map((survivor) => ({
         name: survivor.preset.displayName,
-        inventory: survivor.inventory,
+        inventory: survivor.bag,
         knowledges: survivor.knowledges,
       }))
   }
