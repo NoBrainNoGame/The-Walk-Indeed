@@ -5,6 +5,8 @@ import {
   Graphics,
   type Ticker,
 } from "pixi.js"
+import { strangerPrompt } from "../ai/lines.ts"
+import { llm } from "../ai/llm.ts"
 import { sfx } from "../audio/sfx.ts"
 import { voices } from "../audio/voice.ts"
 import Entity from "../core/Entity.ts"
@@ -41,7 +43,7 @@ const SCALE = 2
 const LINE = PIXEL_FONT_SIZE * SCALE + 6
 const WIDTH = 620
 const PADDING = 18
-const MAX_OPTIONS = 6
+const MAX_OPTIONS = 7
 
 const QUESTION_LINES: Record<QuestionId, LineKey> = {
   walkers: "askWalkers",
@@ -202,6 +204,40 @@ export default class Dialogue extends Entity {
     this._show(`"${lines.map((line) => line.text).join(" ")}"`, options)
   }
 
+  /**
+   * A minor line written by the local model in the stranger's character
+   * (murmured, no recording), the same choices staying open.
+   */
+  private _improvise(topic: "chat" | "advice", options: Option[]): void {
+    const stranger = this._stranger
+    if (!stranger) return
+    this._show("...", options)
+    void llm
+      .say(
+        strangerPrompt(
+          {
+            name: stranger.preset.displayName,
+            job: backgrounds[
+              stranger.preset.background
+            ].displayName.toLowerCase(),
+            temperament: stranger.temperament,
+            description: stranger.preset.description,
+            trust: stranger.trust,
+          },
+          topic,
+        ),
+      )
+      .then((line) => {
+        if (this._stranger !== stranger || !this.isOpen) return
+        if (!line) {
+          this._say([this._tips % 2 === 0 ? "tipA" : "tipB"], options)
+          return
+        }
+        voices.murmur(this._voice, line)
+        this._show(`"${line}"`, options)
+      })
+  }
+
   private _ask(reaction: LineKey): void {
     const question = this._questions[this._step]
     if (!question) return
@@ -311,8 +347,19 @@ export default class Dialogue extends Entity {
     options.push({
       text: "Any advice?",
       enabled: stranger.trust >= 0,
-      choose: () => this._outcome([this._tips++ % 2 === 0 ? "tipA" : "tipB"]),
+      choose: () => {
+        const tip = this._tips++
+        if (tip >= 2 && llm.isReady) this._improvise("advice", options)
+        else this._outcome([tip % 2 === 0 ? "tipA" : "tipB"])
+      },
     })
+    if (llm.isReady) {
+      options.push({
+        text: "Small talk",
+        enabled: true,
+        choose: () => this._improvise("chat", options),
+      })
+    }
     options.push({
       text: "Attack",
       enabled: true,

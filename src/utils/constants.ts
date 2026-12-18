@@ -412,3 +412,18 @@ export const SHARED_BAG_RADIUS = TILE_SIZE * 4
  * Headings drawn in the vehicle sheet (tools/sprites/vehicles.py ANGLES).
  */
 export const VEHICLE_ANGLES = 16
+
+/**
+ * Local language model for minor lines (src/ai): the model downloaded from
+ * the Hugging Face hub, the longest answer, and how long a line may take.
+ */
+export const LLM_MODEL = "HuggingFaceTB/SmolLM2-360M-Instruct"
+export const LLM_MAX_TOKENS = 40
+export const LLM_TIMEOUT_MS = 20_000
+/**
+ * Troop chatter: a member says something every CHATTER_MIN_MS to
+ * CHATTER_MAX_MS while no walker hunts within CHATTER_QUIET_RADIUS.
+ */
+export const CHATTER_MIN_MS = 35_000
+export const CHATTER_MAX_MS = 80_000
+export const CHATTER_QUIET_RADIUS = TILE_SIZE * 9

@@ -62,6 +62,13 @@ export const settings = {
     valueType: "number",
     initialValue: 0.8,
   }),
+  aiTalk: createSetting({
+    displayName: "AI talk",
+    description:
+      "Minor lines (troop chatter, small talk) written by a small model running in the browser",
+    valueType: "boolean",
+    initialValue: true,
+  }),
 } satisfies Record<string, Setting<SettingValueType>>
 
 export function getSetting<Name extends SettingName>(

@@ -7,6 +7,7 @@ import {
   Sprite,
   type Ticker,
 } from "pixi.js"
+import { llm } from "../ai/llm.ts"
 import { ambience } from "../audio/Ambience.ts"
 import { audio } from "../audio/audio.ts"
 import { music } from "../audio/Music.ts"
@@ -90,6 +91,7 @@ import { hash2d, randomIntInRange, randomSeed } from "../utils/random.ts"
 import Camera from "../world/Camera.ts"
 import Camp from "../world/Camp.ts"
 import type { Gait } from "../world/Character.ts"
+import Chatter from "../world/Chatter.ts"
 import { separation } from "../world/collision.ts"
 import { zombieWave } from "../world/difficulty.ts"
 import { rollVehicles } from "../world/driving.ts"
@@ -275,6 +277,7 @@ export default class Survival extends Scene {
   private readonly _dialogue = new Dialogue(this)
   private readonly _delegation = new Delegation(this)
   private readonly _questLog = new QuestLog(this)
+  private readonly _chatter = new Chatter(this)
   private readonly _helpAsked = new Map<string, number>()
   private readonly _bags = new Map<Survivor, SharedBag>()
   private _placeCheckMs = 0
@@ -430,10 +433,12 @@ export default class Survival extends Scene {
       this._planner,
       this._dialogue,
       this._questLog,
+      this._chatter,
       this._delegation,
       this._minimap,
     )
     music.play("game")
+    llm.load()
     ambience.start()
   }
 
@@ -1501,7 +1506,12 @@ export default class Survival extends Scene {
     const key = place ? `${place.cx},${place.cy}` : null
     if (key === this._place) return
     this._place = key
-    if (place) this.notify(`${poiKinds[place.kind].label}: ${place.name}`)
+    if (!place) return
+    this.notify(`${poiKinds[place.kind].label}: ${place.name}`)
+    this._chatter.react(
+      "place",
+      `${poiKinds[place.kind].label.toLowerCase()} ${place.name}`,
+    )
   }
 
   /**

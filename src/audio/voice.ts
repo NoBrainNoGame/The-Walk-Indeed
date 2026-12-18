@@ -64,6 +64,21 @@ class Voices {
     })
   }
 
+  /**
+   * A line without recording (written by the local model): only the retro
+   * murmur, at `volume`.
+   */
+  public murmur(voice: VoiceName, text: string, volume = 1): void {
+    const context = audio.context
+    const bus = audio.bus("voice")
+    if (!context || !bus) return
+    this.stop()
+    const gain = context.createGain()
+    gain.gain.value = volume
+    gain.connect(bus)
+    this._murmur(context, gain, voice, text, context.currentTime + 0.05)
+  }
+
   public stop(): void {
     this._token++
     for (const source of this._sources) {

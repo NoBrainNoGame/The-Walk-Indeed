@@ -19,6 +19,7 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
+    "@huggingface/transformers": "4.3.2",
     "pixi-filters": "^6.1.5",
     "pixi.js": "^8.23.0"
   }

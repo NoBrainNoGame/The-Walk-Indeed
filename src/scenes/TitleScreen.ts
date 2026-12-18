@@ -117,6 +117,7 @@ export default class TitleScreen extends Scene {
     ambience.stop()
     settingEmitter.on("music", this._onMusicChange, this)
     settingEmitter.on("sound", this._onMusicChange, this)
+    settingEmitter.on("aiTalk", this._onMusicChange, this)
     window.addEventListener("keydown", this._onKeyDown)
 
     const names: ZombieSprite[] = [
@@ -181,6 +182,7 @@ export default class TitleScreen extends Scene {
     this._windowGraphics.destroy()
     settingEmitter.off("music", this._onMusicChange, this)
     settingEmitter.off("sound", this._onMusicChange, this)
+    settingEmitter.off("aiTalk", this._onMusicChange, this)
     window.removeEventListener("keydown", this._onKeyDown)
     super.onDestroy()
   }
@@ -461,11 +463,16 @@ export default class TitleScreen extends Scene {
         label: () => `SOUND: ${getSetting("sound") ? "ON" : "OFF"}`,
         activate: () => setSetting("sound", !getSetting("sound")),
       },
+      {
+        id: "aiTalk",
+        label: () => `AI TALK: ${getSetting("aiTalk") ? "ON" : "OFF"}`,
+        activate: () => setSetting("aiTalk", !getSetting("aiTalk")),
+      },
     )
     const top = titleY + 6 * titleScale + 16
     const bottom = this._height - 14 - (this._width < 256 ? 18 : 0)
     const fits = (scale: number) =>
-      5 * TITLE_MENU_LINE * scale <= (bottom - top) * 0.6
+      6 * TITLE_MENU_LINE * scale <= (bottom - top) * 0.6
     const menuScale = fits(2) ? 2 : 1
     this._menuScale = menuScale
     const lineHeight = TITLE_MENU_LINE * menuScale
