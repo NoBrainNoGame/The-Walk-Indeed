@@ -70,6 +70,7 @@ export default class Vehicle extends Entity {
    */
   public repairer: Survivor | null = null
   public repairMs = 0
+  public repairDuration = VEHICLE_REPAIR_MS
   /**
    * Moved or changed since generated: kept in the save.
    */
@@ -228,10 +229,11 @@ export default class Vehicle extends Entity {
     return true
   }
 
-  public startRepair(survivor: Survivor): void {
+  public startRepair(survivor: Survivor, slowness = 1): void {
     this.repairer = survivor
     this.repairMs = 0
-    survivor.perform("build", VEHICLE_REPAIR_MS)
+    this.repairDuration = VEHICLE_REPAIR_MS * slowness
+    survivor.perform("build", this.repairDuration)
   }
 
   public toSave(): VehicleSave {
@@ -500,7 +502,7 @@ export default class Vehicle extends Entity {
       return
     }
     this.repairMs += ticker.deltaMS
-    if (this.repairMs < VEHICLE_REPAIR_MS) return
+    if (this.repairMs < this.repairDuration) return
     this.repairer = null
     const part = this.definition.repairKnowledge ? "spareParts" : "scrap"
     if (!repairer.bag.remove(part, 1)) return

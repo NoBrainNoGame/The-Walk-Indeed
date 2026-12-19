@@ -354,6 +354,11 @@ export const VEHICLE_FRICTION = 0.06
 export const VEHICLE_BRAKE = 0.25
 export const VEHICLE_REPAIR_MS = 8000
 /**
+ * Repairing a vehicle without its repair knowledge takes this many times
+ * longer.
+ */
+export const UNSKILLED_REPAIR_FACTOR = 3
+/**
  * Grip left with the handbrake pulled (drift), share of the top speed
  * reachable in reverse, speed kept when bouncing off a wall, sideways
  * slide (px per frame) that leaves skid marks.

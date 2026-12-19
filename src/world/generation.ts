@@ -377,7 +377,45 @@ export class WorldGenerator {
         }
       }
     }
+    if (buildings.length === 0 && !kind.major) {
+      const fallback = this._anyBuilding(poi, roll)
+      if (fallback) buildings.push(fallback)
+    }
     return buildings
+  }
+
+  /**
+   * A place by a road always has its building: the first spot around its
+   * centre, spiralling out, where one fits (shrinking it if needed).
+   */
+  private _anyBuilding(
+    poi: Poi,
+    roll: (salt: number) => number,
+  ): Building | null {
+    const kind = poiKinds[poi.kind]
+    for (let size = kind.minSize + 2; size >= 7; size--) {
+      for (let ring = 0; ring <= poi.radius + 6; ring += 2) {
+        for (let dy = -ring; dy <= ring; dy += 2) {
+          for (let dx = -ring; dx <= ring; dx += 2) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
+            const x = Math.round(poi.x + dx - size / 2)
+            const y = Math.round(poi.y + dy - size / 2)
+            const side = dy >= 0 ? 0 : 1
+            const building = this._building(
+              x,
+              y,
+              size,
+              size,
+              side,
+              roll,
+              poi.kind,
+            )
+            if (building) return building
+          }
+        }
+      }
+    }
+    return null
   }
 
   private _building(

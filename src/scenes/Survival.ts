@@ -77,7 +77,7 @@ import {
   STRANGER_MIN_START_DISTANCE,
   TALK_RANGE,
   TILE_SIZE,
-  VEHICLE_REPAIR_MS,
+  UNSKILLED_REPAIR_FACTOR,
   WATCH_ALL_AROUND_RADIUS,
   WATCH_CONE_HALF_ANGLE,
   WATCH_CONE_RADIUS,
@@ -613,18 +613,6 @@ export default class Survival extends Scene {
     this.camera.snap(start)
 
     this.addSurvivor("rick", { select: true, position: start })
-    this.addSurvivor("carl", {
-      position: this.terrain.findWalkable({
-        x: start.x - TILE_SIZE * 1.5,
-        y: start.y + TILE_SIZE,
-      }),
-    })
-    this.addSurvivor("daryl", {
-      position: this.terrain.findWalkable({
-        x: start.x + TILE_SIZE * 1.5,
-        y: start.y + TILE_SIZE,
-      }),
-    })
   }
 
   private _restore(save: GameSave): void {
@@ -1107,15 +1095,13 @@ export default class Survival extends Scene {
           : `F SCAVENGE THE ${name}`
       case "broken": {
         if (vehicle.repairer) {
-          return `REPAIRING... ${Math.floor((vehicle.repairMs / VEHICLE_REPAIR_MS) * 100)}%`
+          return `REPAIRING... ${Math.floor((vehicle.repairMs / vehicle.repairDuration) * 100)}%`
         }
         const knowledge = definition.repairKnowledge
-        if (knowledge && !survivor.knowledges.has(knowledge)) {
-          return `${name}: NEEDS A MECHANIC`
-        }
+        const slow = knowledge && !survivor.knowledges.has(knowledge)
         const part = knowledge ? "spareParts" : "scrap"
         return survivor.bag.count(part) > 0
-          ? `F REPAIR THE ${name}`
+          ? `F REPAIR THE ${name}${slow ? " (SLOW)" : ""}`
           : `${name}: NEEDS ${knowledge ? "SPARE PARTS" : "SCRAP"}`
       }
       case "empty":
@@ -1150,7 +1136,6 @@ export default class Survival extends Scene {
         const needs: Requirement[] = [
           { kind: "items", items: [part], count: 1 },
         ]
-        if (knowledge) needs.unshift({ kind: "knowledge", any: [knowledge] })
         const help = (reason: string) =>
           this.requestHelp(survivor, {
             key: `repair:${vehicle.kind}`,
@@ -1159,15 +1144,14 @@ export default class Survival extends Scene {
             needs,
             task: { kind: "vehicle", vehicle },
           })
-        if (knowledge && !survivor.knowledges.has(knowledge)) {
-          survivor.notify("Needs a mechanic")
-          help("Needs a mechanic")
-        } else if (survivor.bag.count(part) === 0) {
+        if (survivor.bag.count(part) === 0) {
           const reason = knowledge ? "Needs spare parts" : "Needs scrap"
           survivor.notify(reason)
           help(reason)
         } else {
-          vehicle.startRepair(survivor)
+          const skilled = !knowledge || survivor.knowledges.has(knowledge)
+          vehicle.startRepair(survivor, skilled ? 1 : UNSKILLED_REPAIR_FACTOR)
+          if (!skilled) survivor.notify("No mechanic: this will take a while")
           survivor.lookAt(vehicle.position)
         }
         return true

@@ -86,7 +86,7 @@ export const structures = {
     buildMs: 10_000,
     solid: true,
     opaque: false,
-    requires: ["mechanics"],
+    requires: [],
     frame: "workbench",
   },
 } as const satisfies Record<string, Structure>

@@ -15,7 +15,7 @@ import random
 from collections.abc import Callable
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 TILES_DIR = ROOT / "public" / "assets" / "tiles"
@@ -212,16 +212,21 @@ HALF = GRID // 2
 QUARTERS = {"tl": (0, 0), "tr": (HALF, 0), "bl": (0, HALF), "br": (HALF, HALF)}
 
 
-def bricks(image: Image.Image, top: int) -> None:
+def bricks(
+    image: Image.Image,
+    top: int,
+    colors: tuple[Color, Color, Color] | None = None,
+) -> None:
+    base, light, dark = colors or (WALL, WALL_LIGHT, WALL_DARK)
     for y in range(top, GRID):
         for x in range(GRID):
             row = (y - top) // 4
             if (y - top) % 4 == 3 or (x + (row % 2) * 4) % 8 == 7:
-                image.putpixel((x, y), WALL_DARK)
+                image.putpixel((x, y), dark)
             elif (y - top) % 4 == 0:
-                image.putpixel((x, y), WALL_LIGHT)
+                image.putpixel((x, y), light)
             else:
-                image.putpixel((x, y), WALL)
+                image.putpixel((x, y), base)
 
 
 def wall_cap(kind: str) -> Image.Image:
@@ -305,13 +310,40 @@ def broken_window_overlay() -> Image.Image:
 ROOF = rgb("#5a2a3a")
 ROOF_LIGHT = rgb("#7a3a4a")
 ROOF_DARK = rgb("#3a1a28")
+WHITE = rgb("#d8d0e0")
+EMBLEM_RED = rgb("#c0182a")
+EMBLEM_BLUE = rgb("#4a6ad0")
+EMBLEM_YELLOW = rgb("#f2c45a")
+
+# Special buildings: (wall, wall light, wall dark, roof, roof light, roof
+# dark, trim, flat roof). Houses keep the plum walls and red roofs.
+SKINS: dict[str, tuple] = {
+    "house": (WALL, WALL_LIGHT, WALL_DARK, ROOF, ROOF_LIGHT, ROOF_DARK, WALL_LIGHT, False),
+    "city": (rgb("#3a3a4c"), rgb("#4c4c60"), rgb("#26263a"), rgb("#2a2834"), rgb("#363444"), rgb("#1e1c28"), rgb("#5a5a70"), True),
+    "hospital": (rgb("#8a8698"), rgb("#a8a4b8"), rgb("#5e5a6e"), rgb("#4e4c5c"), rgb("#5e5c6e"), rgb("#3a3848"), WHITE, True),
+    "police": (rgb("#23305a"), rgb("#33427a"), rgb("#151d3a"), rgb("#1e2440"), rgb("#2a3254"), rgb("#141830"), WHITE, True),
+    "gas": (rgb("#7a1c28"), rgb("#9a2a36"), rgb("#4e1018"), rgb("#4a4a58"), rgb("#5a5a6a"), rgb("#363644"), EMBLEM_YELLOW, True),
+    "school": (rgb("#6a4a24"), rgb("#86602e"), rgb("#4a3218"), rgb("#2e4a3a"), rgb("#3a5c48"), rgb("#1e3428"), EMBLEM_YELLOW, False),
+    "motel": (rgb("#6a3a5e"), rgb("#844a74"), rgb("#4a2442"), rgb("#2a4a50"), rgb("#346066"), rgb("#1c3438"), rgb("#ff7ad0"), False),
+    "military": (rgb("#3a4428"), rgb("#4a5634"), rgb("#262e1a"), rgb("#2e3622"), rgb("#3c462c"), rgb("#1e2416"), rgb("#6a7448"), True),
+    "farm": (rgb("#6a1e1e"), rgb("#862a28"), rgb("#4a1212"), rgb("#4a3424"), rgb("#5c4230"), rgb("#33231a"), WHITE, False),
+}
 
 
-def roof(part: str) -> Image.Image:
+def roof(part: str, skin: str = "house") -> Image.Image:
     """Shingles of a gabled roof seen in 2.5D: the north slope catches the
-    moonlight, the south one is in shade, the ridge runs between them."""
-    base = {"n": ROOF_LIGHT, "s": ROOF, "ridge": ROOF_LIGHT}[part]
-    shade = {"n": ROOF, "s": ROOF_DARK, "ridge": ROOF}[part]
+    moonlight, the south one is in shade, the ridge runs between them.
+    Flat roofs (hospital, police...) are gravel with a parapet line."""
+    wall, wall_light, wall_dark, base_roof, light, dark, trim, flat = SKINS[skin]
+    if flat:
+        image = canvas(fill=base_roof)
+        dither(image, dark, 0.3, 7 + len(part))
+        speckle(image, [light], 18, 3 + len(part))
+        if part == "ridge":
+            box(image, 0, 11, GRID - 1, 12, dark)
+        return image
+    base = {"n": light, "s": base_roof, "ridge": light}[part]
+    shade = {"n": base_roof, "s": dark, "ridge": base_roof}[part]
     image = canvas(fill=base)
     for y in range(GRID):
         row = y // 4
@@ -319,16 +351,66 @@ def roof(part: str) -> Image.Image:
             if y % 4 == 3 or ((x + (row % 2) * 3) % 6 == 5 and y % 4 != 0):
                 image.putpixel((x, y), shade)
     if part == "ridge":
-        box(image, 0, 10, GRID - 1, 13, WALL_CAP_LIGHT)
+        box(image, 0, 10, GRID - 1, 13, WALL_CAP_LIGHT if skin == "house" else trim)
         box(image, 0, 14, GRID - 1, 14, OUTLINE)
-        box(image, 0, 9, GRID - 1, 9, ROOF_DARK)
+        box(image, 0, 9, GRID - 1, 9, dark)
     return image
 
 
-def facade(kind: str) -> Image.Image:
+def emblem(skin: str) -> Image.Image:
+    """The sign painted on a special building's roof, over its roof tile."""
+    image = roof("ridge" if not SKINS[skin][7] else "n", skin)
+    if skin == "hospital":
+        box(image, 4, 4, 19, 19, WHITE)
+        box(image, 10, 6, 13, 17, EMBLEM_RED)
+        box(image, 6, 10, 17, 13, EMBLEM_RED)
+    elif skin == "police":
+        box(image, 3, 7, 20, 16, OUTLINE)
+        box(image, 4, 8, 19, 15, EMBLEM_BLUE)
+        for x in range(5, 19, 2):
+            image.putpixel((x, 11), WHITE)
+            image.putpixel((x + 1, 12), WHITE)
+    elif skin == "gas":
+        box(image, 9, 4, 14, 6, EMBLEM_YELLOW)
+        box(image, 7, 7, 16, 19, EMBLEM_YELLOW)
+        box(image, 9, 9, 14, 12, OUTLINE)
+        box(image, 17, 9, 18, 16, OUTLINE)
+    elif skin == "school":
+        box(image, 4, 6, 19, 18, OUTLINE)
+        box(image, 5, 7, 11, 17, WHITE)
+        box(image, 12, 7, 18, 17, WHITE)
+        box(image, 11, 7, 12, 17, EMBLEM_RED)
+    elif skin == "motel":
+        box(image, 5, 6, 18, 17, OUTLINE)
+        for x0 in (6, 15):
+            box(image, x0, 7, x0 + 2, 16, rgb("#ff7ad0"))
+        box(image, 9, 8, 10, 11, rgb("#ff7ad0"))
+        box(image, 13, 8, 14, 11, rgb("#ff7ad0"))
+        box(image, 11, 11, 12, 13, rgb("#ff7ad0"))
+    elif skin == "military":
+        star = [(11, 4), (12, 4), (10, 8), (13, 8), (4, 9), (19, 9), (7, 12), (16, 12), (6, 18), (17, 18), (11, 14), (12, 14)]
+        ImageDraw.Draw(image).polygon(
+            [(11.5, 3), (14, 9), (20, 9), (15, 13), (17, 19), (11.5, 15), (6, 19), (8, 13), (3, 9), (9, 9)],
+            fill=WHITE,
+        )
+        del star
+    elif skin == "farm":
+        box(image, 5, 5, 18, 18, WHITE)
+        box(image, 6, 6, 17, 17, SKINS["farm"][0])
+        for i in range(12):
+            image.putpixel((6 + i, 6 + i), WHITE)
+            image.putpixel((17 - i, 6 + i), WHITE)
+    return image
+
+
+def facade(kind: str, skin: str = "house") -> Image.Image:
     """Front wall of a whole building, one storey high."""
-    image = canvas(fill=WALL)
-    bricks(image, 0)
+    wall, wall_light, wall_dark, *_rest = SKINS[skin]
+    trim = SKINS[skin][6]
+    image = canvas(fill=wall)
+    bricks(image, 0, (wall, wall_light, wall_dark))
+    if skin != "house":
+        box(image, 0, 1, GRID - 1, 2, trim)
     box(image, 0, GRID - 2, GRID - 1, GRID - 1, OUTLINE)
     if kind.startswith("window"):
         lit = kind.endswith("lit")
@@ -339,7 +421,7 @@ def facade(kind: str) -> Image.Image:
             box(image, 7, 14, 16, 16, WINDOW_GLOW)
         box(image, 11, 7, 12, 16, OUTLINE)
         box(image, 7, 11, 16, 12, OUTLINE)
-        box(image, 5, 18, 18, 19, WALL_LIGHT)
+        box(image, 5, 18, 18, 19, wall_light)
     elif kind == "door-l":
         box(image, 2, 4, GRID - 1, GRID - 1, OUTLINE)
         box(image, 3, 5, GRID - 1, GRID - 1, rgb("#140c1c"))
@@ -690,6 +772,25 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "facade-window-dim": lambda: facade("window-dim"),
     "facade-door-l": lambda: facade("door-l"),
     "facade-door-r": lambda: facade("door-r"),
+    **{
+        f"{part}-{skin}": (lambda part=part, skin=skin, draw=draw: draw(part, skin))
+        for skin in SKINS
+        if skin != "house"
+        for part, draw in (
+            ("roof-n", lambda p, k: roof("n", k)),
+            ("roof-s", lambda p, k: roof("s", k)),
+            ("roof-ridge", lambda p, k: roof("ridge", k)),
+            ("facade-wall", lambda p, k: facade("wall", k)),
+            ("facade-window-lit", lambda p, k: facade("window-lit", k)),
+            ("facade-window-dim", lambda p, k: facade("window-dim", k)),
+            ("facade-door-l", lambda p, k: facade("door-l", k)),
+            ("facade-door-r", lambda p, k: facade("door-r", k)),
+        )
+    },
+    **{
+        f"roof-emblem-{skin}": (lambda skin=skin: emblem(skin))
+        for skin in ("hospital", "police", "gas", "school", "motel", "military", "farm")
+    },
     "window-face-lit": lambda: window_overlay(True, True),
     "window-face-dim": lambda: window_overlay(True, False),
     "window-face-broken": broken_window_overlay,

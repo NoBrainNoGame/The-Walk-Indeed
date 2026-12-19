@@ -454,7 +454,13 @@ export default class Terrain {
     const key = chunkKey(spot.tx, spot.ty)
     let contents = this._opened.get(key)
     if (!contents) {
-      contents = rollLoot(this.seed, spot.tx, spot.ty, spot.kind)
+      contents = rollLoot(
+        this.seed,
+        spot.tx,
+        spot.ty,
+        spot.kind,
+        this.generator.buildingAt(spot.tx, spot.ty)?.place ?? null,
+      )
       this._opened.set(key, contents)
       const sprite = this._containerSprites.get(key)
       if (sprite) sprite.texture = this._texture(`${spot.kind}-open`)

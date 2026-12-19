@@ -10,6 +10,7 @@ import {
 } from "../utils/constants.ts"
 import { type Building, Ground } from "./generation.ts"
 import { levelOf } from "./levels.ts"
+import type { PoiKind } from "./roads.ts"
 import { REMEMBERED_TINT } from "./Upright.ts"
 import Volume from "./Volume.ts"
 import { tileKey } from "./vision.ts"
@@ -24,6 +25,21 @@ type RoofView = {
    * Seen from outside: shown whole while nobody sees inside.
    */
   closed: boolean
+}
+
+/**
+ * Look of the special buildings (tiles `<frame>-<skin>` and a roof emblem);
+ * the houses of towns keep the default plum walls and red roofs.
+ */
+const BUILDING_SKINS: Partial<Record<PoiKind, string>> = {
+  metropolis: "city",
+  hospital: "hospital",
+  policeStation: "police",
+  gasStation: "gas",
+  school: "school",
+  motel: "motel",
+  militaryBase: "military",
+  farm: "farm",
 }
 
 /**
@@ -172,8 +188,13 @@ export default class Rooftops extends Entity {
     const world = this._world
     const generator = world.terrain.generator
     const sheet = world.terrain.sheet
+    const skin = BUILDING_SKINS[building.place]
     const texture = (name: string) => {
-      const frame = sheet.textures[`tiles-${name}`]
+      const skinned =
+        skin && !name.startsWith("roof-emblem")
+          ? sheet.textures[`tiles-${name}-${skin}`]
+          : undefined
+      const frame = skinned ?? sheet.textures[`tiles-${name}`]
       if (!frame) throw new Error(`Missing tile texture ${name}`)
       return frame
     }
@@ -283,6 +304,8 @@ export default class Rooftops extends Entity {
     }
 
     const ridge = Math.floor(building.height / 2)
+    const emblemX = building.x + Math.floor(building.width / 2)
+    const emblem = skin && skin !== "city" ? `roof-emblem-${skin}` : null
     for (let row = 0; row < building.height; row++) {
       const frame =
         row === ridge ? "roof-ridge" : row < ridge ? "roof-n" : "roof-s"
@@ -290,7 +313,7 @@ export default class Rooftops extends Entity {
       for (let tx = building.x; tx <= right; tx++) {
         const left = tx * T
         volume.add(
-          texture(frame),
+          texture(emblem && row === ridge && tx === emblemX ? emblem : frame),
           [
             left,
             north,
