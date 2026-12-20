@@ -355,6 +355,16 @@ r....r....r.
 ....oooo....
 .....oo.....
 """,
+    "mapPiece": """
+.wwwwwwww...
+.wppwwwwww..
+.wwwpwwrwww.
+.wwwwppwwww.
+..wwwwwpwww.
+..wwrwwwppw.
+..wwwwwwwww.
+...wwwww.ww.
+""",
     "cannedFood": """
 ..mmmmmmmm..
 ..gggggggg..

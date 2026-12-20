@@ -77,6 +77,10 @@ export type GameSave = {
    * Starred quests.
    */
   quests: Quest[]
+  /**
+   * Atlas pages revealed by map pieces ("px,py").
+   */
+  atlas: string[]
 }
 
 /**
@@ -129,6 +133,7 @@ export function parseSave(json: string | null): GameSave | null {
       removed: save.removed ?? [],
       broken: save.broken ?? [],
       quests: save.quests ?? [],
+      atlas: save.atlas ?? [],
     }
   } catch {
     return null

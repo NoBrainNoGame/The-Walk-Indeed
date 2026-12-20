@@ -288,7 +288,7 @@
         "h": 16
       }
     },
-    "icons-cannedFood": {
+    "icons-mapPiece": {
       "frame": {
         "x": 0,
         "y": 256,
@@ -306,7 +306,7 @@
         "h": 16
       }
     },
-    "icons-chips": {
+    "icons-cannedFood": {
       "frame": {
         "x": 0,
         "y": 272,
@@ -324,7 +324,7 @@
         "h": 16
       }
     },
-    "icons-soda": {
+    "icons-chips": {
       "frame": {
         "x": 0,
         "y": 288,
@@ -342,7 +342,7 @@
         "h": 16
       }
     },
-    "icons-bandage": {
+    "icons-soda": {
       "frame": {
         "x": 0,
         "y": 304,
@@ -360,7 +360,7 @@
         "h": 16
       }
     },
-    "icons-medkit": {
+    "icons-bandage": {
       "frame": {
         "x": 0,
         "y": 320,
@@ -378,7 +378,7 @@
         "h": 16
       }
     },
-    "icons-planks": {
+    "icons-medkit": {
       "frame": {
         "x": 0,
         "y": 336,
@@ -396,7 +396,7 @@
         "h": 16
       }
     },
-    "icons-nails": {
+    "icons-planks": {
       "frame": {
         "x": 0,
         "y": 352,
@@ -414,7 +414,7 @@
         "h": 16
       }
     },
-    "icons-scrap": {
+    "icons-nails": {
       "frame": {
         "x": 0,
         "y": 368,
@@ -432,7 +432,7 @@
         "h": 16
       }
     },
-    "icons-fuel": {
+    "icons-scrap": {
       "frame": {
         "x": 0,
         "y": 384,
@@ -450,7 +450,7 @@
         "h": 16
       }
     },
-    "icons-spareParts": {
+    "icons-fuel": {
       "frame": {
         "x": 0,
         "y": 400,
@@ -468,7 +468,7 @@
         "h": 16
       }
     },
-    "icons-heart": {
+    "icons-spareParts": {
       "frame": {
         "x": 0,
         "y": 416,
@@ -486,7 +486,7 @@
         "h": 16
       }
     },
-    "icons-food": {
+    "icons-heart": {
       "frame": {
         "x": 0,
         "y": 432,
@@ -504,7 +504,7 @@
         "h": 16
       }
     },
-    "icons-clock": {
+    "icons-food": {
       "frame": {
         "x": 0,
         "y": 448,
@@ -522,7 +522,7 @@
         "h": 16
       }
     },
-    "icons-skull": {
+    "icons-clock": {
       "frame": {
         "x": 0,
         "y": 464,
@@ -540,7 +540,7 @@
         "h": 16
       }
     },
-    "icons-zombie": {
+    "icons-skull": {
       "frame": {
         "x": 0,
         "y": 480,
@@ -558,7 +558,7 @@
         "h": 16
       }
     },
-    "icons-bag": {
+    "icons-zombie": {
       "frame": {
         "x": 0,
         "y": 496,
@@ -576,7 +576,7 @@
         "h": 16
       }
     },
-    "icons-bite": {
+    "icons-bag": {
       "frame": {
         "x": 0,
         "y": 512,
@@ -594,7 +594,7 @@
         "h": 16
       }
     },
-    "icons-blood": {
+    "icons-bite": {
       "frame": {
         "x": 0,
         "y": 528,
@@ -612,7 +612,7 @@
         "h": 16
       }
     },
-    "icons-bone": {
+    "icons-blood": {
       "frame": {
         "x": 0,
         "y": 544,
@@ -630,7 +630,7 @@
         "h": 16
       }
     },
-    "icons-panic": {
+    "icons-bone": {
       "frame": {
         "x": 0,
         "y": 560,
@@ -648,7 +648,7 @@
         "h": 16
       }
     },
-    "icons-fight": {
+    "icons-panic": {
       "frame": {
         "x": 0,
         "y": 576,
@@ -666,7 +666,7 @@
         "h": 16
       }
     },
-    "icons-task": {
+    "icons-fight": {
       "frame": {
         "x": 0,
         "y": 592,
@@ -684,7 +684,7 @@
         "h": 16
       }
     },
-    "icons-watch": {
+    "icons-task": {
       "frame": {
         "x": 0,
         "y": 608,
@@ -702,7 +702,7 @@
         "h": 16
       }
     },
-    "icons-medic": {
+    "icons-watch": {
       "frame": {
         "x": 0,
         "y": 624,
@@ -720,7 +720,7 @@
         "h": 16
       }
     },
-    "icons-learn": {
+    "icons-medic": {
       "frame": {
         "x": 0,
         "y": 640,
@@ -738,7 +738,7 @@
         "h": 16
       }
     },
-    "icons-follow": {
+    "icons-learn": {
       "frame": {
         "x": 0,
         "y": 656,
@@ -756,7 +756,7 @@
         "h": 16
       }
     },
-    "icons-hold": {
+    "icons-follow": {
       "frame": {
         "x": 0,
         "y": 672,
@@ -774,7 +774,7 @@
         "h": 16
       }
     },
-    "icons-search": {
+    "icons-hold": {
       "frame": {
         "x": 0,
         "y": 688,
@@ -792,7 +792,7 @@
         "h": 16
       }
     },
-    "icons-zzz": {
+    "icons-search": {
       "frame": {
         "x": 0,
         "y": 704,
@@ -810,7 +810,7 @@
         "h": 16
       }
     },
-    "icons-auto": {
+    "icons-zzz": {
       "frame": {
         "x": 0,
         "y": 720,
@@ -828,7 +828,7 @@
         "h": 16
       }
     },
-    "icons-pause": {
+    "icons-auto": {
       "frame": {
         "x": 0,
         "y": 736,
@@ -846,7 +846,7 @@
         "h": 16
       }
     },
-    "icons-weight": {
+    "icons-pause": {
       "frame": {
         "x": 0,
         "y": 752,
@@ -864,10 +864,28 @@
         "h": 16
       }
     },
-    "icons-lesson": {
+    "icons-weight": {
       "frame": {
         "x": 0,
         "y": 768,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-lesson": {
+      "frame": {
+        "x": 0,
+        "y": 784,
         "w": 16,
         "h": 16
       },
@@ -931,6 +949,9 @@
     ],
     "vegetables": [
       "icons-vegetables"
+    ],
+    "mapPiece": [
+      "icons-mapPiece"
     ],
     "cannedFood": [
       "icons-cannedFood"
@@ -1037,7 +1058,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 16,
-      "h": 784
+      "h": 800
     },
     "scale": "1"
   }

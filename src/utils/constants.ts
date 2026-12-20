@@ -472,3 +472,10 @@ export const STASH_REACH = TILE_SIZE * CAMP_RADIUS_TILES * 3
  */
 export const PLAN_SITE_REACH = TILE_SIZE * 40
 export const PLAN_WARN_MS = 45_000
+
+/**
+ * A map piece shows the roads and buildings of one page of a road atlas:
+ * a square of MAP_PAGE_TILES (about 1.5 km), the page where it was found
+ * or one next to it.
+ */
+export const MAP_PAGE_TILES = 1300

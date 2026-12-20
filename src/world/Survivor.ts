@@ -1408,6 +1408,9 @@ export default class Survivor extends Character {
       const item = name as ItemName
       const added = this.inventory.add(item, count)
       if (added > 0) taken.push(`${added} ${items[item].displayName}`)
+      if (item === "mapPiece" && added > 0) {
+        this._world.revealMapPieces(search.spot.tx, search.spot.ty, added)
+      }
       if (added < count) {
         contents[item] = count - added
         leftBehind = true

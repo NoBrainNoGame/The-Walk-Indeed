@@ -86,6 +86,11 @@ const itemDefinitions = {
   shells: { displayName: "Shotgun shells", category: "ammo", weight: 0.05 },
   rifleAmmo: { displayName: "Rifle ammo", category: "ammo", weight: 0.03 },
   bolts: { displayName: "Crossbow bolts", category: "ammo", weight: 0.08 },
+  mapPiece: {
+    displayName: "Map piece",
+    category: "material",
+    weight: 0.02,
+  },
   vegetables: {
     displayName: "Vegetables",
     category: "food",

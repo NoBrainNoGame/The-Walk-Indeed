@@ -56,6 +56,7 @@ import {
   CLICK_TARGET_RADIUS,
   DELEGATION_COOLDOWN_MS,
   INTERACT_RANGE,
+  MAP_PAGE_TILES,
   MELEE_ARC_DEGREES,
   NOISE_WAVE_MIN_VOLUME,
   PARODY_CHANCE,
@@ -283,6 +284,10 @@ export default class Survival extends Scene {
   private readonly _chatter = new Chatter(this)
   private readonly _helpAsked = new Map<string, number>()
   private readonly _bags = new Map<Survivor, SharedBag>()
+  /**
+   * Pages of the road atlas revealed by map pieces ("px,py").
+   */
+  public readonly atlas = new Set<string>()
   private _placeCheckMs = 0
   private _place: string | null = null
 
@@ -651,6 +656,7 @@ export default class Survival extends Scene {
     this.terrain.restoreRemoved(save.removed)
     this.camp.restore(save.camp)
     this._questLog.restore(save.quests)
+    for (const page of save.atlas) this.atlas.add(page)
     let selected: Survivor | null = null
     this.humanKills = save.humanKills
     this._nextRaidAt = save.nextRaidAt
@@ -699,6 +705,7 @@ export default class Survival extends Scene {
       removed: this.terrain.removedTiles,
       broken: this.terrain.brokenTiles,
       quests: this._questLog.quests.filter((quest) => quest.starred),
+      atlas: [...this.atlas],
       camp: this.camp.save(),
       humanKills: this.humanKills,
       nextRaidAt: this._nextRaidAt,
@@ -1558,6 +1565,52 @@ export default class Survival extends Scene {
     this.select()
     this.troopAuto = true
     this.notify("Whole troop in auto mode")
+  }
+
+  /**
+   * Map pieces torn from a container at (tx, ty): each reveals on the map
+   * the roads and buildings of a page of the atlas, the one it was found
+   * in first, then the ones around (seeded, never one already known).
+   */
+  public revealMapPieces(tx: number, ty: number, count: number): void {
+    const px = Math.floor(tx / MAP_PAGE_TILES)
+    const py = Math.floor(ty / MAP_PAGE_TILES)
+    const seed = this.terrain.seed
+    for (let piece = 0; piece < count; piece++) {
+      const pages: { x: number; y: number }[] = [{ x: px, y: py }]
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx || dy) pages.push({ x: px + dx, y: py + dy })
+        }
+      }
+      const fresh = pages.filter(
+        (page) => !this.atlas.has(`${page.x},${page.y}`),
+      )
+      const page =
+        fresh.find((candidate) => candidate.x === px && candidate.y === py) ??
+        fresh[Math.floor(hash2d(seed, tx, ty, 77 + piece) * fresh.length)]
+      if (!page) {
+        this.notify("Map piece: nothing new around here")
+        continue
+      }
+      this.atlas.add(`${page.x},${page.y}`)
+      const center = {
+        x: (page.x + 0.5) * MAP_PAGE_TILES,
+        y: (page.y + 0.5) * MAP_PAGE_TILES,
+      }
+      const place = this.terrain.generator.roads
+        .poisNear(center.x, center.y, MAP_PAGE_TILES)
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x - center.x, a.y - center.y) -
+            Math.hypot(b.x - center.x, b.y - center.y),
+        )[0]
+      this.notify(
+        place
+          ? `Map piece: the area of ${place.name} (M to see it)`
+          : "Map piece: a new area on the map (M)",
+      )
+    }
   }
 
   /**

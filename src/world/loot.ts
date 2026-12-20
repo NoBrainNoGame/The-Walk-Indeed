@@ -25,6 +25,7 @@ export const lootTables: Record<ContainerKind, readonly LootEntry[]> = {
     { item: "knife", chance: 0.1, min: 1, max: 1 },
     { item: "pistol", chance: 0.04, min: 1, max: 1 },
     { item: "shells", chance: 0.06, min: 2, max: 5 },
+    { item: "mapPiece", chance: 0.06, min: 1, max: 1 },
   ],
   crate: [
     { item: "planks", chance: 0.5, min: 1, max: 3 },
@@ -52,6 +53,7 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "spareParts", chance: 0.35, min: 1, max: 2 },
     { item: "chips", chance: 0.5, min: 1, max: 3 },
     { item: "soda", chance: 0.5, min: 1, max: 3 },
+    { item: "mapPiece", chance: 0.4, min: 1, max: 1 },
   ],
   policeStation: [
     { item: "pistolAmmo", chance: 0.7, min: 6, max: 18 },
@@ -60,10 +62,12 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "knife", chance: 0.2, min: 1, max: 1 },
     { item: "shotgun", chance: 0.12, min: 1, max: 1 },
     { item: "shells", chance: 0.45, min: 4, max: 10 },
+    { item: "mapPiece", chance: 0.25, min: 1, max: 1 },
   ],
   hospital: [
     { item: "bandage", chance: 0.8, min: 2, max: 4 },
     { item: "medkit", chance: 0.45, min: 1, max: 2 },
+    { item: "mapPiece", chance: 0.12, min: 1, max: 1 },
   ],
   militaryBase: [
     { item: "pistolAmmo", chance: 0.6, min: 8, max: 20 },
@@ -75,6 +79,7 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "rifleAmmo", chance: 0.5, min: 6, max: 16 },
     { item: "shells", chance: 0.3, min: 4, max: 8 },
     { item: "crossbow", chance: 0.08, min: 1, max: 1 },
+    { item: "mapPiece", chance: 0.35, min: 1, max: 1 },
   ],
   farm: [
     { item: "cannedFood", chance: 0.5, min: 1, max: 3 },
@@ -87,16 +92,19 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "bolts", chance: 0.25, min: 3, max: 8 },
     { item: "rifle", chance: 0.05, min: 1, max: 1 },
     { item: "rifleAmmo", chance: 0.2, min: 3, max: 8 },
+    { item: "mapPiece", chance: 0.1, min: 1, max: 1 },
   ],
   motel: [
     { item: "cannedFood", chance: 0.35, min: 1, max: 2 },
     { item: "soda", chance: 0.4, min: 1, max: 2 },
     { item: "bandage", chance: 0.3, min: 1, max: 2 },
+    { item: "mapPiece", chance: 0.3, min: 1, max: 1 },
   ],
   school: [
     { item: "chips", chance: 0.5, min: 1, max: 3 },
     { item: "soda", chance: 0.5, min: 1, max: 3 },
     { item: "bandage", chance: 0.35, min: 1, max: 2 },
+    { item: "mapPiece", chance: 0.25, min: 1, max: 1 },
   ],
 }
 

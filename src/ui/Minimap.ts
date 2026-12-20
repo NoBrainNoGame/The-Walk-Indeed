@@ -4,7 +4,12 @@ import Entity from "../core/Entity.ts"
 import { input } from "../core/input.ts"
 import { pixi } from "../core/pixi.ts"
 import type Survival from "../scenes/Survival.ts"
-import { CHUNK_TILES, FOG_COLOR, TILE_SIZE } from "../utils/constants.ts"
+import {
+  CHUNK_TILES,
+  FOG_COLOR,
+  MAP_PAGE_TILES,
+  TILE_SIZE,
+} from "../utils/constants.ts"
 import { GameAction } from "../utils/enums.ts"
 import { Ground, Prop } from "../world/generation.ts"
 import { memberColor } from "../world/PlanMarkers.ts"
@@ -14,7 +19,13 @@ import { HUD_MARGIN, troopListBottom } from "./SurvivalHud.ts"
 
 const MINI_TILES = 56
 const MINI_PIXELS = 3
-const LARGE_TILES = 150
+/**
+ * Screen pixels per tile on the large map, from far to close.
+ */
+const ZOOMS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12] as const
+const DRAG_THRESHOLD = 4
+const SKETCH_ROAD = 0x8a7a9c
+const SKETCH_BUILDING = 0xa08ad0
 const REDRAW_MS = 250
 const REMEMBERED = 0.55
 
@@ -42,6 +53,12 @@ const propColors: Record<number, number> = {
   [Prop.Crate]: 0x9a6a40,
 }
 
+type Page = {
+  roads: { points: { x: number; y: number }[]; width: number }[]
+  rects: { x: number; y: number; width: number; height: number }[]
+  buildings: { x: number; y: number; width: number; height: number }[]
+}
+
 type MapView = {
   container: Container
   canvas: HTMLCanvasElement
@@ -50,17 +67,29 @@ type MapView = {
   texture: Texture
   sprite: Sprite
   markers: Graphics
+  sketch: Graphics
+  clip: Graphics
   frame: Graphics
   tiles: number
+  rows: number
   pixels: number
+  /**
+   * Tiles per canvas pixel (more than one when zoomed far out).
+   */
+  stride: number
 }
 
-function createView(tiles: number, pixels: number): MapView {
+function createView(
+  tiles: number,
+  pixels: number,
+  rows = tiles,
+  stride = 1,
+): MapView {
   const canvas = document.createElement("canvas")
   canvas.width = tiles
-  canvas.height = tiles
+  canvas.height = rows
   const context = canvas.getContext("2d") as CanvasRenderingContext2D
-  const image = context.createImageData(tiles, tiles)
+  const image = context.createImageData(tiles, rows)
   const texture = Texture.from(canvas)
   texture.source.scaleMode = "nearest"
   const sprite = new Sprite(texture)
@@ -68,7 +97,10 @@ function createView(tiles: number, pixels: number): MapView {
   const container = new Container()
   const frame = new Graphics()
   const markers = new Graphics()
-  container.addChild(frame, sprite, markers)
+  const sketch = new Graphics()
+  const clip = new Graphics()
+  sketch.mask = clip
+  container.addChild(frame, sprite, sketch, clip, markers)
   return {
     container,
     canvas,
@@ -77,17 +109,23 @@ function createView(tiles: number, pixels: number): MapView {
     texture,
     sprite,
     markers,
+    sketch,
+    clip,
     frame,
     tiles,
+    rows,
     pixels,
+    stride,
   }
 }
 
 /**
  * Map of what the troop has explored, drawn one pixel per tile: a small
  * one under the troop list, and a large one opened with `M` or by clicking
- * the small one (`M`, `Esc` or a click closes it). Members, camp,
- * vehicles and the zombies and strangers in sight are marked on it.
+ * the small one. The large map zooms with the wheel (towards the pointer)
+ * and pans by dragging; `M`, `Esc` or a click outside it closes it.
+ * Members, camp, vehicles, the zombies and strangers in sight, and the
+ * names of the places discovered are marked on it.
  */
 export default class Minimap extends Entity {
   public readonly container = new Container({ label: "minimap" })
@@ -95,9 +133,30 @@ export default class Minimap extends Entity {
   private _large: MapView | null = null
   private readonly _largeLayer = new Container({ label: "map" })
   private readonly _backdrop = new Graphics()
-  private readonly _title = pixelText({ text: "MAP · M TO CLOSE", scale: 2 })
+  private readonly _title = pixelText({
+    text: "MAP · WHEEL: ZOOM · DRAG: MOVE · M: CLOSE",
+    scale: 2,
+  })
+  private readonly _labels = new Container({ label: "place names" })
   private _redrawMs = 0
   private _open = false
+  private readonly _pages = new Map<string, Page>()
+  private _zoom = 4
+  private readonly _center = { x: 0, y: 0 }
+  private _drag: { x: number; y: number; cx: number; cy: number } | null = null
+  private _dragged = false
+  private readonly _onWheel = (event: WheelEvent) => {
+    if (!this._open || !this._large) return
+    event.preventDefault()
+    const rect = pixi.canvas.getBoundingClientRect()
+    const scaleX = pixi.screen.width / rect.width
+    const scaleY = pixi.screen.height / rect.height
+    this._zoomAt(
+      (event.clientX - rect.left) * scaleX,
+      (event.clientY - rect.top) * scaleY,
+      event.deltaY < 0 ? 1 : -1,
+    )
+  }
 
   public constructor(private readonly _world: Survival) {
     super()
@@ -106,7 +165,46 @@ export default class Minimap extends Entity {
     mini.cursor = "pointer"
     mini.on("pointertap", () => this.toggle())
     this._largeLayer.eventMode = "static"
-    this._largeLayer.on("pointertap", () => this.toggle())
+    this._largeLayer.on("pointerdown", (event) => {
+      this._drag = {
+        x: event.global.x,
+        y: event.global.y,
+        cx: this._center.x,
+        cy: this._center.y,
+      }
+      this._dragged = false
+    })
+    this._largeLayer.on("globalpointermove", (event) => {
+      const drag = this._drag
+      if (!drag || !this._open) return
+      const dx = event.global.x - drag.x
+      const dy = event.global.y - drag.y
+      if (!this._dragged && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+      this._dragged = true
+      const zoom = ZOOMS[this._zoom] ?? 2
+      this._center.x = drag.cx - dx / zoom
+      this._center.y = drag.cy - dy / zoom
+      this._redrawMs = 0
+    })
+    const release = () => {
+      this._drag = null
+    }
+    this._largeLayer.on("pointerup", release)
+    this._largeLayer.on("pointerupoutside", release)
+    this._largeLayer.on("pointertap", (event) => {
+      if (this._dragged) {
+        this._dragged = false
+        return
+      }
+      const map = this._large?.container
+      if (!map) return
+      const inside =
+        event.global.x >= map.x &&
+        event.global.y >= map.y &&
+        event.global.x <= map.x + map.width &&
+        event.global.y <= map.y + map.height
+      if (!inside) this.toggle()
+    })
     this._largeLayer.visible = false
     this._title.tint = palette.active
     this._largeLayer.addChild(this._backdrop, this._title)
@@ -122,11 +220,39 @@ export default class Minimap extends Entity {
     ;(this._open ? sfx.open : sfx.close)()
     this._largeLayer.visible = this._open
     this._redrawMs = 0
-    if (this._open) this._world.container.addChild(this.container)
+    this._drag = null
+    if (this._open) {
+      const focus = this._world.leader?.position ?? this._world.camera.position
+      this._center.x = focus.x / TILE_SIZE
+      this._center.y = focus.y / TILE_SIZE
+      this._world.container.addChild(this.container)
+    }
   }
 
   public override async onSetup(): Promise<void> {
     this._world.container.addChild(this.container)
+    pixi.canvas.addEventListener("wheel", this._onWheel, { passive: false })
+  }
+
+  /**
+   * Zooms the large map in (`step` > 0) or out, keeping the tile under the
+   * screen point (x, y) where it is.
+   */
+  private _zoomAt(x: number, y: number, step: number): void {
+    const map = this._large?.container
+    if (!map) return
+    const next = Math.max(0, Math.min(ZOOMS.length - 1, this._zoom + step))
+    if (next === this._zoom) return
+    const before = ZOOMS[this._zoom] ?? 2
+    const after = ZOOMS[next] ?? 2
+    const view = this._large
+    if (!view) return
+    const offsetX = x - map.x - (view.tiles * view.pixels) / 2
+    const offsetY = y - map.y - (view.rows * view.pixels) / 2
+    this._center.x += offsetX / before - offsetX / after
+    this._center.y += offsetY / before - offsetY / after
+    this._zoom = next
+    this._redrawMs = 0
   }
 
   public override onUpdate(ticker: Ticker): void {
@@ -153,11 +279,16 @@ export default class Minimap extends Entity {
     this._redrawMs -= ticker.deltaMS
     if (this._redrawMs > 0) return
     this._redrawMs = REDRAW_MS
-    this._draw(this._mini)
-    if (this._open && this._large) this._draw(this._large)
+    const focus = world.leader?.position ?? world.camera.position
+    this._draw(this._mini, focus.x / TILE_SIZE, focus.y / TILE_SIZE)
+    if (this._open && this._large) {
+      this._draw(this._large, this._center.x, this._center.y)
+      this._drawLabels(this._large)
+    }
   }
 
   public override onDestroy(): void {
+    pixi.canvas.removeEventListener("wheel", this._onWheel)
     for (const view of [this._mini, this._large]) {
       if (!view) continue
       view.texture.destroy(true)
@@ -166,39 +297,219 @@ export default class Minimap extends Entity {
   }
 
   private _layoutLarge(width: number, height: number): void {
-    const room = Math.min(width, height) - 120
-    const pixels = Math.max(2, Math.floor(room / LARGE_TILES))
-    const tiles = Math.floor(room / pixels)
-    if (!this._large || this._large.tiles !== tiles) {
-      if (this._large) {
-        this._large.texture.destroy(true)
-        this._large.container.destroy({ children: true })
+    const zoom = ZOOMS[this._zoom] ?? 2
+    const pixels = Math.max(1, zoom)
+    const stride = Math.max(1, 1 / zoom)
+    const roomWidth = width - 80
+    const roomHeight = height - 120
+    const tiles = Math.floor(roomWidth / pixels)
+    const rows = Math.floor(roomHeight / pixels)
+    const view = this._large
+    if (
+      !view ||
+      view.tiles !== tiles ||
+      view.rows !== rows ||
+      view.pixels !== pixels ||
+      view.stride !== stride
+    ) {
+      if (view) {
+        view.texture.destroy(true)
+        view.container.destroy({ children: true })
       }
-      this._large = createView(tiles, pixels)
-      this._largeLayer.addChild(this._large.container)
+      this._large = createView(tiles, pixels, rows, stride)
+      this._largeLayer.addChild(this._large.container, this._labels)
       this._redrawMs = 0
     }
-    const size = tiles * pixels
+    const large = this._large
+    if (!large) return
     this._backdrop
       .clear()
       .rect(0, 0, width, height)
       .fill({ color: palette.outline, alpha: 0.75 })
-    this._large.container.position.set(
-      Math.round((width - size) / 2),
-      Math.round((height - size) / 2) + 12,
+    large.container.position.set(
+      Math.round((width - tiles * pixels) / 2),
+      Math.round((height - rows * pixels) / 2) + 12,
     )
+    this._labels.position.copyFrom(large.container.position)
     this._title.position.set(
       Math.round((width - this._title.width) / 2),
-      this._large.container.y - 28,
+      large.container.y - 28,
     )
   }
 
-  private _draw(view: MapView): void {
+  /**
+   * Names of the discovered places (their centre explored) on the map.
+   */
+  private _drawLabels(view: MapView): void {
+    for (const child of this._labels.removeChildren()) child.destroy()
+    const pixels = view.pixels / view.stride
+    const left = this._center.x - (view.tiles * view.stride) / 2
+    const top = this._center.y - (view.rows * view.stride) / 2
+    const roads = this._world.terrain.generator.roads
+    const seen = new Set<string>()
+    const step = 420
+    const spanX = view.tiles * view.stride
+    const spanY = view.rows * view.stride
+    for (let y = top - step; y < top + spanY + step; y += step) {
+      for (let x = left - step; x < left + spanX + step; x += step) {
+        for (const poi of roads.poisNear(x, y, step)) {
+          const key = `${poi.kind}${poi.cx},${poi.cy}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          const page = `${Math.floor(poi.x / MAP_PAGE_TILES)},${Math.floor(poi.y / MAP_PAGE_TILES)}`
+          if (
+            !this._world.atlas.has(page) &&
+            !this._world.fog.isExplored(Math.round(poi.x), Math.round(poi.y))
+          ) {
+            continue
+          }
+          const sx = (poi.x - left) * pixels
+          const sy = (poi.y - top) * pixels
+          if (
+            sx < 0 ||
+            sy < 0 ||
+            sx > view.tiles * pixels ||
+            sy > view.rows * pixels
+          ) {
+            continue
+          }
+          const label = pixelText({ text: poi.name.toUpperCase(), scale: 1 })
+          label.tint = palette.active
+          label.position.set(
+            Math.round(sx - label.width / 2),
+            Math.round(sy - 14),
+          )
+          this._labels.addChild(label)
+        }
+      }
+    }
+  }
+
+  /**
+   * Roads and buildings of a revealed atlas page, read once from the
+   * world generator.
+   */
+  private _page(key: string): Page {
+    const cached = this._pages.get(key)
+    if (cached) return cached
+    const [px = 0, py = 0] = key.split(",").map(Number)
+    const x0 = px * MAP_PAGE_TILES
+    const y0 = py * MAP_PAGE_TILES
+    const x1 = x0 + MAP_PAGE_TILES
+    const y1 = y0 + MAP_PAGE_TILES
+    const generator = this._world.terrain.generator
+    const page: Page = { roads: [], rects: [], buildings: [] }
+    const inside = (point: { x: number; y: number }) =>
+      point.x >= x0 - 4 &&
+      point.x <= x1 + 4 &&
+      point.y >= y0 - 4 &&
+      point.y <= y1 + 4
+    for (const shape of generator.roads.shapesIn(x0, y0, x1, y1)) {
+      if (shape.rect) {
+        page.rects.push(shape.rect)
+        continue
+      }
+      let run: { x: number; y: number }[] = []
+      for (const point of shape.points) {
+        if (inside(point)) run.push(point)
+        else if (run.length > 0) {
+          page.roads.push({ points: run, width: shape.halfWidth * 2 + 1 })
+          run = []
+        }
+      }
+      if (run.length > 1) {
+        page.roads.push({ points: run, width: shape.halfWidth * 2 + 1 })
+      }
+    }
+    const center = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+    for (const poi of generator.roads.poisNear(
+      center.x,
+      center.y,
+      MAP_PAGE_TILES,
+    )) {
+      for (const building of generator.buildingsOf(poi)) {
+        if (inside(building)) page.buildings.push(building)
+      }
+    }
+    this._pages.set(key, page)
+    return page
+  }
+
+  /**
+   * What the map pieces show: roads and buildings of the revealed pages,
+   * drawn like ink on the map, explored or not.
+   */
+  private _drawAtlas(view: MapView, left: number, top: number): void {
+    const sketch = view.sketch.clear()
+    const atlas = this._world.atlas
+    if (atlas.size === 0) return
+    const scale = view.pixels / view.stride
+    const spanX = view.tiles * view.stride
+    const spanY = view.rows * view.stride
+    const sx = (x: number) => (x + 0.5 - left) * scale
+    const sy = (y: number) => (y + 0.5 - top) * scale
+    for (const key of atlas) {
+      const [px = 0, py = 0] = key.split(",").map(Number)
+      const x0 = px * MAP_PAGE_TILES
+      const y0 = py * MAP_PAGE_TILES
+      if (
+        x0 > left + spanX ||
+        y0 > top + spanY ||
+        x0 + MAP_PAGE_TILES < left ||
+        y0 + MAP_PAGE_TILES < top
+      ) {
+        continue
+      }
+      const page = this._page(key)
+      sketch
+        .rect(
+          (x0 - left) * scale,
+          (y0 - top) * scale,
+          MAP_PAGE_TILES * scale,
+          MAP_PAGE_TILES * scale,
+        )
+        .stroke({ color: palette.plum, width: 1 })
+      const step = Math.max(1, Math.round(2 / scale))
+      for (const road of page.roads) {
+        const first = road.points[0]
+        if (!first) continue
+        sketch.moveTo(sx(first.x), sy(first.y))
+        for (let i = step; i < road.points.length; i += step) {
+          const point = road.points[i]
+          if (point) sketch.lineTo(sx(point.x), sy(point.y))
+        }
+        const last = road.points[road.points.length - 1]
+        if (last) sketch.lineTo(sx(last.x), sy(last.y))
+        sketch.stroke({
+          color: SKETCH_ROAD,
+          width: Math.max(1, Math.min(8, road.width * scale)),
+          cap: "round",
+          join: "round",
+        })
+      }
+      for (const rect of [...page.rects, ...page.buildings]) {
+        sketch.rect(
+          (rect.x - left) * scale,
+          (rect.y - top) * scale,
+          Math.max(1, rect.width * scale),
+          Math.max(1, rect.height * scale),
+        )
+      }
+      sketch.fill(SKETCH_BUILDING)
+    }
+    view.clip
+      .clear()
+      .rect(0, 0, view.tiles * view.pixels, view.rows * view.pixels)
+      .fill(0xffffff)
+  }
+
+  private _draw(view: MapView, centerX: number, centerY: number): void {
     const world = this._world
-    const center = world.leader?.position ?? world.camera.position
     const tiles = view.tiles
-    const left = Math.floor(center.x / TILE_SIZE) - Math.floor(tiles / 2)
-    const top = Math.floor(center.y / TILE_SIZE) - Math.floor(tiles / 2)
+    const rows = view.rows
+    const stride = view.stride
+    const left = Math.floor(centerX - (tiles * stride) / 2)
+    const top = Math.floor(centerY - (rows * stride) / 2)
     const data = view.image.data
     const fog = world.fog
     const terrain = world.terrain
@@ -206,15 +517,15 @@ export default class Minimap extends Entity {
     const fogGreen = (FOG_COLOR >> 8) & 255
     const fogBlue = FOG_COLOR & 255
 
-    for (let y = 0; y < tiles; y++) {
-      const ty = top + y
+    for (let y = 0; y < rows; y++) {
+      const ty = top + y * stride
       const cy = Math.floor(ty / CHUNK_TILES)
       const ly = ty - cy * CHUNK_TILES
       let cx = Number.NaN
       let explored: Uint8Array | undefined
       let chunk: ReturnType<typeof terrain.chunk> | null = null
       for (let x = 0; x < tiles; x++) {
-        const tx = left + x
+        const tx = left + x * stride
         const tcx = Math.floor(tx / CHUNK_TILES)
         if (tcx !== cx) {
           cx = tcx
@@ -243,19 +554,21 @@ export default class Minimap extends Entity {
     }
     view.context.putImageData(view.image, 0, 0)
     view.texture.source.update()
+    this._drawAtlas(view, left, top)
 
     const size = tiles * view.pixels
+    const height = rows * view.pixels
     view.frame
       .clear()
-      .rect(-2, -2, size + 4, size + 4)
+      .rect(-2, -2, size + 4, height + 4)
       .fill(palette.panel)
       .stroke({ color: palette.plum, width: 2, alignment: 1 })
 
     const markers = view.markers.clear()
     const dot = (px: number, py: number, color: number, radius: number) => {
-      const x = (px / TILE_SIZE - left) * view.pixels
-      const y = (py / TILE_SIZE - top) * view.pixels
-      if (x < 0 || y < 0 || x > size || y > size) return
+      const x = ((px / TILE_SIZE - left) / stride) * view.pixels
+      const y = ((py / TILE_SIZE - top) / stride) * view.pixels
+      if (x < 0 || y < 0 || x > size || y > height) return
       markers.rect(
         Math.round(x - radius),
         Math.round(y - radius),
