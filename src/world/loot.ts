@@ -24,6 +24,7 @@ export const lootTables: Record<ContainerKind, readonly LootEntry[]> = {
     { item: "pistolAmmo", chance: 0.2, min: 4, max: 12 },
     { item: "knife", chance: 0.1, min: 1, max: 1 },
     { item: "pistol", chance: 0.04, min: 1, max: 1 },
+    { item: "shells", chance: 0.06, min: 2, max: 5 },
   ],
   crate: [
     { item: "planks", chance: 0.5, min: 1, max: 3 },
@@ -35,6 +36,9 @@ export const lootTables: Record<ContainerKind, readonly LootEntry[]> = {
     { item: "pistolAmmo", chance: 0.15, min: 4, max: 10 },
     { item: "fuel", chance: 0.12, min: 1, max: 1 },
     { item: "spareParts", chance: 0.15, min: 1, max: 2 },
+    { item: "crowbar", chance: 0.08, min: 1, max: 1 },
+    { item: "spear", chance: 0.04, min: 1, max: 1 },
+    { item: "bolts", chance: 0.1, min: 2, max: 6 },
   ],
 }
 
@@ -54,6 +58,8 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "pistol", chance: 0.25, min: 1, max: 1 },
     { item: "bandage", chance: 0.4, min: 1, max: 2 },
     { item: "knife", chance: 0.2, min: 1, max: 1 },
+    { item: "shotgun", chance: 0.12, min: 1, max: 1 },
+    { item: "shells", chance: 0.45, min: 4, max: 10 },
   ],
   hospital: [
     { item: "bandage", chance: 0.8, min: 2, max: 4 },
@@ -65,12 +71,22 @@ export const placeLoot: Partial<Record<PoiKind, readonly LootEntry[]>> = {
     { item: "machete", chance: 0.2, min: 1, max: 1 },
     { item: "medkit", chance: 0.25, min: 1, max: 1 },
     { item: "cannedFood", chance: 0.4, min: 1, max: 3 },
+    { item: "rifle", chance: 0.2, min: 1, max: 1 },
+    { item: "rifleAmmo", chance: 0.5, min: 6, max: 16 },
+    { item: "shells", chance: 0.3, min: 4, max: 8 },
+    { item: "crossbow", chance: 0.08, min: 1, max: 1 },
   ],
   farm: [
     { item: "cannedFood", chance: 0.5, min: 1, max: 3 },
     { item: "fuel", chance: 0.3, min: 1, max: 1 },
     { item: "axe", chance: 0.15, min: 1, max: 1 },
     { item: "planks", chance: 0.4, min: 1, max: 3 },
+    { item: "shotgun", chance: 0.1, min: 1, max: 1 },
+    { item: "shells", chance: 0.3, min: 2, max: 6 },
+    { item: "crossbow", chance: 0.06, min: 1, max: 1 },
+    { item: "bolts", chance: 0.25, min: 3, max: 8 },
+    { item: "rifle", chance: 0.05, min: 1, max: 1 },
+    { item: "rifleAmmo", chance: 0.2, min: 3, max: 8 },
   ],
   motel: [
     { item: "cannedFood", chance: 0.35, min: 1, max: 2 },

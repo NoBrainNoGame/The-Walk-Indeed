@@ -14,12 +14,12 @@ import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
 import { pixi } from "../core/pixi.ts"
 import { type ItemName, items } from "../data/items.ts"
+import { recipeCatalog, recipeNames } from "../data/recipes.ts"
 import { weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
 import type { AttackTarget } from "../scenes/Survival.ts"
 import {
-  CRAFT_NAILS,
-  CRAFT_SCRAP_COST,
+  GARDEN_GROW_MS,
   INTERACT_RANGE,
   PROMPT_HOVER_GRACE_MS,
   SHOT_HIT_RADIUS,
@@ -215,7 +215,13 @@ export default class ActionPrompts extends Entity {
     if (!world.fog.isExplored(tx, ty)) return null
     const site = world.camp.siteAt(tx, ty) ?? world.camp.siteAt(tx, ty + 1)
     if (site && !site.isDestroyed) {
-      if (site.needsWork || (site.built && site.kind === "workbench")) {
+      if (
+        site.needsWork ||
+        (site.built &&
+          (site.kind === "workbench" ||
+            site.definition.storage !== undefined ||
+            site.definition.grows === true))
+      ) {
         return { kind: "site", site }
       }
       if (menu) return { kind: "salvage", tx: site.tx, ty: site.ty }
@@ -278,10 +284,7 @@ export default class ActionPrompts extends Entity {
           ? null
           : this._searchPrompt(subject.spot)
       case "site":
-        return subject.site.isDestroyed ||
-          (!subject.site.needsWork && subject.site.kind !== "workbench")
-          ? null
-          : this._sitePrompt(subject.site)
+        return subject.site.isDestroyed ? null : this._sitePrompt(subject.site)
       case "teammate": {
         if (!subject.survivor.canAct) return null
         const prompt = this._teammatePrompt(subject.survivor)
@@ -579,25 +582,131 @@ export default class ActionPrompts extends Entity {
     })
   }
 
+  private _stashPrompt(site: Site): Prompt {
+    const stock = site.stock
+    const name = site.definition.displayName.toUpperCase()
+    const near = (survivor: Survivor) =>
+      dist(survivor.position, site.position) <= INTERACT_RANGE * 1.2
+    const members = this._members()
+    const actor =
+      members.find(({ survivor }) => survivor.selected && near(survivor)) ??
+      members.find(({ survivor }) => near(survivor))
+    const weight = stock ? stock.weight.toFixed(0) : "0"
+    const camp = this._world.camp
+    const row = (
+      text: string,
+      toStash: boolean,
+      keep: (item: ItemName) => boolean,
+    ): Option => ({
+      color: actor?.color ?? palette.muted,
+      actor: actor ? shortName(actor.survivor) : "",
+      text: actor ? text : `${text}: GET CLOSER`,
+      run: actor
+        ? () => camp.transfer(site, actor.survivor, toStash, keep)
+        : null,
+    })
+    const material = (item: ItemName) => items[item].category === "material"
+    const supplies = (item: ItemName) =>
+      items[item].category === "food" ||
+      items[item].category === "medical" ||
+      items[item].category === "ammo"
+    return {
+      key: "hover",
+      title: `${name} ${weight}/${site.definition.storage ?? 0} KG`,
+      titleColor: palette.active,
+      anchor: site.position,
+      options: [
+        row("STORE MATERIALS", true, material),
+        row("STORE EVERYTHING", true, () => true),
+        row("TAKE FOOD, CARE, AMMO", false, supplies),
+        row("TAKE MATERIALS", false, material),
+        ...this._menuSalvage(site),
+      ],
+    }
+  }
+
+  private _gardenPrompt(site: Site): Prompt {
+    const name = site.definition.displayName.toUpperCase()
+    const grown = Math.floor((site.growMs / GARDEN_GROW_MS) * 100)
+    return {
+      key: "hover",
+      title:
+        site.crops > 0 ? `${name}: ${site.crops} READY` : `${name}: ${grown}%`,
+      titleColor: site.crops > 0 ? palette.good : palette.muted,
+      anchor: site.position,
+      options: [
+        ...this._members().map(({ survivor, color }) => {
+          const near =
+            dist(survivor.position, site.position) <= INTERACT_RANGE * 1.2
+          return {
+            color,
+            actor: shortName(survivor),
+            text:
+              site.crops === 0
+                ? "NOTHING YET"
+                : near
+                  ? `HARVEST ${site.crops}`
+                  : "TOO FAR",
+            run:
+              near && site.crops > 0
+                ? () => this._world.camp.harvest(site, survivor)
+                : null,
+          }
+        }),
+        ...this._menuSalvage(site),
+      ],
+    }
+  }
+
   private _sitePrompt(site: Site): Prompt {
     const name = site.definition.displayName.toUpperCase()
-    if (!site.needsWork) {
+    if (!site.needsWork && site.stock) return this._stashPrompt(site)
+    if (!site.needsWork && site.definition.grows) {
+      return this._gardenPrompt(site)
+    }
+    if (!site.needsWork && site.kind !== "workbench") {
       return {
         key: "hover",
-        title: `${name}: CRAFT ${CRAFT_NAILS} NAILS`,
+        title: name,
+        titleColor: palette.muted,
+        anchor: site.position,
+        options: this._menuSalvage(site),
+      }
+    }
+    if (!site.needsWork) {
+      const members = this._members()
+      const near = (survivor: Survivor) =>
+        dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
+      const crafter =
+        members.find(({ survivor }) => survivor.selected && near(survivor)) ??
+        members.find(({ survivor }) => near(survivor)) ??
+        members[0]
+      return {
+        key: "hover",
+        title: `${name}: CRAFT`,
         titleColor: palette.active,
         anchor: site.position,
         options: [
-          ...this._members().map(({ survivor, color }) => {
-            const near =
-              dist(survivor.position, site.position) <= INTERACT_RANGE * 1.1
-            const scrap = survivor.bag.count("scrap") >= CRAFT_SCRAP_COST
+          ...recipeNames.map((recipe) => {
+            const definition = recipeCatalog[recipe]
+            const survivor = crafter?.survivor
+            const missing = survivor ? survivor.craftMissing(recipe) : []
+            const cost = Object.entries(definition.cost)
+              .map(
+                ([item, count]) =>
+                  `${count} ${items[item as ItemName].displayName}`,
+              )
+              .join(" + ")
+            const ready = survivor && near(survivor) && missing.length === 0
             return {
-              color,
-              actor: shortName(survivor),
-              text: !near ? "TOO FAR" : scrap ? "CRAFT NOW" : "NEEDS SCRAP",
-              run: near && scrap ? () => survivor.craft(site) : null,
-              quest: scrap ? undefined : () => this._world.trackCraftQuest(),
+              color: crafter?.color ?? palette.muted,
+              actor: survivor ? shortName(survivor) : "",
+              text: `${definition.displayName.toUpperCase()} (${cost.toUpperCase()})`,
+              run:
+                ready && survivor ? () => survivor.craft(site, recipe) : null,
+              quest: ready
+                ? undefined
+                : () => this._world.trackCraftQuest(recipe),
             }
           }),
           ...this._menuSalvage(site),
@@ -605,7 +714,7 @@ export default class ActionPrompts extends Entity {
       }
     }
     const verb = site.built ? "REPAIR" : "BUILD"
-    const options = this._members().map(({ survivor, color }) => {
+    const options: Option[] = this._members().map(({ survivor, color }) => {
       const refusal =
         survivor.workSite === site ? "WORKING" : survivor.workRefusal(site)
       const seconds = Math.ceil(
@@ -622,6 +731,22 @@ export default class ActionPrompts extends Entity {
             : undefined,
       }
     })
+    const helpers = this._members().filter(
+      ({ survivor }) => !survivor.selected && survivor.order.kind !== "build",
+    )
+    if (helpers.length > 0) {
+      options.push({
+        color: palette.active,
+        actor: "ALL",
+        text: "ORDER: BUILD THE CAMP PLAN",
+        run: () => {
+          for (const { survivor } of helpers) survivor.setOrder("build")
+          this._world.notify(
+            `${helpers.length} member(s) now work on the camp plan`,
+          )
+        },
+      })
+    }
     return {
       key: "hover",
       title: `${verb} THE ${name}`,

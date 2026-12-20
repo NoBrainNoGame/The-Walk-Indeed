@@ -450,3 +450,25 @@ export const CHATTER_QUIET_RADIUS = TILE_SIZE * 9
  */
 export const JEV_ENDPOINT = "/api/jev"
 export const JEV_TIMEOUT_MS = 6000
+
+/**
+ * A vegetable patch gives GARDEN_YIELD vegetables every GARDEN_GROW_MS (x
+ * GARDEN_FARMING_SPEED faster when a member knows farming), up to
+ * GARDEN_MAX_CROPS waiting to be picked.
+ */
+export const GARDEN_GROW_MS = 150_000
+export const GARDEN_YIELD = 2
+export const GARDEN_MAX_CROPS = 6
+export const GARDEN_FARMING_SPEED = 2
+
+/**
+ * A stash counts in the bags of troop members this close to it.
+ */
+export const STASH_REACH = TILE_SIZE * CAMP_RADIUS_TILES * 3
+
+/**
+ * Order "Build the camp plan": sites farther than this are ignored; what
+ * is missing is said at most every PLAN_WARN_MS.
+ */
+export const PLAN_SITE_REACH = TILE_SIZE * 40
+export const PLAN_WARN_MS = 45_000

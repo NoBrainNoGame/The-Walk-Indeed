@@ -721,6 +721,68 @@ def campfire(frame: int) -> Image.Image:
     return with_shadow(image, 9)
 
 
+def gate() -> Image.Image:
+    """A swinging plank gate between two posts: the troop opens it, the
+    dead have to break it."""
+    image = canvas(GRID, 32)
+    for x in (1, 21):
+        box(image, x, 4, x + 2, 31, PLANK_DARK)
+        box(image, x, 4, x + 2, 5, PLANK_LIGHT)
+    for y in range(8, 28, 5):
+        plank_h(image, 4, 19, y, 4)
+    for i in range(15):
+        image.putpixel((4 + i, 28 - i), PLANK_DARK)
+    for y in (12, 24):
+        box(image, 3, y, 5, y + 1, METAL)
+    box(image, 15, 18, 17, 19, METAL)
+    image.putpixel((16, 18), NAIL)
+    return outline(image)
+
+
+def stash() -> Image.Image:
+    """The camp's storage: a big reinforced chest with a padlock."""
+    image = canvas(GRID, 24)
+    box(image, 2, 7, 21, 21, PLANK_DARK)
+    box(image, 3, 8, 20, 20, PLANK)
+    for y in (11, 15, 19):
+        box(image, 3, y, 20, y, PLANK_DARK)
+    box(image, 2, 7, 21, 9, METAL)
+    box(image, 2, 7, 21, 7, METAL_DARK)
+    for x in (2, 21):
+        box(image, x, 7, x, 21, METAL_DARK)
+    box(image, 10, 10, 13, 14, METAL)
+    box(image, 11, 12, 12, 13, OUTLINE)
+    box(image, 10, 9, 13, 9, METAL_DARK)
+    return with_shadow(image, 9)
+
+
+GARDEN_SOIL = rgb("#3a2a24")
+GARDEN_SOIL_LIGHT = rgb("#4e3a30")
+SPROUT = rgb("#5aa04a")
+SPROUT_DARK = rgb("#3a6e34")
+PUMPKIN = rgb("#d07a30")
+
+
+def garden(stage: int) -> Image.Image:
+    """Rows of a vegetable patch: freshly sown, growing, ready to pick."""
+    image = canvas(GRID, GRID)
+    box(image, 1, 3, 22, 22, PLANK_DARK)
+    box(image, 2, 4, 21, 21, GARDEN_SOIL)
+    for y in (7, 12, 17):
+        box(image, 3, y, 20, y + 1, GARDEN_SOIL_LIGHT)
+        for x in range(4, 20, 4):
+            if stage == 0:
+                image.putpixel((x, y), SPROUT_DARK)
+            elif stage == 1:
+                box(image, x, y - 2, x, y, SPROUT)
+                image.putpixel((x - 1, y - 1), SPROUT_DARK)
+                image.putpixel((x + 1, y - 2), SPROUT_DARK)
+            else:
+                box(image, x - 1, y - 3, x + 1, y - 1, SPROUT)
+                box(image, x - 1, y, x + 1, y + 1, PUMPKIN)
+    return outline(image)
+
+
 def site() -> Image.Image:
     image = canvas(GRID, 24)
     for i in range(24):
@@ -809,6 +871,11 @@ TILES: dict[str, Callable[[], Image.Image]] = {
     "plank-wall": plank_wall,
     "watchtower": watchtower,
     "workbench": workbench,
+    "gate": gate,
+    "stash": stash,
+    "garden-0": lambda: garden(0),
+    "garden-1": lambda: garden(1),
+    "garden-2": lambda: garden(2),
     "campfire-0": lambda: campfire(0),
     "campfire-1": lambda: campfire(1),
     "site": site,

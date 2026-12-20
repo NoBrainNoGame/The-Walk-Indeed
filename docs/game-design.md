@@ -144,7 +144,7 @@ Légende :
 - `[~]` **États exclusifs des personnages (gestion de troupe)** :
   - `[x]` **Veille ciblée** (*Watch a direction*) : le survivant reste à son poste, regarde l'une des 8 directions et détecte les zombies jusqu'à `WATCH_CONE_RADIUS` (11 tuiles) dans un cône de ±`WATCH_CONE_HALF_ANGLE` (40°), en plus de sa vigilance normale (5 tuiles tout autour). Le cône est dessiné au sol en jaune.
   - `[x]` **Veille globale (360°)** (*Watch all around*) : rayon plus court (`WATCH_ALL_AROUND_RADIUS`, 7 tuiles), le guetteur tourne la tête toutes les 1,5 s. Cercle jaune au sol.
-  - `[ ]` **Construction** : bâtir ou réparer des structures du camp (reportée en phase 5 avec le camp).
+  - `[x]` **Construction** : bâtir ou réparer des structures du camp (tâche `build`, ordre *Build the camp plan*, cf. 6).
   - *Contrainte tactique* : un personnage en veille ne peut pas construire en même temps (nécessite au moins 2–3 survivants pour sécuriser un chantier).
   - Un guetteur riposte depuis son poste : au corps-à-corps il ne s'en éloigne pas de plus de `ANCHOR_LEASH` (3 tuiles) ; avec une arme à feu il tire depuis sa position.
 - `[x]` **Ordres individuels** (`src/data/orders.ts`, `Survivor.setOrder`) : *No order* (préférences seules), *Follow the leader*, *Hold position* (poste marqué d'un carré jaune), *Watch a direction*, *Watch all around*, *Search the area* (fouille un à un les meubles non ouverts à moins de 10 tuiles du point d'ordre, puis repasse sans ordre), *Medic* (soigne en priorité les coéquipiers : amputation si lame, hémorragie si formé, soins si PV < 60 % et fournitures), *Take a lesson*. L'ordre est ancré là où il est donné. `[ ]` À venir : aller à un point précis, escorter.
@@ -210,9 +210,14 @@ Légende :
   | Batte de baseball | melee | 55 | 64 px | 800 ms | `fight` (1) |
   | Machette | melee, tranchante | 50 | 56 px | 600 ms | `fight` (1) |
   | Hache | melee, tranchante, 2 mains | 80 | 64 px | 1000 ms | `fight` (1) |
+  | Pied-de-biche | melee | 45 | 56 px | 650 ms | `fight` (1) |
+  | Lance | melee, tranchante, 2 mains | 45 | 96 px (allonge) | 700 ms | `fight` (1) |
   | Pistolet | firearm | 100 | 480 px | 400 ms | `shot` (10) |
+  | Arbalète | firearm **silencieuse**, 2 mains | 120 | 420 px | 1400 ms | `bowShot` (1,2) |
+  | Fusil à pompe | firearm, 5 plombs (dispersion 22°), 2 mains | 45 par plomb | 260 px | 1100 ms | `blast` (13) |
+  | Carabine de chasse | firearm, 2 mains | 170 | 900 px | 1300 ms | `blast` (13) |
 
-  Le couteau est tranchant, la batte se tient à deux mains. Les armes **tranchantes** permettent d'amputer ; les armes **à deux mains** sont inutilisables après la perte d'un bras. Le pistolet consomme l'objet `pistolAmmo`.
+  Le couteau est tranchant, la batte se tient à deux mains. Les armes **tranchantes** permettent d'amputer ; les armes **à deux mains** sont inutilisables après la perte d'un bras. Le pistolet consomme `pistolAmmo`, l'arbalète des carreaux (`bolts`), le fusil à pompe des cartouches (`shells`), la carabine `rifleAmmo`. Chaque plomb du fusil à pompe a sa propre dispersion et ses dégâts (pas de tir à la tête). L'**arbalète** est l'arme du protocole de survie : presque sans bruit, les suiveurs (attitudes *protocole* et *discret*) s'en servent même quand les armes à feu bruyantes leur sont interdites. Butin : pied-de-biche, lance et carreaux dans les caisses ; fusil à pompe et cartouches au commissariat et à la ferme ; carabine, munitions et arbalète à l'avant-poste (plus rarement à la ferme). Icônes dans `tools/sprites/fx.py`.
 
 - `[x]` **Équipement de départ** (inventaire des presets, `items`) : Nick Grimes couteau, pistolet, 15 balles, 2 bandages, 1 conserve ; Charles Grimes couteau, 2 chips ; Larry Dixon batte, 1 conserve, 20 clous. Les armes utilisables sont celles de l'inventaire, plus les poings en dernier recours ; `R` / `Y` passe à la suivante.
 - `[x]` **Combat** :
@@ -226,10 +231,15 @@ Légende :
     | Machette | dextérité 40 %, combat rapproché 40 %, force 20 % |
     | Hache | force 70 %, combat rapproché 30 % |
     | Pistolet | maniement des armes à feu 60 %, dextérité 40 % |
+    | Pied-de-biche | force 50 %, combat rapproché 50 % |
+    | Lance | dextérité 50 %, combat rapproché 30 %, force 20 % |
+    | Arbalète | maniement des armes à feu 40 %, dextérité 60 % |
+    | Fusil à pompe | maniement des armes à feu 50 %, force 50 % |
+    | Carabine | maniement des armes à feu 70 %, dextérité 30 % |
 
   - **Corps-à-corps** (maintenir `E` / `A`) : frappe la cible la plus proche dans un arc de 120° devant le survivant, sinon la plus proche à portée (le survivant se tourne vers elle). Chance de toucher de 55 % à 95 % et dégâts ×0,5 à ×1,5 selon la compétence (`MELEE_HIT_CHANCE_RANGE`, `MELEE_DAMAGE_FACTOR_RANGE`) ; un coup raté ne fait rien (« Missed »).
   - **Pas de tir dans le vide** : une arme à feu ne tire **que sur une cible**. Avec `E` / `A`, le survivant vise la meilleure cible visible à portée avec une ligne de tir dégagée (de préférence devant lui, sinon la plus proche) ; sans cible, rien ne part (« No target in sight ») et aucune balle n'est consommée. Une cible hors de portée (« Too far ») ou derrière un mur (« No line of fire ») est refusée.
-  - **Cibles valides** (`AttackTarget`) : `[x]` zombies visibles, `[x]` corps de survivants qui vont se relever ; `[ ]` humains hostiles (phase 6), barils de pétrole, véhicules et autres objets destructibles (à venir).
+  - **Cibles valides** (`AttackTarget`) : `[x]` zombies visibles, `[x]` corps de survivants qui vont se relever ; `[x]` humains hostiles (inconnus agressifs, pillards) ; `[ ]` barils de pétrole, véhicules et autres objets destructibles (à venir).
   - **Arme à feu** (un tir par appui) : tir en ligne droite vers la cible ; **la balle traverse les corps** alignés (tolérance ½ tuile) jusqu'à `BULLET_MAX_PIERCE` = 4 corps ou au premier mur ; elle **traverse et brise les fenêtres** sur son chemin (« NO LINE OF FIRE » n'apparaît plus derrière une fenêtre). Chaque corps touché est une balle dans la tête avec `headshotChance` = 20 % + 40 % × compétence (tête qui explose, mort) ; sinon il encaisse les dégâts réduits de ×`BULLET_PIERCE_DAMAGE_FACTOR` = 0,65 par corps déjà traversé et une **plaie de sortie** gicle dans l'axe de la balle (`Effects.exitWound` : deux giclées et une flaque derrière lui). Chaque tir consomme une balle et laisse une trace visible. Le tir dévie au hasard de ± la dispersion de l'arme (14° pour le pistolet), réduite jusqu'à 10 % (`MIN_SPREAD_SHARE`) par la compétence : plus la cible est loin, plus ça compte. Le bruit (`shot`, volume 10) attire la horde.
   - **Tir à la souris** : cliquer une cible valide (à `CLICK_TARGET_RADIUS` près) l'attaque. Avec une arme de mêlée et la cible à portée, le survivant frappe ; sinon il dégaine son arme à feu chargée et tire sur elle. **Cliquer le sol ne fait rien.** Le curseur devient une croix de visée uniquement au survol d'une cible.
   - Les cibles valides sont les zombies et les corps de survivants à terre qui vont se relever (cf. destruction du cerveau).
@@ -282,7 +292,7 @@ Légende :
 - `[x]` **Sac commun** (`src/world/sharedBag.ts` + tests, `Survival.bagOf`, `Survivor.bag`) : les membres de la troupe **proches les uns des autres** (à moins de `SHARED_BAG_RADIUS` = 4 tuiles, de proche en proche) mettent leurs sacs en commun. Construire, réparer, fabriquer des clous, manger, se soigner ou soigner, amputer (lame), recharger une arme à feu, réparer ou ravitailler un véhicule puisent dans ce sac commun, d'abord dans le sac de celui qui agit puis chez les plus proches. Un membre qui **s'éloigne du groupe** n'a plus que son propre sac. Les armes en main, le poids et la fouille restent personnels. Le HUD affiche alors `BAG x3` avec le total des objets du groupe (le poids reste celui du survivant).
 - `[x]` **Faim** : la satiété (0-100) baisse de `HUNGER_PER_MINUTE` = 8 points par minute, ×0,75 à ×1,25 selon `metabolism` (un métabolisme élevé résiste mieux à l'infection mais mange plus). « Hungry » sous `HUNGRY_THRESHOLD` = 30 ; à 0, le survivant perd `STARVATION_DAMAGE_PER_MINUTE` = 10 PV par minute et finit par mourir (puis se relever). `A` / `LB` mange l'aliment qui comble le mieux la faim sans gaspiller.
 - `[x]` **Soins** : `C` / `RB` traite le problème le plus urgent : amputer, sinon stopper une hémorragie, sinon soigner les PV avec le meilleur objet médical disponible.
-- `[x]` **Matériaux** : planches, clous et ferraille servent à construire et réparer (Larry part avec 4 planches et 20 clous). `[ ]` Soif, cuisine, chasse.
+- `[x]` **Matériaux** : planches, clous et ferraille servent à construire et réparer (Larry part avec 4 planches et 20 clous). `[~]` Culture (potager, cf. 6) ; `[ ]` Soif, cuisine, chasse.
 - `[x]` **Démolition et récupération** (`src/world/salvage.ts`, tâche `salvage`) : **tout ce qui est construit peut être démonté**, par le **menu clic droit** (`TAKE APART THE …` avec ce que ça rapporte, une option par membre de la troupe ; cliquer sur le haut d'un mur ou d'un arbre vise aussi la case du dessous). Le survivant va à côté, travaille sans bouger (bruit répété comme un chantier, `TAKING APART… x%` dans le HUD, se déplacer annule), puis la case est **vidée pour de bon** et les matériaux vont dans son sac (le surplus trop lourd est perdu) :
   - **Maisons** : un **mur** (9 s → 2 planches, 4 clous) ou une **fenêtre** (6 s → 1 planche, 1 ferraille) devient du plancher : on peut ouvrir une brèche, agrandir une pièce, réaménager une maison. Les murs voisins se raccordent à nouveau (autotiles redessinés).
   - **Meubles** (déjà fouillés, sinon « Search it first ») : armoire (2 planches, 3 clous), frigo (3 ferrailles, 1 pièce détachée), caisse (1 planche, 2 clous), plus ce qu'il restait dedans. **Arbres** et sapins : 3 planches (12 s). Les rochers ne se démontent pas.
@@ -300,11 +310,19 @@ Légende :
     | Mur de planches | 3 planches, 6 clous, 1 ferraille | 300 | 10 s | oui | oui | ingénierie ou mécanique |
     | Poste de guet | 6 planches, 10 clous, 2 ferraille | 200 | 16 s | oui | non | ingénierie ou mécanique |
     | Atelier | 4 planches, 6 clous, 2 ferraille | 150 | 10 s | oui | non | aucune (×1,5 plus vite avec mécanique ou ingénierie) |
+    | Porte | 3 planches, 4 clous, 1 ferraille | 220 | 8 s | sauf pour la troupe | non | — |
+    | Réserve | 4 planches, 4 clous | 150 | 7 s | oui | non | — |
+    | Potager | 2 planches | 60 | 5 s | non | non | — |
 
   - Ingénieurs et membres qui ont la connaissance requise construisent ×`BUILD_KNOWLEDGE_SPEED` = 1,5 plus vite. Une structure bâtie bloque le passage et les tirs (et la vue pour les murs) : elle compte dans le pathfinding des survivants ; les personnages sur la case sont poussés à côté.
   - **Zombies contre structures** : les zombies ne contournent pas le camp, ils foncent droit sur leur cible ; bloqués par une structure, ils la frappent (`ZOMBIE_STRUCTURE_DAMAGE` = 10 par coup, cadence d'attaque des zombies), éclats de bois, flash rouge et barre de PV. À 0 PV la structure est détruite.
   - **Réparation** : survoler une structure abîmée → `REPAIR` par membre (`REPAIR_COST` = 1 planche, `REPAIR_MS` = 3 s, rend tous les PV).
-  - **Atelier** : survoler un atelier → `CRAFT 6 NAILS` (1 ferraille → `CRAFT_NAILS` = 6 clous en `CRAFT_MS` = 3 s, à portée).
+  - **Atelier et recettes** (`src/data/recipes.ts`) : survoler un atelier → une ligne par recette pour le membre à portée (l'incarné d'abord) : **6 clous** (1 ferraille, 3 s), **5 carreaux d'arbalète** (1 planche + 2 clous, 4 s), **lance** (1 planche + 1 ferraille, 6 s). Les matériaux viennent du sac commun et sont rendus si le travail est interrompu ; une recette impossible ouvre sa quête.
+  - **Plans sur plusieurs cases** : en mode construction, **glisser** trace un plan : une **ligne** dans l'axe le plus long, ou le **contour d'un rectangle** si le glisser couvre les deux axes (une enceinte), prévisualisé case par case (vert : posable, rouge : refusé) (`src/world/blueprint.ts` + tests, `Survival.planStructures`). Chaque case devient un chantier qui **ne se perd jamais** : il reste jusqu'à ce qu'il soit bâti ou démonté, se sauvegarde, et n'importe quel membre peut y travailler quand on veut. Un chantier pas encore commencé (non payé) peut être remplacé par une autre structure (poser une porte dans un mur prévu).
+  - **Ordre *Build the camp plan*** (`build`, planificateur ou bulle d'un chantier : `ALL · ORDER: BUILD THE CAMP PLAN`) : le membre travaille, l'un après l'autre, sur le chantier le plus proche (à moins de `PLAN_SITE_REACH` = 40 tuiles) qu'il peut payer avec son sac commun, réserve comprise ; quand plus rien n'est possible il dit ce qui manque (au plus toutes les `PLAN_WARN_MS` = 45 s, avec une quête) et reprend son comportement par défaut, puis repart dès que les matériaux arrivent.
+  - **Porte** (`gate`, 3 planches, 4 clous, 1 ferraille, 220 PV) : **s'ouvre pour la troupe** (déplacements et chemins, `Terrain.troopPass`), reste fermée pour les zombies et les inconnus, qui doivent la casser.
+  - **Réserve** (`stash`, 4 planches, 4 clous, 150 PV, 80 kg) : son stock compte dans le **sac commun** de tout membre à moins de `STASH_REACH` (15 tuiles, tout le camp) : les constructions, l'atelier, les repas et les soins y puisent. Bulle : `STORE MATERIALS`, `STORE EVERYTHING` (sauf l'arme en main), `TAKE FOOD, CARE, AMMO`, `TAKE MATERIALS`. Le stock est sauvegardé.
+  - **Potager** (`garden`, 2 planches, 60 PV, ne bloque pas) : donne `GARDEN_YIELD` = 2 **légumes** (+25 de satiété) toutes les `GARDEN_GROW_MS` = 2 min 30 (×2 plus vite si un membre connaît l'agriculture), jusqu'à 6 en attente ; trois stades visibles (semis, pousses, légumes mûrs). Bulle `HARVEST n`. Première nourriture **renouvelable** du jeu ; croissance sauvegardée.
   - **Poste de guet** : les survivants à moins de `WATCHTOWER_REACH` (1,6 tuile) voient `WATCHTOWER_VISION_BONUS_TILES` = 7 tuiles plus loin.
   - Bulles au survol d'un chantier : `BUILD 6S` (durée pour ce membre) ou le refus (`NEEDS ENGINEERING`, `NEEDS 2 PLANKS`).
   - Les structures et chantiers sont sauvegardés (cf. 3, persistance différentielle).

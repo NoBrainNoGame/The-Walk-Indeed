@@ -126,7 +126,7 @@
         "h": 16
       }
     },
-    "icons-cannedFood": {
+    "icons-crowbar": {
       "frame": {
         "x": 0,
         "y": 112,
@@ -144,7 +144,7 @@
         "h": 16
       }
     },
-    "icons-chips": {
+    "icons-spear": {
       "frame": {
         "x": 0,
         "y": 128,
@@ -162,7 +162,7 @@
         "h": 16
       }
     },
-    "icons-soda": {
+    "icons-crossbow": {
       "frame": {
         "x": 0,
         "y": 144,
@@ -180,7 +180,7 @@
         "h": 16
       }
     },
-    "icons-bandage": {
+    "icons-shotgun": {
       "frame": {
         "x": 0,
         "y": 160,
@@ -198,7 +198,7 @@
         "h": 16
       }
     },
-    "icons-medkit": {
+    "icons-rifle": {
       "frame": {
         "x": 0,
         "y": 176,
@@ -216,7 +216,7 @@
         "h": 16
       }
     },
-    "icons-planks": {
+    "icons-shells": {
       "frame": {
         "x": 0,
         "y": 192,
@@ -234,7 +234,7 @@
         "h": 16
       }
     },
-    "icons-nails": {
+    "icons-rifleAmmo": {
       "frame": {
         "x": 0,
         "y": 208,
@@ -252,7 +252,7 @@
         "h": 16
       }
     },
-    "icons-scrap": {
+    "icons-bolts": {
       "frame": {
         "x": 0,
         "y": 224,
@@ -270,7 +270,7 @@
         "h": 16
       }
     },
-    "icons-fuel": {
+    "icons-vegetables": {
       "frame": {
         "x": 0,
         "y": 240,
@@ -288,7 +288,7 @@
         "h": 16
       }
     },
-    "icons-spareParts": {
+    "icons-cannedFood": {
       "frame": {
         "x": 0,
         "y": 256,
@@ -306,7 +306,7 @@
         "h": 16
       }
     },
-    "icons-heart": {
+    "icons-chips": {
       "frame": {
         "x": 0,
         "y": 272,
@@ -324,7 +324,7 @@
         "h": 16
       }
     },
-    "icons-food": {
+    "icons-soda": {
       "frame": {
         "x": 0,
         "y": 288,
@@ -342,7 +342,7 @@
         "h": 16
       }
     },
-    "icons-clock": {
+    "icons-bandage": {
       "frame": {
         "x": 0,
         "y": 304,
@@ -360,7 +360,7 @@
         "h": 16
       }
     },
-    "icons-skull": {
+    "icons-medkit": {
       "frame": {
         "x": 0,
         "y": 320,
@@ -378,7 +378,7 @@
         "h": 16
       }
     },
-    "icons-zombie": {
+    "icons-planks": {
       "frame": {
         "x": 0,
         "y": 336,
@@ -396,7 +396,7 @@
         "h": 16
       }
     },
-    "icons-bag": {
+    "icons-nails": {
       "frame": {
         "x": 0,
         "y": 352,
@@ -414,7 +414,7 @@
         "h": 16
       }
     },
-    "icons-bite": {
+    "icons-scrap": {
       "frame": {
         "x": 0,
         "y": 368,
@@ -432,7 +432,7 @@
         "h": 16
       }
     },
-    "icons-blood": {
+    "icons-fuel": {
       "frame": {
         "x": 0,
         "y": 384,
@@ -450,7 +450,7 @@
         "h": 16
       }
     },
-    "icons-bone": {
+    "icons-spareParts": {
       "frame": {
         "x": 0,
         "y": 400,
@@ -468,7 +468,7 @@
         "h": 16
       }
     },
-    "icons-panic": {
+    "icons-heart": {
       "frame": {
         "x": 0,
         "y": 416,
@@ -486,7 +486,7 @@
         "h": 16
       }
     },
-    "icons-fight": {
+    "icons-food": {
       "frame": {
         "x": 0,
         "y": 432,
@@ -504,7 +504,7 @@
         "h": 16
       }
     },
-    "icons-task": {
+    "icons-clock": {
       "frame": {
         "x": 0,
         "y": 448,
@@ -522,7 +522,7 @@
         "h": 16
       }
     },
-    "icons-watch": {
+    "icons-skull": {
       "frame": {
         "x": 0,
         "y": 464,
@@ -540,7 +540,7 @@
         "h": 16
       }
     },
-    "icons-medic": {
+    "icons-zombie": {
       "frame": {
         "x": 0,
         "y": 480,
@@ -558,7 +558,7 @@
         "h": 16
       }
     },
-    "icons-learn": {
+    "icons-bag": {
       "frame": {
         "x": 0,
         "y": 496,
@@ -576,7 +576,7 @@
         "h": 16
       }
     },
-    "icons-follow": {
+    "icons-bite": {
       "frame": {
         "x": 0,
         "y": 512,
@@ -594,7 +594,7 @@
         "h": 16
       }
     },
-    "icons-hold": {
+    "icons-blood": {
       "frame": {
         "x": 0,
         "y": 528,
@@ -612,7 +612,7 @@
         "h": 16
       }
     },
-    "icons-search": {
+    "icons-bone": {
       "frame": {
         "x": 0,
         "y": 544,
@@ -630,7 +630,7 @@
         "h": 16
       }
     },
-    "icons-zzz": {
+    "icons-panic": {
       "frame": {
         "x": 0,
         "y": 560,
@@ -648,7 +648,7 @@
         "h": 16
       }
     },
-    "icons-auto": {
+    "icons-fight": {
       "frame": {
         "x": 0,
         "y": 576,
@@ -666,7 +666,7 @@
         "h": 16
       }
     },
-    "icons-pause": {
+    "icons-task": {
       "frame": {
         "x": 0,
         "y": 592,
@@ -684,7 +684,7 @@
         "h": 16
       }
     },
-    "icons-weight": {
+    "icons-watch": {
       "frame": {
         "x": 0,
         "y": 608,
@@ -702,10 +702,172 @@
         "h": 16
       }
     },
-    "icons-lesson": {
+    "icons-medic": {
       "frame": {
         "x": 0,
         "y": 624,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-learn": {
+      "frame": {
+        "x": 0,
+        "y": 640,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-follow": {
+      "frame": {
+        "x": 0,
+        "y": 656,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-hold": {
+      "frame": {
+        "x": 0,
+        "y": 672,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-search": {
+      "frame": {
+        "x": 0,
+        "y": 688,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-zzz": {
+      "frame": {
+        "x": 0,
+        "y": 704,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-auto": {
+      "frame": {
+        "x": 0,
+        "y": 720,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-pause": {
+      "frame": {
+        "x": 0,
+        "y": 736,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-weight": {
+      "frame": {
+        "x": 0,
+        "y": 752,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      }
+    },
+    "icons-lesson": {
+      "frame": {
+        "x": 0,
+        "y": 768,
         "w": 16,
         "h": 16
       },
@@ -742,6 +904,33 @@
     ],
     "pistolAmmo": [
       "icons-pistolAmmo"
+    ],
+    "crowbar": [
+      "icons-crowbar"
+    ],
+    "spear": [
+      "icons-spear"
+    ],
+    "crossbow": [
+      "icons-crossbow"
+    ],
+    "shotgun": [
+      "icons-shotgun"
+    ],
+    "rifle": [
+      "icons-rifle"
+    ],
+    "shells": [
+      "icons-shells"
+    ],
+    "rifleAmmo": [
+      "icons-rifleAmmo"
+    ],
+    "bolts": [
+      "icons-bolts"
+    ],
+    "vegetables": [
+      "icons-vegetables"
     ],
     "cannedFood": [
       "icons-cannedFood"
@@ -848,7 +1037,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 16,
-      "h": 640
+      "h": 784
     },
     "scale": "1"
   }

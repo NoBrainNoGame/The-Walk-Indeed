@@ -22,6 +22,8 @@ import {
   PANIC_DURATION_MS,
   PANIC_RADIUS,
   PLAN_MOVE_ARRIVE,
+  PLAN_SITE_REACH,
+  PLAN_WARN_MS,
   PROTOCOL_CROWD,
   PROTOCOL_CROWD_RADIUS,
   PROTOCOL_DANGER_RADIUS,
@@ -40,6 +42,7 @@ import {
 } from "../utils/constants.ts"
 import { angleBetween, dist } from "../utils/math.ts"
 import { randomInRange } from "../utils/random.ts"
+import type { Site } from "./Camp.ts"
 import { weaponSkill } from "./combat.ts"
 import type Survivor from "./Survivor.ts"
 import type { ContainerSpot } from "./Terrain.ts"
@@ -72,6 +75,7 @@ export default class SurvivorBrain {
   private _wanderCooldownMs = 0
   private _lookAroundMs = 0
   private _searchSpot: ContainerSpot | null = null
+  private _planWarnAt = 0
 
   public constructor(
     private readonly _survivor: Survivor,
@@ -577,8 +581,9 @@ export default class SurvivorBrain {
     const survivor = this._survivor
     if (!survivor.preferences.firearms) return null
     const attitude = survivor.preferences.attitude
-    if (attitude === "stealthy") return null
-    if (attitude === "protocol" && !allowed) return null
+    if ((attitude === "stealthy" || attitude === "protocol") && !allowed) {
+      return survivor.loadedSilentWeapon
+    }
     return survivor.loadedFirearm
   }
 
@@ -677,10 +682,63 @@ export default class SurvivorBrain {
       case "learn":
         this._learn()
         return
+      case "build":
+        if (!this._buildPlan()) this._behave()
+        return
       case "none":
         this._behave()
         return
     }
+  }
+
+  /**
+   * Works on the camp plan: the nearest site to build or repair that this
+   * member can pay for (its bag, the troop around, the stash). Says once
+   * a while what is missing when nothing can go on.
+   */
+  private _buildPlan(): boolean {
+    const survivor = this._survivor
+    const current = survivor.workSite
+    if (current?.needsWork && !current.isDestroyed) {
+      this._goal = null
+      return true
+    }
+    let best: Site | null = null
+    let bestDistance = PLAN_SITE_REACH
+    let blocked: Site | null = null
+    for (const site of this._world.camp.sites) {
+      if (site.isDestroyed || !site.needsWork) continue
+      const distance = dist(survivor.position, site.position)
+      if (distance > PLAN_SITE_REACH) continue
+      if (survivor.workRefusal(site)) {
+        blocked ??= site
+        continue
+      }
+      if (distance < bestDistance) {
+        best = site
+        bestDistance = distance
+      }
+    }
+    if (!best) {
+      if (blocked && this._world.time >= this._planWarnAt) {
+        this._planWarnAt = this._world.time + PLAN_WARN_MS
+        survivor.notify(
+          `Camp plan: ${survivor.workRefusal(blocked)?.toLowerCase()}`,
+          true,
+        )
+        this._world.trackQuest(
+          survivor.workHelp(blocked, survivor.workRefusal(blocked) ?? ""),
+        )
+      }
+      return false
+    }
+    if (bestDistance <= INTERACT_RANGE * 0.95) {
+      this._goal = null
+      survivor.startWork(best)
+    } else {
+      this._goal = { point: best.position, arrive: INTERACT_RANGE * 0.7 }
+    }
+    return true
   }
 
   private _behave(): void {

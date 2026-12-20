@@ -155,6 +155,13 @@ export const sfx = {
     noise(context, out, "lowpass", 1200, 300, 0.5, time + 0.05, 0.9, 0.18, 0.04)
   },
 
+  bow(place: SoundPlace): void {
+    const v = voice(place, 0.5, 0.3)
+    if (!v) return
+    tone(v.context, v.out, "triangle", vary(420), 180, v.time, 0.12, 0.5)
+    noise(v.context, v.out, "highpass", 2600, 1800, 1.2, v.time, 0.06, 0.25)
+  },
+
   dryFire(place: SoundPlace): void {
     const v = voice(place, 0.6, 0.1)
     if (!v) return

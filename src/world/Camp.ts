@@ -7,6 +7,7 @@ import {
 } from "pixi.js"
 import { sfx } from "../audio/sfx.ts"
 import Entity from "../core/Entity.ts"
+import type { ItemName } from "../data/items.ts"
 import {
   type StructureName,
   structureCatalog,
@@ -18,12 +19,18 @@ import {
   CAMP_RADIUS_TILES,
   CHARACTER_COLLISION_HALF_SIZE,
   CHARACTER_COLLISION_OFFSET_Y,
+  GARDEN_FARMING_SPEED,
+  GARDEN_GROW_MS,
+  GARDEN_MAX_CROPS,
+  GARDEN_YIELD,
   REPAIR_MS,
   TILE_SIZE,
   WATCHTOWER_REACH,
 } from "../utils/constants.ts"
 import { dist } from "../utils/math.ts"
 import { isAreaFree } from "./collision.ts"
+import Inventory from "./Inventory.ts"
+import type Survivor from "./Survivor.ts"
 
 const DAMAGE_FLASH_MS = 150
 
@@ -45,6 +52,15 @@ export class Site {
   public repairing = false
   public isDestroyed = false
   public flashMs = 0
+  /**
+   * A stash's stock.
+   */
+  public stock: Inventory | null = null
+  /**
+   * A garden: growth towards the next harvest (ms) and vegetables ready.
+   */
+  public growMs = 0
+  public crops = 0
   public readonly position: PointData
 
   public constructor(
@@ -87,6 +103,9 @@ export type SiteSave = {
   progressMs: number
   paid: boolean
   repairing: boolean
+  stock?: [ItemName, number][]
+  growMs?: number
+  crops?: number
 }
 
 type SiteView = { sprite: Sprite; site: Site }
@@ -110,7 +129,8 @@ export default class Camp extends Entity {
     this._world.terrain.structures = {
       isSolidTile: (tx, ty) => {
         const site = this._sites.get(key(tx, ty))
-        return site?.built === true && site.definition.solid
+        if (site?.built !== true || !site.definition.solid) return false
+        return !(site.definition.troopPasses && this._world.terrain.troopPass)
       },
       isOpaqueTile: (tx, ty) => {
         const site = this._sites.get(key(tx, ty))
@@ -172,8 +192,81 @@ export default class Camp extends Entity {
     this._world.floorEffectsStage.addChild(this._bars)
   }
 
+  /**
+   * Built stashes within `radius` of a point.
+   */
+  public stashesNear(point: PointData, radius: number): Site[] {
+    const found: Site[] = []
+    for (const site of this._sites.values()) {
+      if (site.stock && dist(site.position, point) <= radius) found.push(site)
+    }
+    return found
+  }
+
+  /**
+   * Moves what `keep` accepts between a survivor's bag and a stash;
+   * returns the number of items moved.
+   */
+  public transfer(
+    site: Site,
+    survivor: Survivor,
+    toStash: boolean,
+    keep: (item: ItemName) => boolean,
+  ): number {
+    const stock = site.stock
+    if (!stock) return 0
+    const from = toStash ? survivor.inventory : stock
+    const to = toStash ? stock : survivor.inventory
+    let moved = 0
+    for (const [item, count] of from.entries()) {
+      if (!keep(item)) continue
+      if (toStash && item === survivor.weaponItem) continue
+      const added = to.add(item, count)
+      from.remove(item, added)
+      moved += added
+    }
+    if (moved > 0) sfx.pickup()
+    survivor.notify(
+      moved > 0
+        ? `${toStash ? "Stored" : "Took"} ${moved} items`
+        : toStash
+          ? "Nothing to store"
+          : "Nothing to take (or bag full)",
+    )
+    return moved
+  }
+
+  /**
+   * Picks the vegetables of a garden into `survivor`'s bag.
+   */
+  public harvest(site: Site, survivor: Survivor): number {
+    if (site.crops <= 0) return 0
+    const added = survivor.inventory.add("vegetables", site.crops)
+    site.crops -= added
+    if (added > 0) {
+      sfx.pickup()
+      survivor.notify(`+${added} Vegetables`)
+      this._refresh(site)
+    } else survivor.notify("Bag full")
+    return added
+  }
+
   public override onUpdate(ticker: Ticker): void {
     const bars = this._bars.clear()
+    for (const site of this._sites.values()) {
+      if (!site.built || !site.definition.grows) continue
+      if (site.crops >= GARDEN_MAX_CROPS) continue
+      const farmer = this._world.survivors.some(
+        (member) => member.isAlive && member.knowledges.has("farming"),
+      )
+      const before = this._gardenStage(site)
+      site.growMs += ticker.deltaMS * (farmer ? GARDEN_FARMING_SPEED : 1)
+      if (site.growMs >= GARDEN_GROW_MS) {
+        site.growMs = 0
+        site.crops = Math.min(GARDEN_MAX_CROPS, site.crops + GARDEN_YIELD)
+      }
+      if (this._gardenStage(site) !== before) this._refresh(site)
+    }
     for (const { sprite, site } of this._views.values()) {
       if (sprite instanceof AnimatedSprite) sprite.update(ticker)
       if (site.flashMs > 0) {
@@ -298,6 +391,9 @@ export default class Camp extends Entity {
     }
     site.built = true
     site.health = site.maxHealth
+    if (site.definition.storage) {
+      site.stock = new Inventory({}, site.definition.storage)
+    }
     this._refresh(site)
     this._clearTile(site)
     return true
@@ -327,6 +423,9 @@ export default class Camp extends Entity {
       progressMs: site.progressMs,
       paid: site.paid,
       repairing: site.repairing,
+      stock: site.stock?.entries(),
+      growMs: site.growMs,
+      crops: site.crops,
     }))
   }
 
@@ -340,7 +439,13 @@ export default class Camp extends Entity {
         progressMs: save.progressMs,
         paid: save.paid,
         repairing: save.repairing,
+        growMs: save.growMs ?? 0,
+        crops: save.crops ?? 0,
       })
+      if (site.built && site.definition.storage) {
+        site.stock = new Inventory({}, site.definition.storage)
+        site.stock.restore(save.stock ?? [])
+      }
       this._sites.set(key(site.tx, site.ty), site)
       this._show(site)
     }
@@ -358,6 +463,11 @@ export default class Camp extends Entity {
     view.sprite.destroy()
     view.sprite = this._createSprite(site)
     this._world.characterStage.addChild(view.sprite)
+  }
+
+  private _gardenStage(site: Site): number {
+    if (site.crops > 0) return 2
+    return site.growMs >= GARDEN_GROW_MS / 2 ? 1 : 0
   }
 
   private _createSprite(site: Site): Sprite {
@@ -389,7 +499,10 @@ export default class Camp extends Entity {
       sprite = animated
     } else {
       sprite = new Sprite({
-        texture: sheet.textures[`tiles-${definition.frame}`],
+        texture:
+          sheet.textures[
+            `tiles-${definition.grows ? `garden-${this._gardenStage(site)}` : definition.frame}`
+          ],
         anchor: { x: 0.5, y: 1 },
         position,
         cullable: true,

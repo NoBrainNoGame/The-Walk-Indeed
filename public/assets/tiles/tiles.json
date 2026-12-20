@@ -2592,25 +2592,25 @@
         "h": 48
       }
     },
-    "tiles-campfire-0": {
+    "tiles-gate": {
       "frame": {
         "x": 6240,
         "y": 0,
         "w": 48,
-        "h": 48
+        "h": 64
       },
       "sourceSize": {
         "w": 48,
-        "h": 48
+        "h": 64
       },
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
         "w": 48,
-        "h": 48
+        "h": 64
       }
     },
-    "tiles-campfire-1": {
+    "tiles-stash": {
       "frame": {
         "x": 6288,
         "y": 0,
@@ -2628,9 +2628,99 @@
         "h": 48
       }
     },
-    "tiles-site": {
+    "tiles-garden-0": {
       "frame": {
         "x": 6336,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-garden-1": {
+      "frame": {
+        "x": 6384,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-garden-2": {
+      "frame": {
+        "x": 6432,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-campfire-0": {
+      "frame": {
+        "x": 6480,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-campfire-1": {
+      "frame": {
+        "x": 6528,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      }
+    },
+    "tiles-site": {
+      "frame": {
+        "x": 6576,
         "y": 0,
         "w": 48,
         "h": 48
@@ -2661,7 +2751,7 @@
     "image": "tiles.png",
     "format": "RGBA8888",
     "size": {
-      "w": 6384,
+      "w": 6624,
       "h": 96
     },
     "scale": "1"

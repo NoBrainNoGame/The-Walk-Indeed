@@ -25,6 +25,7 @@ import {
   type Order,
   type OrderKind,
 } from "../data/orders.ts"
+import { type RecipeName, recipeCatalog } from "../data/recipes.ts"
 import type { Temperament } from "../data/strangers.ts"
 import { type WeaponName, weapons } from "../data/weapons.ts"
 import type Survival from "../scenes/Survival.ts"
@@ -34,9 +35,6 @@ import {
   AGONY_BEFORE_RISE_MS,
   AMPUTATION_WINDOW_MS,
   BUILD_KNOWLEDGE_SPEED,
-  CRAFT_MS,
-  CRAFT_NAILS,
-  CRAFT_SCRAP_COST,
   CRAWL_HEALTH_RATIO,
   CRAWL_SPEED_FACTOR,
   DEATH_RISE_DELAY_MS,
@@ -239,6 +237,7 @@ export default class Survivor extends Character {
     totalMs: number
   } | null = null
   private _craftMs: number | null = null
+  private _recipe: RecipeName = "nails"
   private _noiseCooldownMs = 0
   private readonly _brain: SurvivorBrain
   private _strangerBrain: StrangerBrain | null = null
@@ -378,6 +377,28 @@ export default class Survivor extends Character {
         )
       }) ?? null
     )
+  }
+
+  /**
+   * A carried silent ranged weapon (crossbow) with ammo, if any.
+   */
+  public get loadedSilentWeapon(): WeaponName | null {
+    return (
+      this.weapons.find((name) => {
+        const weapon = weapons[name]
+        return (
+          weapon.sound === "bow" && (!weapon.ammo || this.bag.has(weapon.ammo))
+        )
+      }) ?? null
+    )
+  }
+
+  /**
+   * The item of the weapon in hand (never stored away).
+   */
+  public get weaponItem(): ItemName | null {
+    const weapon = this.weapon
+    return itemNames.find((name) => items[name].weapon === weapon) ?? null
   }
 
   public get ammo(): number | null {
@@ -603,39 +624,59 @@ export default class Survivor extends Character {
       this._attackCooldownMs = weapon.cooldownMs
       this.lookAt(aimed.position)
       this.perform(weapon.action)
-      const angle = deviatedAngle(
+      const first = deviatedAngle(
         this.facingAngle,
         shotSpread(weapon, skill),
         Math.random(),
       )
-      this._world.effects.muzzleFlash(this.position.x, this.position.y, angle)
-      sfx.shot(this.position)
-      const hits = this._world.shoot(this, weapon.range, angle)
-      if (hits.length === 0) {
+      if (weapon.sound === "bow") sfx.bow(this.position)
+      else {
+        this._world.effects.muzzleFlash(this.position.x, this.position.y, first)
+        sfx.shot(this.position, weapon.sound === "heavy")
+      }
+      let touched = false
+      for (let pellet = 0; pellet < (weapon.pellets ?? 1); pellet++) {
+        const angle =
+          pellet === 0
+            ? first
+            : deviatedAngle(
+                this.facingAngle,
+                shotSpread(weapon, skill),
+                Math.random(),
+              )
+        const hits = this._world.shoot(this, weapon.range, angle)
+        if (hits.length > 0) touched = true
+        const radians = (angle * Math.PI) / 180
+        const dx = Math.cos(radians)
+        const dy = Math.sin(radians)
+        hits.forEach((hit, index) => {
+          const head =
+            (weapon.pellets ?? 1) === 1 && Math.random() < headshotChance(skill)
+          if (!head) {
+            this._world.effects.exitWound(
+              hit.position.x,
+              hit.position.y,
+              dx,
+              dy,
+            )
+          }
+          hit.receiveHit({
+            damage: head
+              ? Number.POSITIVE_INFINITY
+              : pierceDamage(weapon.damage, index),
+            from: this.position,
+            gore: head,
+            by: this,
+          })
+        })
+      }
+      if (!touched) {
         this._world.effects.floatingText(
           "MISS",
           aimed.position.x,
           aimed.position.y,
         )
-        return
       }
-      const radians = (angle * Math.PI) / 180
-      const dx = Math.cos(radians)
-      const dy = Math.sin(radians)
-      hits.forEach((hit, index) => {
-        const head = Math.random() < headshotChance(skill)
-        if (!head) {
-          this._world.effects.exitWound(hit.position.x, hit.position.y, dx, dy)
-        }
-        hit.receiveHit({
-          damage: head
-            ? Number.POSITIVE_INFINITY
-            : pierceDamage(weapon.damage, index),
-          from: this.position,
-          gore: head,
-          by: this,
-        })
-      })
       return
     }
 
@@ -935,6 +976,12 @@ export default class Survivor extends Character {
   }
 
   public override onUpdate(ticker: Ticker): void {
+    this._world.terrain.troopPass = this.faction === "troop"
+    this._updateTroop(ticker)
+    this._world.terrain.troopPass = false
+  }
+
+  private _updateTroop(ticker: Ticker): void {
     super.onUpdate(ticker)
     this.path.climb = this.canClimb
 
@@ -1079,7 +1126,9 @@ export default class Survivor extends Character {
   }
 
   public get craftProgress(): number | null {
-    return this._craftMs === null ? null : 1 - this._craftMs / CRAFT_MS
+    return this._craftMs === null
+      ? null
+      : 1 - this._craftMs / recipeCatalog[this._recipe].ms
   }
 
   /**
@@ -1210,28 +1259,57 @@ export default class Survivor extends Character {
     }
     if (this._craftMs !== null) {
       this._craftMs = null
-      this.inventory.add("scrap", CRAFT_SCRAP_COST)
+      for (const [name, count] of Object.entries(
+        recipeCatalog[this._recipe].cost,
+      )) {
+        this.inventory.add(name as ItemName, count ?? 0)
+      }
     }
   }
 
   /**
    * Turns scrap metal into nails at a built workbench in reach.
    */
-  public craft(workbench: Site): boolean {
+  /**
+   * What is missing in the bag to craft `recipe`, if anything.
+   */
+  public craftMissing(recipe: RecipeName): Requirement[] {
+    const missing: Requirement[] = []
+    for (const [name, count] of Object.entries(recipeCatalog[recipe].cost)) {
+      if (this.bag.count(name as ItemName) < (count ?? 0)) {
+        missing.push({
+          kind: "items",
+          items: [name as ItemName],
+          count: count ?? 0,
+        })
+      }
+    }
+    return missing
+  }
+
+  /**
+   * Makes `recipe` at a built workbench in reach.
+   */
+  public craft(workbench: Site, recipe: RecipeName = "nails"): boolean {
     if (!this.canAct || this._craftMs !== null) return false
     if (workbench.kind !== "workbench" || !workbench.built) return false
     if (dist(this.position, workbench.position) > INTERACT_RANGE * 1.1) {
       this.notify("Too far")
       return false
     }
-    if (this.bag.remove("scrap", CRAFT_SCRAP_COST) === 0) {
-      this.notify("Scrap metal needed")
-      this._world.trackCraftQuest()
+    const definition = recipeCatalog[recipe]
+    if (this.craftMissing(recipe).length > 0) {
+      this.notify(`Not enough materials for ${definition.displayName}`)
+      this._world.trackCraftQuest(recipe)
       return false
     }
-    this._craftMs = CRAFT_MS
+    for (const [name, count] of Object.entries(definition.cost)) {
+      this.bag.remove(name as ItemName, count ?? 0)
+    }
+    this._recipe = recipe
+    this._craftMs = definition.ms
     this.lookAt(workbench.position)
-    this.perform("build", CRAFT_MS)
+    this.perform("build", definition.ms)
     return true
   }
 
@@ -1240,8 +1318,9 @@ export default class Survivor extends Character {
       this._craftMs -= ticker.deltaMS
       if (this._craftMs <= 0) {
         this._craftMs = null
-        const added = this.inventory.add("nails", CRAFT_NAILS)
-        this.notify(`+${added} Nails`)
+        const definition = recipeCatalog[this._recipe]
+        const added = this.inventory.add(definition.output, definition.count)
+        this.notify(`+${added} ${items[definition.output].displayName}`)
       }
     }
 

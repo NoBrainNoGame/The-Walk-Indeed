@@ -709,7 +709,7 @@ export default class SurvivalHud extends Entity {
     }
 
     const hint = pixelText({
-      text: "CLICK TO PLACE  -  R / WHEEL TO CYCLE  -  RIGHT CLICK TO CANCEL",
+      text: "CLICK: PLACE  -  DRAG: LINE / ENCLOSURE  -  R: CYCLE  -  RIGHT CLICK: CANCEL",
       scale: SCALE,
       anchor: { x: 0.5, y: 1 },
       position: { x: (x - 8) / 2, y: -6 },

@@ -27,6 +27,18 @@ export type Structure = {
    */
   frame: string
   animated?: boolean
+  /**
+   * Opens for the troop (a gate), stays shut for the dead and strangers.
+   */
+  troopPasses?: boolean
+  /**
+   * Holds this many kilograms, pooled with the bags of members around.
+   */
+  storage?: number
+  /**
+   * Grows vegetables to harvest.
+   */
+  grows?: boolean
 }
 
 /**
@@ -88,6 +100,43 @@ export const structures = {
     opaque: false,
     requires: [],
     frame: "workbench",
+  },
+  gate: {
+    displayName: "Gate",
+    description: "Opens for the troop, the dead must break it.",
+    cost: { planks: 3, nails: 4, scrap: 1 },
+    health: 220,
+    buildMs: 8000,
+    solid: true,
+    opaque: false,
+    requires: [],
+    frame: "gate",
+    troopPasses: true,
+  },
+  stash: {
+    displayName: "Stash",
+    description:
+      "Camp storage: its stock counts in the bags of members near it.",
+    cost: { planks: 4, nails: 4 },
+    health: 150,
+    buildMs: 7000,
+    solid: true,
+    opaque: false,
+    requires: [],
+    frame: "stash",
+    storage: 80,
+  },
+  garden: {
+    displayName: "Garden",
+    description: "Grows vegetables to harvest (faster with farming).",
+    cost: { planks: 2 },
+    health: 60,
+    buildMs: 5000,
+    solid: false,
+    opaque: false,
+    requires: [],
+    frame: "garden-0",
+    grows: true,
   },
 } as const satisfies Record<string, Structure>
 

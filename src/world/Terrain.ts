@@ -153,6 +153,10 @@ export default class Terrain {
   /**
    * Built structures that block movement or sight (set by the camp).
    */
+  /**
+   * Set while a troop member moves or plans a path: gates open for it.
+   */
+  public troopPass = false
   public structures: {
     isSolidTile: (tx: number, ty: number) => boolean
     isOpaqueTile: (tx: number, ty: number) => boolean

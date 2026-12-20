@@ -29,6 +29,16 @@ export const actions = {
     description: "Shot with a gun",
     soundVolume: 10,
   },
+  blast: {
+    displayName: "Blast",
+    description: "Shotgun or rifle shot",
+    soundVolume: 13,
+  },
+  bowShot: {
+    displayName: "Bow shot",
+    description: "Silent crossbow shot",
+    soundVolume: 1.2,
+  },
   search: {
     displayName: "Search",
     description: "Search a container",

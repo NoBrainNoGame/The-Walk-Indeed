@@ -7,6 +7,7 @@ export const orderKinds = {
   search: "Search the area",
   medic: "Medic",
   learn: "Take a lesson",
+  build: "Build the camp plan",
 } as const
 
 export type OrderKind = keyof typeof orderKinds
