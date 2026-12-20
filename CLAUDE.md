@@ -37,4 +37,4 @@ Top-down 2D zombie survival game: **PixiJS 8**, **TypeScript**, **Vite**, **Bun*
 - **Vehicles**: `Survival.vehicles`, parked ones are solid; occupants have `vehicle` set (hidden, untargetable); `F` tries `useVehicle` first.
 - **AI**: the local LLM only writes minor lines (chatter, small talk) with written fallbacks, never decisions. Recruitment chances come from Jev (`/api/jev`, Vercel env `JEV_API_URL`/`JEV_API_KEY`), rules meanwhile.
 - **Saves**: anything that must survive a reload goes in `GameSave` (`src/world/save.ts`).
-- **Headless checks**: `globalThis.__SURVIVAL__`, `__PIXI_APP__`, `__LLM__` for Playwright.
+- **Headless checks**: `globalThis.__SURVIVAL__`, `__PIXI_APP__`, `__LLM__` for Playwright; GDD playtests in `tools/playtest/` (see its README) after gameplay changes.

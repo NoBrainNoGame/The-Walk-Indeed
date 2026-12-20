@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/public", "!**/docs", "!**/dist"]
+    "includes": ["**", "!**/public", "!**/docs", "!**/dist", "!**/tools/playtest"]
   },
   "formatter": {
     "enabled": true,
